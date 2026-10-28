@@ -1,0 +1,81 @@
+"""Enum dùng chung - khớp 1-1 với các kiểu ENUM trong PostgreSQL (schema.sql)."""
+import enum
+
+
+class WorkspaceStatus(str, enum.Enum):
+    CREATED = "CREATED"
+    READY = "READY"
+    CLOSED = "CLOSED"
+
+
+class ApplicationStatus(str, enum.Enum):
+    ONBOARDED = "ONBOARDED"
+    IN_PROCESSING = "IN_PROCESSING"
+    CLOSED = "CLOSED"
+
+
+class RatingEnum(str, enum.Enum):
+    GOOD = "GOOD"
+    BAD = "BAD"
+
+
+class TurnStatus(str, enum.Enum):
+    RECEIVED = "RECEIVED"
+    PROCESSING = "PROCESSING"
+    COMPLETED = "COMPLETED"
+    OUT_OF_SCOPE = "OUT_OF_SCOPE"
+    FAILED = "FAILED"
+
+
+class DocumentProcessingStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    TEXT_EXTRACTED = "TEXT_EXTRACTED"
+    INDEXED = "INDEXED"
+    FAILED = "FAILED"
+
+
+class UserRole(str, enum.Enum):
+    ADMIN = "ADMIN"
+    ANALYST = "ANALYST"
+
+
+class AssignmentStatus(str, enum.Enum):
+    ASSIGNED = "ASSIGNED"
+    REVOKED = "REVOKED"
+    SUSPENDED = "SUSPENDED"
+
+
+class SourceSystemStatus(str, enum.Enum):
+    HEALTHY = "HEALTHY"
+    UNAVAILABLE = "UNAVAILABLE"
+    MAINTENANCE = "MAINTENANCE"
+
+
+class RunStatus(str, enum.Enum):
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELED = "CANCELED"
+
+
+class TerminationReason(str, enum.Enum):
+    GOAL_REACHED = "GOAL_REACHED"
+    MAX_STEPS_EXCEEDED = "MAX_STEPS_EXCEEDED"
+    USER_ABORTED = "USER_ABORTED"
+    TIMEOUT = "TIMEOUT"
+    EXTERNAL_SOURCE_ERROR = "EXTERNAL_SOURCE_ERROR"
+    INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
+    SYSTEM_CRASH = "SYSTEM_CRASH"
+
+
+class FeedbackReason(str, enum.Enum):
+    WRONG_CITATION = "WRONG_CITATION"
+    HALLUCINATED_EVIDENCE = "HALLUCINATED_EVIDENCE"
+    MISSING_EVIDENCE = "MISSING_EVIDENCE"
+    OUTDATED_SOURCE = "OUTDATED_SOURCE"
+    CALCULATION_ERROR = "CALCULATION_ERROR"
+    WRONG_SCOPE_AGGREGATION = "WRONG_SCOPE_AGGREGATION"
+    UNJUSTIFIED_REASONING = "UNJUSTIFIED_REASONING"
+    POLICY_VIOLATION = "POLICY_VIOLATION"
+    CONTRADICTORY_CONCLUSION = "CONTRADICTORY_CONCLUSION"
+    OTHER = "OTHER"
