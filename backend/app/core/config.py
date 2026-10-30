@@ -1,0 +1,126 @@
+"""Cấu hình toàn hệ thống (Pydantic BaseSettings).
+
+Mọi giá trị đọc từ biến môi trường / file `.env` (xem `.env.example`).
+Dùng `get_settings()` ở mọi nơi để có một instance duy nhất (cache).
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ExternalMode = Literal["mock", "real"]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", case_sensitive=False
+    )
+
+    # ---- Ứng dụng ------------------------------------------------------
+    app_name: str = "banking-credit-investigation"
+    env: Literal["dev", "test", "prod"] = "dev"
+    debug: bool = False
+    log_level: str = "INFO"
+    log_json: bool = False  # True: log dạng JSON (nên bật ở prod)
+    api_prefix: str = "/api/v1"
+    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+
+    # ---- Bảo mật (JWT) -------------------------------------------------
+    jwt_secret: str = "change-me-in-prod"
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60
+
+    # ---- PostgreSQL (quan hệ + pgvector) -------------------------------
+    database_url: str = "postgresql+asyncpg://credit:credit@localhost:5432/credit"
+    db_pool_size: int = 10
+    db_max_overflow: int = 10
+    db_echo: bool = False
+
+    # ---- Redis (ARQ queue) --------------------------------------------
+    redis_url: str = "redis://localhost:6379/0"
+
+    # ---- MinIO / S3 ----------------------------------------------------
+    minio_endpoint: str = "http://localhost:9000"
+    # Endpoint mà TRÌNH DUYỆT truy cập được (dùng ký presigned URL). Trong docker
+    # `minio_endpoint` là http://minio:9000 nên cần tách riêng.
+    minio_public_endpoint: str | None = None
+    minio_access_key: str = "minioadmin"
+    minio_secret_key: str = "minioadmin"
+    minio_bucket: str = "credit-docs"
+    minio_region: str = "us-east-1"
+    presigned_url_expire_seconds: int = 900
+
+    # ---- LLM (vLLM, OpenAI spec) --------------------------------------
+    llm_base_url: str = "http://localhost:8001/v1"
+    llm_api_key: str = "EMPTY"
+    llm_model: str = "Qwen/Qwen3-32B"  # đổi theo checkpoint INT8 đã chọn
+    llm_timeout_seconds: float = 120.0
+    llm_temperature: float = 0.2
+    llm_top_p: float = 0.9
+    llm_max_tokens: int = 2048
+    llm_enable_thinking: bool = False  # Qwen3: chat_template_kwargs.enable_thinking
+
+    # ---- Embedding (OpenAI spec; mặc định Qwen3-Embedding-0.6B = 1024 chiều)
+    embedding_base_url: str = "http://localhost:8002/v1"
+    embedding_api_key: str = "EMPTY"
+    embedding_model: str = "Qwen/Qwen3-Embedding-0.6B"
+    embedding_dim: int = 1024  # PHẢI khớp document_chunks.embedding = vector(1024)
+    embedding_batch_size: int = 32
+
+    # ---- Langfuse ------------------------------------------------------
+    langfuse_enabled: bool = False
+    langfuse_host: str = "http://localhost:3000"
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+
+    # ---- Nguồn ngoài (DMS / CIC / T24 / LOS) ---------------------------
+    external_mode: ExternalMode = "mock"  # mặc định cho cả 4 hệ thống
+    external_mode_dms: ExternalMode | None = None
+    external_mode_cic: ExternalMode | None = None
+    external_mode_t24: ExternalMode | None = None
+    external_mode_los: ExternalMode | None = None
+    dms_base_url: str = "http://dms.internal"
+    cic_base_url: str = "http://cic.internal"
+    t24_base_url: str = "http://t24.internal"
+    los_base_url: str = "http://los.internal"
+    external_api_key: str = ""
+    external_timeout_seconds: float = 10.0
+    external_max_retries: int = 2
+    external_retry_backoff_seconds: float = 0.5
+    breaker_failure_threshold: int = 5
+    breaker_reset_seconds: float = 30.0
+    seed_dir: Path = Path("../seed")
+
+    # ---- Giới hạn Agent (NFR-001: dừng an toàn) ------------------------
+    agent_max_steps: int = 8
+    agent_timeout_seconds: float = 120.0
+
+    # ---- Xử lý tài liệu ------------------------------------------------
+    chunk_max_chars: int = 1200
+    chunk_overlap_chars: int = 150
+
+    # ---- Worker (ARQ) --------------------------------------------------
+    worker_max_jobs: int = 4
+    worker_job_timeout_seconds: int = 900
+    worker_enable_sync_cron: bool = False  # bật polling LOS/DMS
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_csv(cls, v):  # cho phép CORS_ORIGINS="a,b"
+        if isinstance(v, str) and not v.strip().startswith("["):
+            return [s.strip() for s in v.split(",") if s.strip()]
+        return v
+
+    def mode_for(self, system_code: str) -> ExternalMode:
+        """Chế độ mock/real cho từng hệ thống (ưu tiên cấu hình riêng)."""
+        return getattr(self, f"external_mode_{system_code.lower()}", None) or self.external_mode
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

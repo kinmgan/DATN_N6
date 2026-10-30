@@ -1,0 +1,28 @@
+[
+  {
+    "tax_code": "0101234567",
+    "credit_score": 720,
+    "risk_group": "1",
+    "as_of": "2026-09-30",
+    "debts": [
+      {
+        "lender": "Ngân hàng A",
+        "balance": "30000000000.00",
+        "group": "1"
+      }
+    ]
+  },
+  {
+    "tax_code": "0309876543",
+    "credit_score": 610,
+    "risk_group": "2",
+    "as_of": "2026-09-30",
+    "debts": [
+      {
+        "lender": "Ngân hàng B",
+        "balance": "5000000000.00",
+        "group": "2"
+      }
+    ]
+  }
+]

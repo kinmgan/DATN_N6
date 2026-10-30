@@ -1,0 +1,23 @@
+[
+  {
+    "document_id": "DOC-0001",
+    "application_id": "11111111-1111-4111-8111-111111111111",
+    "title": "Báo cáo tài chính 2025",
+    "document_type": "báo cáo tài chính",
+    "content_text": "BÁO CÁO TÀI CHÍNH NĂM 2025\n\nDoanh thu thuần năm 2025 đạt 410 tỷ đồng, tăng 12% so với năm 2024.\n\nLợi nhuận sau thuế đạt 28 tỷ đồng.\n\nTổng tài sản cuối kỳ 520 tỷ đồng; nợ phải trả 270 tỷ đồng."
+  },
+  {
+    "document_id": "DOC-0002",
+    "application_id": "11111111-1111-4111-8111-111111111111",
+    "title": "Giấy phép ĐKKD",
+    "document_type": "giấy phép ĐKKD",
+    "content_text": "GIẤY CHỨNG NHẬN ĐĂNG KÝ DOANH NGHIỆP\n\nMã số doanh nghiệp: 0101234567\n\nVốn điều lệ: 250.000.000.000 đồng. Người đại diện pháp luật: Nguyễn Văn An."
+  },
+  {
+    "document_id": "DOC-0003",
+    "application_id": "22222222-2222-4222-8222-222222222222",
+    "title": "Tờ trình đề nghị cấp tín dụng",
+    "document_type": "tờ trình",
+    "content_text": "TỜ TRÌNH\n\nĐề nghị cấp tín dụng 15 tỷ đồng, thời hạn 12 tháng để đầu tư dây chuyền đóng gói."
+  }
+]

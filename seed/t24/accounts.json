@@ -1,0 +1,29 @@
+[
+  {
+    "cif_code": "CIF000001",
+    "account_no": "0011000000001",
+    "balance": "12500000000.00",
+    "currency": "VND",
+    "transactions": [
+      {
+        "date": "2026-08-05",
+        "amount": "3000000000.00",
+        "direction": "CREDIT",
+        "description": "Thu tiền bán hàng"
+      },
+      {
+        "date": "2026-08-12",
+        "amount": "1200000000.00",
+        "direction": "DEBIT",
+        "description": "Thanh toán nhà cung cấp"
+      }
+    ]
+  },
+  {
+    "cif_code": "CIF000002",
+    "account_no": "0011000000002",
+    "balance": "2100000000.00",
+    "currency": "VND",
+    "transactions": []
+  }
+]

@@ -1,0 +1,49 @@
+"""WorkerSettings: Redis connection, danh sách task, cron. Lớp mỏng - nghiệp vụ nằm ở service."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from arq import cron
+
+from app.core.config import get_settings
+from app.core.logging import configure_logging
+from app.infrastructure.database import dispose_engine
+from app.infrastructure.redis import get_arq_redis_settings
+from app.infrastructure.storage import get_storage
+from app.workers.tasks.ingest_document import ingest_document
+from app.workers.tasks.sync_dms import sync_dms
+from app.workers.tasks.sync_los import sync_los
+
+logger = logging.getLogger(__name__)
+_s = get_settings()
+
+
+async def startup(ctx: dict[str, Any]) -> None:
+    configure_logging(_s.log_level, _s.log_json)
+    await get_storage().ensure_bucket()
+    logger.info("worker_started")
+
+
+async def shutdown(ctx: dict[str, Any]) -> None:
+    await dispose_engine()
+
+
+class WorkerSettings:
+    functions = [ingest_document, sync_los, sync_dms]
+    cron_jobs = (
+        [
+            cron(sync_los, minute={0, 15, 30, 45}, run_at_startup=False),
+            cron(sync_dms, minute={5, 20, 35, 50}, run_at_startup=False),
+        ]
+        if _s.worker_enable_sync_cron
+        else []
+    )
+    redis_settings = get_arq_redis_settings()
+    on_startup = startup
+    on_shutdown = shutdown
+    max_jobs = _s.worker_max_jobs
+    job_timeout = _s.worker_job_timeout_seconds
+    max_tries = 3
+    keep_result = 3600

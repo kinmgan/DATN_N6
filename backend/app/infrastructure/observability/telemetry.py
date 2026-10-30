@@ -1,0 +1,83 @@
+"""Langfuse SDK (v2, khớp Langfuse server v2 chỉ cần Postgres) - telemetry bất đồng bộ.
+
+Khi `LANGFUSE_ENABLED=false` hoặc thiếu key, mọi lời gọi trở thành no-op nên code nghiệp vụ
+không cần kiểm tra. Ví dụ:
+
+    t = get_telemetry()
+    trace = t.trace("investigation", user_id=str(user.user_id), session_id=str(thread_id))
+    span = trace.span(name="tool:search_knowledge", input={"q": q})
+    ...
+    span.end(output=result)
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from functools import lru_cache
+from typing import Any
+
+from app.core.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+
+class _Noop:
+    """Đối tượng nuốt mọi lời gọi (thay trace/span/generation khi tắt Langfuse)."""
+
+    id = None
+
+    def __getattr__(self, _name: str) -> _Noop:
+        return self
+
+    def __call__(self, *a: Any, **k: Any) -> _Noop:
+        return self
+
+    def __enter__(self) -> _Noop:
+        return self
+
+    def __exit__(self, *exc: Any) -> bool:
+        return False
+
+
+class Telemetry:
+    def __init__(self) -> None:
+        s = get_settings()
+        self.enabled = bool(s.langfuse_enabled and s.langfuse_public_key and s.langfuse_secret_key)
+        self._client: Any = None
+        if not self.enabled:
+            return
+        # `langfuse.openai` và SDK đọc cấu hình từ env.
+        os.environ.setdefault("LANGFUSE_HOST", s.langfuse_host)
+        os.environ.setdefault("LANGFUSE_PUBLIC_KEY", s.langfuse_public_key)
+        os.environ.setdefault("LANGFUSE_SECRET_KEY", s.langfuse_secret_key)
+        try:
+            from langfuse import Langfuse
+
+            self._client = Langfuse(
+                host=s.langfuse_host, public_key=s.langfuse_public_key, secret_key=s.langfuse_secret_key
+            )
+        except Exception:  # telemetry không bao giờ được làm hỏng nghiệp vụ
+            logger.exception("langfuse_init_failed")
+            self.enabled = False
+
+    def trace(self, name: str, **kwargs: Any):
+        return self._client.trace(name=name, **kwargs) if self.enabled else _Noop()
+
+    def score(self, trace_id: str, name: str, value: float, comment: str | None = None) -> None:
+        """Ghi điểm (vd. feedback GOOD/BAD) lên trace."""
+        if self.enabled:
+            self._client.score(trace_id=trace_id, name=name, value=value, comment=comment)
+
+    def flush(self) -> None:
+        if self.enabled:
+            self._client.flush()
+
+    def shutdown(self) -> None:
+        if self.enabled:
+            self._client.shutdown()
+
+
+@lru_cache
+def get_telemetry() -> Telemetry:
+    return Telemetry()
