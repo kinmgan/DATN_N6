@@ -1,66 +1,260 @@
-# Banking Credit Investigation — khung dự án (N6)
+# Hệ thống Hỗ trợ Thẩm định Tín dụng Ngân hàng (Banking Credit Investigation — N6)
 
-Khung hạ tầng để bạn chỉ cần viết **logic nghiệp vụ**. Hạ tầng (DB, Redis, MinIO, LLM, Langfuse, nguồn ngoài, worker,
-Docker, migration, model) đã nối sẵn và đã chạy thử trên Postgres + pgvector thật.
+Hệ thống hỗ trợ chuyên viên ngân hàng thẩm định hồ sơ tín dụng doanh nghiệp, kết hợp quản lý không gian làm việc (Workspace), xử lý tài liệu tự động (OCR, Chunking, Vector Embedding), tra cứu dữ liệu đa nguồn (LOS, DMS, CIC, T24) và trợ lý AI Agent truy vết bằng chứng (Evidence & Citation) kèm nhật ký kiểm toán bất biến.
 
-## Chạy nhanh
+---
+
+## Phần 1: Cấu trúc thư mục & Các thành phần dự án
+
+Dự án được chia thành 3 tầng độc lập: **Hạ tầng nền tảng (Infrastructure)**, **Backend (API & Worker)** và **Frontend (User Portal & Admin Portal)**.
+
+### 1.1. Các thành phần trong hệ thống
+
+| Nhóm | Thành phần | Công nghệ | Cổng (Local Dev) | Vai trò trong hệ thống |
+| :--- | :--- | :--- | :--- | :--- |
+| **Hạ tầng (Chạy trong Docker)** | **PostgreSQL + pgvector** | PostgreSQL 16 (`pgvector`) | `5434` *(ánh xạ từ 5432)* | Lưu trữ dữ liệu quan hệ (20 bảng nghiệp vụ), vector tìm kiếm ngữ nghĩa (`vector(1024)`) và trigger kiểm toán bất biến. |
+| | **Redis** | Redis 7 Alpine | `6379` | Hàng đợi thông điệp (Message Queue) điều phối các tác vụ nền cho ARQ Worker. |
+| | **MinIO** | MinIO (S3-compatible) | `9000` (API)<br>`9001` (Console) | Lưu trữ tệp hồ sơ gốc (PDF, báo cáo tài chính, hồ sơ pháp lý) trong bucket `credit-docs` và cấp Presigned URL. |
+| | **Langfuse** | Langfuse v2 + Postgres 16 | `3000` (Web UI)<br>`5433` (Langfuse DB) | Theo dõi (Observability), ghi vết (Tracing) các bước suy luận của AI Agent và lời gọi LLM. |
+| **Backend (Chạy trên máy Host)** | **API Server (`api`)** | Python 3.12+, FastAPI, SQLAlchemy 2.0 (Async), Pydantic v2 | `8000` | Cung cấp RESTful API (`/api/v1`) và luồng phản hồi thời gian thực qua **SSE** (`/ask`). Xử lý xác thực JWT, phân quyền và điều phối nghiệp vụ. |
+| | **Background Worker (`worker`)** | ARQ (Async Redis Queue) | *(Chạy nền)* | Xử lý tác vụ nặng bất đồng bộ: tải tài liệu $\rightarrow$ băm SHA-256 chống trùng $\rightarrow$ OCR $\rightarrow$ cắt nhỏ (chunking) $\rightarrow$ tạo vector embedding $\rightarrow$ lưu CSDL; đồng bộ dữ liệu từ LOS/DMS. |
+| **Frontend (Chạy trên máy Host)** | **User Portal (`user-app`)** | React, TypeScript, Vite, Tailwind CSS v4, Zustand | `5173` | Cổng làm việc dành cho **Chuyên viên Thẩm định (`ANALYST`)**: quản lý hồ sơ được giao, xem tài liệu, tra cứu nguồn ngoài và hỏi đáp với AI Agent. |
+| | **Admin Portal (`admin-app`)** | React, TypeScript, Vite, Tailwind CSS v4, Zustand | `5174` | Cổng quản trị dành cho **Quản trị viên (`ADMIN`)**: quản lý tài khoản, danh sách hồ sơ tín dụng, khởi tạo/phân công Workspace và tra cứu nhật ký kiểm toán. |
+| **Dịch vụ ngoài (Tích hợp qua HTTP)** | **AI / LLM & Embedding** | Chuẩn OpenAI-compatible API (OpenRouter / Cloud / vLLM GPU rời) | *(Cấu hình qua `.env`)* | Cung cấp mô hình ngôn ngữ lớn (`LLM_MODEL`) cho Agent và mô hình nhúng 1024 chiều (`EMBEDDING_MODEL`) cho tìm kiếm ngữ nghĩa. |
+| | **Nguồn dữ liệu ngân hàng** | LOS, DMS (Cloudflare R2), CIC, T24 | `mock` hoặc `real` | Các hệ thống core ngân hàng chỉ-đọc (Read-only). Ở chế độ `mock`, dữ liệu đọc trực tiếp từ thư mục `seed/`. |
+
+---
+
+### 1.2. Cấu trúc thư mục dự án
+
+```text
+DATN_N6/
+├── backend/                        # Mã nguồn Backend (FastAPI + ARQ Worker + Alembic)
+│   ├── app/
+│   │   ├── api/                    # Định tuyến chung (router.py), Dependency (auth/role/workspace), Healthcheck, SSE
+│   │   ├── core/                   # Cấu hình (.env), bảo mật (JWT/bcrypt), xử lý ngoại lệ, logging, Enums chuẩn
+│   │   ├── infrastructure/         # Kết nối hạ tầng:
+│   │   │   ├── database/           # AsyncSession, session_scope, BaseRepository
+│   │   │   ├── redis/              # Kết nối Redis & hàng đợi ARQ
+│   │   │   ├── storage/            # Tương tác MinIO / S3
+│   │   │   ├── llm_gateway/        # Cổng gọi LLM chuẩn OpenAI-compatible
+│   │   │   ├── observability/      # Tích hợp Langfuse tracing
+│   │   │   ├── document_processing/# Pipeline xử lý tài liệu: OCR -> Chunker -> Embedder (1024-dim)
+│   │   │   └── external/           # Adapter gọi nguồn ngoài (dms, cic, t24, los) gồm bản thật & mock_client
+│   │   ├── modules/                # Các phân hệ nghiệp vụ (Clean/Modular Architecture):
+│   │   │   ├── identity/           # Xác thực, người dùng, phân quyền (ADMIN, ANALYST)
+│   │   │   ├── credit/             # Khách hàng doanh nghiệp & hồ sơ đề nghị cấp tín dụng
+│   │   │   ├── workspace/          # Không gian làm việc thẩm định & phân quyền truy cập
+│   │   │   ├── knowledge/          # Quản lý tài liệu, phân đoạn văn bản (chunks) & tìm kiếm vector cosine
+│   │   │   ├── external_query/     # Tra cứu nguồn ngoài & ghi nhận nhật ký kiểm toán bất biến
+│   │   │   ├── conversation/       # Luồng hội thoại (threads) & lượt tương tác (turns)
+│   │   │   ├── investigation/      # Luồng chạy AI Agent (runs, steps, tools, evidence, citations)
+│   │   │   └── audit/              # Truy xuất lịch sử kiểm toán hệ thống
+│   │   │   *(Mỗi module gồm: controllers.py, dtos.py, services.py, repositories.py, models.py)*
+│   │   ├── workers/                # Cấu hình ARQ Worker (arq_worker.py) & các tasks (ingest_document, sync_los, sync_dms)
+│   │   ├── run_api.py              # Điểm khởi chạy FastAPI Server
+│   │   └── run_worker.py           # Điểm khởi chạy ARQ Worker
+│   ├── alembic/                    # Quản lý phiên bản Database (0001: khởi tạo từ schema.sql, 0002: tạo trigger)
+│   ├── tests/                      # Unit tests & Integration tests (pytest)
+│   ├── .env.example                # Mẫu cấu hình biến môi trường cho Backend & Docker
+│   └── pyproject.toml              # Khai báo thư viện Python và cấu hình công cụ (Ruff, Pytest)
+│
+├── frontend/                       # Mã nguồn Frontend (2 ứng dụng SPA độc lập)
+│   ├── shared-types/               # Các Enum trạng thái dùng chung cho toàn bộ Frontend (khớp 1-1 với Backend)
+│   ├── user-app/                   # Giao diện Chuyên viên Thẩm định (ANALYST) — Cổng 5173
+│   └── admin-app/                  # Giao diện Quản trị viên (ADMIN) — Cổng 5174
+│   *(Mỗi app gồm: src/app/router.tsx, pages/, components/, services/, types/, hooks/, stores/, lib/api-client.ts)*
+│
+├── deploy/                         # Cấu hình triển khai & Docker
+│   ├── docker-compose.yml          # Cấu hình Docker tiêu chuẩn
+│   ├── docker-compose.dev.yml      # Ghi đè cho môi trường Dev (mở cổng DB 5434, Redis 6379 ra máy host)
+│   └── nginx/                      # Cấu hình Nginx Gateway (tắt buffering cho luồng SSE)
+│
+├── seed/                           # Dữ liệu mẫu phục vụ phát triển và chế độEXTERNAL_MODE=mock (los, cic, t24, dms)
+├── scripts/                        # Script tiện ích: nạp dữ liệu mẫu (seed.py), đồng bộ dữ liệu lên R2 (publish_r2.py)
+├── docs/                           # Tài liệu đặc tả, sơ đồ kiến trúc và file chuẩn `schema.sql`
+├── evals/                          # Bộ kịch bản đánh giá chất lượng AI Agent
+└── Makefile                        # Tập hợp các lệnh tắt điều khiển toàn bộ dự án
+```
+
+---
+
+## Phần 2: Hướng dẫn chạy chế độ Phát triển (Dev Mode) trên Windows
+
+Trong quá trình phát triển, để **dễ sửa code, debug trực tiếp và nhận Hot-Reload tức thì**, chúng ta **KHÔNG đóng gói Backend/Frontend vào Docker** mà áp dụng mô hình lai (Hybrid Local Dev):
+1. **Hạ tầng nền tảng** (`postgres`, `redis`, `minio`, `langfuse`) chạy ngầm trong **Docker** thông qua lệnh `make infra`.
+2. **Các thành phần ứng dụng** (`api`, `worker`, `user-app`, `admin-app`) chạy **thủ công trên từng cửa sổ Terminal của Windows**.
+
+---
+
+### 2.1. Chuẩn bị môi trường trên máy Windows
+
+1. **Docker Desktop for Windows**: Cài đặt và khởi động sẵn (đảm bảo Docker Engine đang ở trạng thái *Running*).
+2. **Python `>= 3.12`**: Cài đặt từ trang chủ Python (nhớ tích chọn *"Add python.exe to PATH"*).
+3. **Node.js (Bản LTS `>= 20`)**: Để chạy 2 ứng dụng Frontend (`npm`).
+4. **Terminal: Bắt buộc dùng `Git Bash` trong IDE**:
+   - Mọi IDE (VS Code, Cursor, PyCharm, Antigravity...) trên Windows đều tích hợp sẵn **Git Bash** (đi kèm khi cài Git).
+   - Mở Terminal trong IDE $\rightarrow$ Chọn profile **Git Bash** (thay vì PowerShell/CMD) để đồng bộ hoàn toàn với cấu hình `SHELL := /bin/bash` trong `Makefile` và tránh xung đột đường dẫn trên Windows.
+
+---
+
+### 2.2. Thiết lập lần đầu (Chỉ làm khi mới clone dự án hoặc khi đổi cấu trúc DB/thư viện)
+
+Mở **Git Bash** tại thư mục gốc của dự án (`DATN_N6/`):
+
+#### Bước 1: Tạo và cấu hình file môi trường `backend/.env`
 
 ```bash
-make env            # tạo backend/.env từ .env.example
-make up-dev         # bật toàn bộ hạ tầng + api + worker (hot reload, nguồn ngoài mock)
-make install        # cài deps Python (>=3.12) trên máy, để chạy được script seed/migrate (hạ tầng vẫn ở docker)
-make seed-demo      # nguồn ngoài + admin/analyst + hồ sơ/workspace mẫu (make seed: chỉ phần nền)
+make env
 ```
 
-`up-dev` đã tự chạy migration (service `migrate`) và mở cổng Postgres 5432 ra máy để script seed kết nối.
+Sau khi lệnh tạo xong file `backend/.env`, mở file này lên để kiểm tra các thông số (mặc định đã cấu hình sẵn để chạy trên `localhost`):
+- `POSTGRES_PORT=5434` và `DATABASE_URL=postgresql+asyncpg://credit:credit@localhost:5434/credit` *(dùng cổng `5434` để tránh đụng PostgreSQL cài sẵn ở cổng `5432` trên máy)*.
+- `LLM_BASE_URL`, `LLM_API_KEY`, `EMBEDDING_BASE_URL`, `EMBEDDING_API_KEY`: Điền API Key (ví dụ OpenRouter) hoặc địa chỉ IP máy chủ GPU của nhóm.
+- `EXTERNAL_MODE=mock`: Giữ nguyên `mock` để lấy dữ liệu giả lập từ thư mục `seed/` mà không cần kết nối hệ thống ngoài.
 
-- API docs: http://localhost:8000/docs · Gateway: http://localhost · MinIO console: http://localhost:9001 · Langfuse: http://localhost:3000
-- Tài khoản dev: `admin / admin123`, `analyst / analyst123` (**chỉ dev**).
-- Cấu hình AI/LLM: Trỏ `LLM_BASE_URL`, `LLM_API_KEY`, `EMBEDDING_BASE_URL`, `EMBEDDING_API_KEY` (trong `backend/.env`) tới máy chủ GPU riêng hoặc Cloud API chuẩn OpenAI-compatible.
+---
 
-Chạy code trên máy, hạ tầng trong docker: `make infra && make install && make migrate && make seed && make run-api` (terminal khác: `make run-worker`).
-`make help` liệt kê mọi lệnh. Test: `make test-unit` (không cần DB) · `TEST_DATABASE_URL=postgresql+asyncpg://… make test` (DB riêng, **bị xoá sạch schema**).
+#### Bước 2: Bật cụm Hạ tầng trong Docker (`make infra`)
 
-## Cấu trúc
+Chỉ khởi động 5 container hạ tầng (`postgres`, `redis`, `minio`, `langfuse-db`, `langfuse`):
 
-```
-backend/app/
-  core/             config, security (JWT/bcrypt), exceptions + handler, logging (request id), enums (khớp schema.sql)
-  api/              router.py (gom module), deps.py (auth/role/workspace), health.py (/health, /ready), sse.py
-  infrastructure/   database, redis, base_repository, llm_gateway, storage (MinIO), observability (Langfuse),
-                    document_processing (ocr/chunker/embedder), external/ (dms|cic|t24|los: client + mock_client)
-  modules/<m>/      controllers · dtos · services · repositories · models   (m = identity, credit, workspace,
-                    knowledge, external_query, conversation, audit, investigation[+agent,+tools])
-  workers/          arq_worker.py + tasks/ (ingest_document, sync_los, sync_dms)
-backend/alembic/    0001 = đúng schema.sql · 0002 = trigger
-deploy/             docker-compose(.dev).yml, nginx/nginx.conf (tắt buffering cho SSE)
-seed/  scripts/  evals/  docs/ (schema.sql, tài liệu N6, sơ đồ kiến trúc)
+```bash
+make infra
 ```
 
-## Đã làm sẵn / để bạn làm
+> Đợi khoảng 10–15 giây để PostgreSQL và MinIO khởi động hoàn tất (trạng thái `healthy`). Có thể kiểm tra nhanh bằng lệnh:
+> ```bash
+> make ps
+> ```
 
-| Đã sẵn sàng (dùng ngay) | Để bạn làm (đánh dấu `TODO(ban)` trong code) |
-|---|---|
-| 20 model ↔ `schema.sql` 1-1 (kiểm bằng test + `alembic check`) | Logic UC-01…UC-10 trong `services/` và `controllers/` |
-| Login JWT, `get_current_user`, `require_role`, `require_workspace_access` (NFR-002) | Agent: `investigation/agent/*`, các tool cụ thể (khung + `BaseTool` có sẵn) |
-| Lưu tệp + dedupe SHA-256 → OCR → chunk → embed → `document_chunks`; tìm vector cosine (`KnowledgeService.search`) | Engine OCR cho PDF scan/ảnh (hiện: PDF có text layer + text/plain) |
-| Nguồn ngoài chỉ-đọc: timeout/retry/circuit breaker, mock đọc từ `seed/` | Chỉnh path/field của client thật (`*/client.py`) theo API thực |
-| `ExternalQueryService.record_query` ghi nhật ký append-only | Luồng tra cứu UC-05 (gọi gateway → `record_query`) |
-| SSE endpoint nối dây (`/workspaces/{id}/threads/{id}/ask`) + vòng đời `investigation_runs` | Tạo `interaction_turns`, lưu evidence/citation |
-| `/health`, `/ready`, logging có request id, Langfuse no-op khi tắt | `sync_los`, `sync_dms` (task rỗng) |
+---
 
-## Quy ước quan trọng
+#### Bước 3: Cài đặt thư viện cho Backend & Frontend
 
-1. **`schema.sql` là nguồn chuẩn.** Migration 0001 chạy đúng file đó. Đổi schema = viết migration mới (`make migration m="..."`), sửa model tương ứng, rồi `make db-check` phải báo không còn khác biệt.
-2. **Transaction:** `get_session()` commit khi handler thành công, rollback khi lỗi. Service **không commit**, chỉ `flush`. Luồng dài (SSE/agent, worker) dùng `session_scope()` cho các transaction ngắn.
-3. **Module chỉ gọi nhau qua service**, không import repository/model của nhau (FK dùng tên bảng dạng chuỗi nên không cần import chéo; relationship chỉ trong cùng module, `lazy="raise"` để tránh truy vấn ngầm).
-4. **Mọi lần gọi nguồn ngoài phải qua `record_query`** (kể cả lỗi/timeout) để trích dẫn và kiểm toán truy vết được. Client ngoài **chỉ đọc** (GET/HEAD; POST chỉ qua `_read_only_post` cho API tra cứu).
-5. **Nhật ký kiểm toán bất biến (NFR-004):** trigger DB chặn UPDATE/DELETE trên `external_query_records`. Hệ quả: không xoá cứng workspace/run đã có nhật ký (chỉ chuyển `CLOSED`). Dọn dữ liệu test bằng `TRUNCATE`.
-6. **Embedding 1024 chiều** (khớp `vector(1024)`): mặc định Qwen3-Embedding-0.6B. Đổi model/chiều cần migration cột `embedding` + `EMBEDDING_DIM`.
-7. **Langfuse server v2** (chỉ cần Postgres cổng 5433 như sơ đồ) ↔ SDK `langfuse<3`. Muốn Langfuse v3 phải thêm ClickHouse/Redis/S3 vào compose.
-8. `workspace.status = CLOSED` ⇒ không ai truy cập (kể cả admin ở endpoint thẩm định); endpoint quản trị dùng `allow_admin=True`.
+**1. Tạo môi trường ảo Python (`.venv`) tại thư mục gốc và cài đặt thư viện Backend:**
 
-## Chưa kiểm thử được trong môi trường tạo khung
+```bash
+# Tạo virtual environment tại thư mục gốc DATN_N6/.venv
+python -m venv .venv
 
-Docker/compose, MinIO, Redis/ARQ, Langfuse server **chưa chạy thử thực tế** ở đây (không có Docker). Đã kiểm chứng:
-migration + trigger + model trên Postgres 16 + pgvector, 23 test (unit + tích hợp), API chạy thật bằng uvicorn, tìm kiếm vector, SSE.
+# Kích hoạt môi trường ảo trên Git Bash (Windows)
+source .venv/Scripts/activate
+
+# Cài đặt toàn bộ thư viện Backend + bộ công cụ dev (pytest, ruff)
+make install
+```
+*(Lưu ý: `Makefile` đã tự động trỏ tới `.venv/Scripts/python.exe` khi phát hiện thư mục `.venv` ở gốc dự án).*
+
+**2. Cài đặt thư viện Node.js cho cả 2 ứng dụng Frontend (`user-app` và `admin-app`):**
+
+```bash
+make fe-install
+```
+
+---
+
+#### Bước 4: Khởi tạo CSDL (Migration) & Nạp dữ liệu mẫu (Seed)
+
+Đảm bảo Docker hạ tầng (`make infra`) đang chạy:
+
+**1. Chạy Migration để tạo toàn bộ 20 bảng và Trigger kiểm toán:**
+```bash
+make migrate
+```
+
+**2. Nạp dữ liệu mẫu vào PostgreSQL:**
+- **Nạp dữ liệu kèm sẵn Workspace mẫu đã phân công cho Analyst (Khuyên dùng khi dev):**
+  ```bash
+  make seed-demo
+  ```
+- **Hoặc chỉ nạp dữ liệu nền và danh sách hồ sơ vay (chưa tạo Workspace):**
+  ```bash
+  make seed
+  ```
+
+---
+
+### 2.3. Chạy thủ công từng thành phần trong quá trình phát triển
+
+Khi code hàng ngày, sau khi đảm bảo Docker hạ tầng đã bật (`make infra`), bạn mở các tab **Git Bash** riêng biệt trên IDE cho những thành phần mình cần làm việc:
+
+#### 1. Chạy Backend API Server (Tab Git Bash 1)
+Chạy FastAPI với chế độ `--reload` (tự động nạp lại ngay khi bạn lưu file `.py`):
+
+```bash
+make run-api
+```
+- **Kiểm tra:** Mở trình duyệt vào [http://localhost:8000/docs](http://localhost:8000/docs) (Swagger UI) hoặc [http://localhost:8000/api/v1/health](http://localhost:8000/api/v1/health).
+
+---
+
+#### 2. Chạy Background Worker — ARQ (Tab Git Bash 2)
+Cần bật khi bạn phát triển/kiểm thử tính năng **tải lên tài liệu, OCR, băm chunk, nhúng vector (embedding)** hoặc **đồng bộ dữ liệu LOS/DMS**:
+
+```bash
+make run-worker
+```
+> **Lưu ý:** ARQ Worker không tự reload khi sửa code Python. Nếu bạn sửa code trong `backend/app/workers/` hoặc `document_processing/`, hãy nhấn `Ctrl + C` ở terminal này và chạy lại `make run-worker`.
+
+---
+
+#### 3. Chạy Giao diện Chuyên viên — User Portal (Tab Git Bash 3)
+Phục vụ phát triển giao diện của `ANALYST` với Vite HMR (Hot Module Replacement):
+
+```bash
+make run-user
+```
+- **Truy cập tại:** [http://localhost:5173](http://localhost:5173)
+
+---
+
+#### 4. Chạy Giao diện Quản trị — Admin Portal (Tab Git Bash 4)
+Phục vụ phát triển giao diện của `ADMIN` với Vite HMR:
+
+```bash
+make run-admin
+```
+- **Truy cập tại:** [http://localhost:5174](http://localhost:5174)
+
+---
+
+### 2.4. Bảng tra cứu nhanh Địa chỉ & Tài khoản Dev
+
+| Dịch vụ / Giao diện | Địa chỉ truy cập (URL) | Tài khoản đăng nhập mặc định (Dev) |
+| :--- | :--- | :--- |
+| **User Portal (Analyst FE)** | [http://localhost:5173](http://localhost:5173) | `analyst` / `analyst123` |
+| **Admin Portal (Admin FE)** | [http://localhost:5174](http://localhost:5174) | `admin` / `admin123` |
+| **Backend API & Swagger Docs** | [http://localhost:8000/docs](http://localhost:8000/docs) | Dùng nút **Authorize** hoặc gọi `/api/v1/auth/login` |
+| **MinIO Console (Quản lý file)** | [http://localhost:9001](http://localhost:9001) | `minioadmin` / `minioadmin` |
+| **Langfuse UI (LLM Tracing)** | [http://localhost:3000](http://localhost:3000) | `admin@local.dev` / `admin12345` |
+| **PostgreSQL (Kết nối qua DBeaver/pgAdmin)** | `localhost:5434` (DB: `credit`) | `credit` / `credit` |
+| **Redis** | `localhost:6379` | *(Không mật khẩu)* |
+
+---
+
+### 2.5. Các lệnh kiểm tra chất lượng & Quản lý Database thường dùng
+
+| Mục đích | Lệnh chạy trên Git Bash |
+| :--- | :--- |
+| **Liệt kê toàn bộ lệnh hỗ trợ** | `make help` |
+| **Chạy Unit Test** (không cần DB) | `make test-unit` |
+| **Chạy toàn bộ Test** | `make test` |
+| **Kiểm tra lỗi cú pháp & style (Ruff)** | `make lint` |
+| **Tự động format code Python** | `make fmt` |
+| **Kiểm tra Model có khớp DB không** | `make db-check` |
+| **Tạo file Migration mới khi sửa Model** | `make migration m="mo_ta_thay_doi"` |
+| **Lùi 1 phiên bản Migration** | `make migrate-down` |
+| **Tắt các container Docker (giữ dữ liệu)** | `make down` |
+| **Tắt Docker và XOÁ SẠCH volume dữ liệu** | `make nuke` |
+
+---
+
+## Phần 3: Các quy ước kỹ thuật quan trọng khi phát triển
+
+1. **`schema.sql` là nguồn chuẩn:** Migration `0001` thực thi trực tiếp file `docs/schema.sql`. Khi cần thay đổi cấu trúc bảng, sửa Model tương ứng, tạo migration mới (`make migration m="..."`), và đảm bảo `make db-check` báo không còn khác biệt.
+2. **Quản lý Transaction (`AsyncSession`):** Dependency `get_session()` tự động `commit` khi request hoàn tất thành công và `rollback` khi xảy ra ngoại lệ. Tầng `Service` **không gọi `commit()`**, chỉ gọi `flush()` khi cần lấy ID/giá trị sinh tự động. Với các luồng kéo dài (SSE/Agent, Worker), sử dụng `session_scope()` để đóng/mở các transaction ngắn độc lập.
+3. **Tính độc lập giữa các Module:** Các module trong `backend/app/modules/` chỉ giao tiếp với nhau thông qua **Service**, tuyệt đối không import trực tiếp `Repository` hay `Model` của module khác (`lazy="raise"` được bật mặc định để ngăn truy vấn ngầm ngoài ý muốn).
+4. **Kiểm toán mọi truy vấn nguồn ngoài:** Mọi lời gọi tới hệ thống bên ngoài (LOS, DMS, CIC, T24) bắt buộc đi qua `ExternalQueryService.record_query` (kể cả khi timeout hoặc lỗi) để phục vụ trích dẫn bằng chứng và truy vết kiểm toán.
+5. **Nhật ký kiểm toán bất biến (NFR-004):** Database có trigger chặn lệnh `UPDATE` và `DELETE` trên bảng `external_query_records`. Không xoá cứng (`DELETE`) các Workspace hoặc Investigation Run đã phát sinh nhật ký mà chỉ chuyển trạng thái sang `CLOSED`.
+6. **Chiều Vector Embedding cố định `1024`:** Cột vector trong pgvector được định nghĩa là `vector(1024)`. Khi thay đổi mô hình Embedding trong `.env`, cần đảm bảo mô hình xuất ra đúng 1024 chiều.
