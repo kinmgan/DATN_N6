@@ -40,7 +40,12 @@ def create_app() -> FastAPI:
     s = get_settings()
     app = FastAPI(title=s.app_name, debug=s.debug, lifespan=lifespan)
     app.add_middleware(
-        CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"]
+        CORSMiddleware,
+        allow_origins=s.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["X-Request-ID"],
     )
     app.add_middleware(RequestIdMiddleware)
     install_exception_handlers(app)

@@ -1,0 +1,80 @@
+import type { SourceSystemStatus, UserRole } from '@shared/index'
+import { Activity, Database, ShieldAlert, Users } from 'lucide-react'
+import { Link } from 'react-router'
+
+const REQUIRED_ROLE: UserRole = 'ADMIN'
+const SYSTEM_STATUS: SourceSystemStatus = 'HEALTHY'
+
+export default function AdminDashboardPage() {
+  const pages = [
+    {
+      name: 'Quản lý Định danh & Phân quyền',
+      path: '/users',
+      file: 'src/pages/users/index.tsx',
+      icon: Users,
+      desc: 'Quản lý tài khoản Admin/Analyst, kích hoạt và thu hồi quyền truy cập',
+    },
+    {
+      name: 'Vận hành Kho tri thức (DMS/LOS Sync)',
+      path: '/knowledge',
+      file: 'src/pages/knowledge/index.tsx',
+      icon: Database,
+      desc: 'Giám sát tiến trình đồng bộ tài liệu, bóc tách văn bản và lập chỉ mục Vector',
+    },
+    {
+      name: 'Nhật ký Kiểm toán & Truy vết (Audit)',
+      path: '/audit',
+      file: 'src/pages/audit/index.tsx',
+      icon: Activity,
+      desc: 'Theo dõi lịch sử truy vấn AI, đánh giá chất lượng câu trả lời và trạng thái nguồn ngoài',
+    },
+  ]
+
+  return (
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 p-8">
+      <div className="max-w-5xl mx-auto space-y-6">
+        <header className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 flex items-center justify-between">
+          <div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-950 text-emerald-400 border border-emerald-800">
+              <ShieldAlert className="w-3.5 h-3.5" />
+              PORTAL: {REQUIRED_ROLE} • GATEWAY: {SYSTEM_STATUS}
+            </span>
+            <h1 className="text-2xl font-bold mt-2">
+              Trung tâm Quản trị & Giám sát Hệ thống (Admin Portal)
+            </h1>
+            <p className="text-sm text-zinc-400 mt-1">
+              File: <code>src/pages/dashboard/index.tsx</code> • URL: <code>/dashboard</code>
+            </p>
+          </div>
+          <Link
+            to="/login"
+            className="px-3.5 py-2 rounded-lg text-sm font-medium border border-zinc-700 hover:bg-zinc-800 transition-colors"
+          >
+            Trang Login
+          </Link>
+        </header>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {pages.map((p) => {
+            const Icon = p.icon
+            return (
+              <Link
+                key={p.path}
+                to={p.path}
+                className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 hover:border-emerald-600 transition-colors block"
+              >
+                <div className="p-2.5 w-fit rounded-lg bg-zinc-800 text-emerald-400">
+                  <Icon className="w-5 h-5" />
+                </div>
+                <h2 className="font-semibold text-zinc-100 mt-3">{p.name}</h2>
+                <code className="text-xs text-emerald-400">{p.file}</code>
+                <p className="text-sm text-zinc-400 mt-2">{p.desc}</p>
+              </Link>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
+

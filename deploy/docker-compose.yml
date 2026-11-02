@@ -161,7 +161,16 @@ services:
 
   # ---------------- Frontend (profile frontend) ----------------
   frontend:
-    build: ../frontend
+    build:
+      context: ../frontend
+      dockerfile: user-app/Dockerfile
+    profiles: [ "frontend" ]
+    restart: unless-stopped
+
+  frontend-admin:
+    build:
+      context: ../frontend
+      dockerfile: admin-app/Dockerfile
     profiles: [ "frontend" ]
     restart: unless-stopped
 

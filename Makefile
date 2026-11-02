@@ -16,6 +16,10 @@ env: ## Tạo backend/.env từ .env.example (nếu chưa có)
 install: ## Cài dependency backend (cần venv đang bật, Python >= 3.12)
 	$(BACKEND) $(PY) -m pip install -e ".[dev]"
 
+fe-install: ## Cài toàn bộ dependency cho cả User FE và Admin FE (từ lockfile)
+	cd frontend/user-app && npm ci
+	cd frontend/admin-app && npm ci
+
 # ---------------- Chạy local (hạ tầng chạy bằng docker) ----------------
 infra: env ## Chỉ bật hạ tầng (postgres, redis, minio, langfuse) để chạy api/worker trên máy
 	$(COMPOSE) -f deploy/docker-compose.dev.yml up -d postgres redis minio langfuse-db langfuse
@@ -25,6 +29,12 @@ run-api: ## API với hot reload (cổng 8000)
 
 run-worker: ## ARQ worker
 	$(BACKEND) $(PY) -m app.run_worker
+
+run-user: ## Chạy giao diện User Portal với hot reload (cổng 5173)
+	cd frontend/user-app && npm run dev
+
+run-admin: ## Chạy giao diện Admin Portal với hot reload (cổng 5174)
+	cd frontend/admin-app && npm run dev
 
 # ---------------- Database ----------------
 migrate: ## Áp dụng migration (alembic upgrade head)
@@ -96,4 +106,4 @@ redis-cli: ## Mở redis-cli
 clean: ## Xoá cache Python
 	find backend -name __pycache__ -type d -prune -exec rm -rf {} + ; rm -rf backend/.pytest_cache backend/.ruff_cache
 
-.PHONY: help env install infra run-api run-worker migrate migrate-down migration db-check seed seed-demo publish-r2 test test-unit lint fmt build up up-dev up-all down nuke logs ps psql redis-cli clean
+.PHONY: help env install fe-install infra run-api run-worker run-user run-admin migrate migrate-down migration db-check seed seed-demo publish-r2 test test-unit lint fmt build up up-dev up-all down nuke logs ps psql redis-cli clean

@@ -1,3 +1,5 @@
+import path from 'node:path'
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 
@@ -31,16 +33,22 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react()],
+    plugins: [react(), tailwindcss()],
+    resolve: {
+      alias: {
+        '@': path.resolve(import.meta.dirname, './src'),
+        '@shared': path.resolve(import.meta.dirname, '../shared-types'),
+      },
+    },
     server: {
       host: true,
-      port: 5173,
+      port: 5174,
       strictPort: true,
       proxy: proxyRoutes,
     },
     preview: {
       host: true,
-      port: 4173,
+      port: 4174,
       proxy: proxyRoutes,
     },
   }
