@@ -20,7 +20,9 @@ class OpenAICompatEmbedder:
         from openai import AsyncOpenAI
 
         s = get_settings()
-        self._client = AsyncOpenAI(base_url=s.embedding_base_url, api_key=s.embedding_api_key, timeout=60)
+        self._client = AsyncOpenAI(
+            base_url=s.embedding_base_url, api_key=s.embedding_api_key or "EMPTY", timeout=60
+        )
         self.model_name = s.embedding_model
         self.dim = s.embedding_dim
         self._batch = s.embedding_batch_size

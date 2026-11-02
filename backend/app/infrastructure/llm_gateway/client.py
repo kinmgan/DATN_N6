@@ -1,4 +1,5 @@
-"""LLM gateway: vLLM theo OpenAI spec. Đổi model/nhà cung cấp chỉ cần đổi cấu hình (NFR-005).
+"""LLM gateway theo chuẩn OpenAI-compatible (OpenRouter, OpenAI, hoặc Remote GPU vLLM/Ollama/SGLang).
+Đổi model/nhà cung cấp chỉ cần đổi cấu hình trong `.env` (NFR-005).
 
 Logic điều tra chỉ phụ thuộc `LLMGateway` (Protocol) -> test dùng `FakeLLMGateway` (tests/fakes).
 Khi Langfuse bật, dùng drop-in `langfuse.openai` để tự động ghi generation (token, latency).
@@ -46,11 +47,13 @@ def _make_openai_client(base_url: str, api_key: str, timeout: float):
     return AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=timeout)
 
 
-class VLLMGateway:
+class OpenAICompatLLMGateway:
     def __init__(self) -> None:
         s = get_settings()
         self._s = s
-        self._client = _make_openai_client(s.llm_base_url, s.llm_api_key, s.llm_timeout_seconds)
+        self._client = _make_openai_client(
+            s.llm_base_url, s.llm_api_key or "EMPTY", s.llm_timeout_seconds
+        )
 
     def _params(self, params: dict[str, Any]) -> dict[str, Any]:
         s = self._s
@@ -59,9 +62,10 @@ class VLLMGateway:
             "temperature": params.pop("temperature", s.llm_temperature),
             "top_p": params.pop("top_p", s.llm_top_p),
             "max_tokens": params.pop("max_tokens", s.llm_max_tokens),
-            # Qwen3: bật/tắt chế độ thinking qua chat template của vLLM
-            "extra_body": {"chat_template_kwargs": {"enable_thinking": s.llm_enable_thinking}},
         }
+        if s.llm_enable_thinking is not None:
+            # Qwen3: bật/tắt chế độ thinking qua chat template của vLLM
+            out["extra_body"] = {"chat_template_kwargs": {"enable_thinking": s.llm_enable_thinking}}
         out.update(params)  # name=..., metadata=... (langfuse) và tham số khác
         return out
 
@@ -112,6 +116,10 @@ class VLLMGateway:
         return True
 
 
+# Giữ alias tương thích ngược
+VLLMGateway = OpenAICompatLLMGateway
+
+
 @lru_cache
 def get_llm_gateway() -> LLMGateway:
-    return VLLMGateway()
+    return OpenAICompatLLMGateway()

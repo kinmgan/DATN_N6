@@ -1,5 +1,67 @@
 [
   {
+    "cif_code": "CIF-ANV-001",
+    "account_no": "0071000001001",
+    "balance": "45000000000.00",
+    "currency": "VND",
+    "transactions": [
+      {
+        "date": "2026-08-05",
+        "amount": "12000000000.00",
+        "direction": "CREDIT",
+        "description": "Thu tiền xuất khẩu cá tra lô 08/2026"
+      },
+      {
+        "date": "2026-08-15",
+        "amount": "6500000000.00",
+        "direction": "DEBIT",
+        "description": "Thanh toán tiền thức ăn thủy sản"
+      }
+    ]
+  },
+  {
+    "cif_code": "CIF-DHC-002",
+    "account_no": "0071000002002",
+    "balance": "62000000000.00",
+    "currency": "VND",
+    "transactions": [
+      {
+        "date": "2026-08-10",
+        "amount": "15000000000.00",
+        "direction": "CREDIT",
+        "description": "Thu tiền bán giấy Kraft công nghiệp"
+      }
+    ]
+  },
+  {
+    "cif_code": "CIF-HAX-003",
+    "account_no": "0071000003003",
+    "balance": "38000000000.00",
+    "currency": "VND",
+    "transactions": [
+      {
+        "date": "2026-08-12",
+        "amount": "9500000000.00",
+        "direction": "CREDIT",
+        "description": "Thu tiền bán xe Mercedes-Benz"
+      }
+    ]
+  },
+  {
+    "cif_code": "CIF-TNG-004",
+    "account_no": "0071000004004",
+    "balance": "54000000000.00",
+    "currency": "VND",
+    "transactions": [
+      {
+        "date": "2026-08-18",
+        "amount": "18500000000.00",
+        "direction": "CREDIT",
+        "description": "Thanh toán L/C xuất khẩu hàng may mặc"
+      }
+    ]
+  },
+  {
     "cif_code": "CIF000001",
     "account_no": "0011000000001",
     "balance": "12500000000.00",

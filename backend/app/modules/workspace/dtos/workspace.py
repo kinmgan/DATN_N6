@@ -27,8 +27,9 @@ class WorkspaceAssignmentOut(ORMModel):
 
 class SourceDocumentOut(ORMModel):
     doc_id: uuid.UUID
-    workspace_id: uuid.UUID
-    content_id: uuid.UUID
+    application_id: uuid.UUID
+    workspace_id: uuid.UUID | None
+    content_id: uuid.UUID | None
     doc_title: str
     document_type: str | None
     source_url: str

@@ -14,7 +14,7 @@ from app.modules.conversation.models import ConversationThread, Feedback, Intera
 from app.modules.credit.models import Company, CreditApplication
 from app.modules.external_query.models import ExternalQueryRecord, ExternalSourceSystem
 from app.modules.identity.models import User
-from app.modules.workspace.models import Workspace
+from app.modules.workspace.models import SourceDocument, Workspace
 
 pytestmark = pytest.mark.integration
 
@@ -61,6 +61,18 @@ async def test_defaults_and_roundtrip(session):
     got = (await session.execute(sa.select(Feedback))).scalar_one()
     assert got.reasons == [FeedbackReason.WRONG_CITATION, FeedbackReason.OTHER]  # mảng enum đọc/ghi đúng
     assert got.rating is RatingEnum.BAD
+
+    doc = SourceDocument(
+        application_id=ws.credit_application_id,
+        workspace_id=None,
+        content_id=None,
+        doc_title="BCTC 2025",
+        document_type="báo cáo tài chính",
+        source_url="r2://dms-docs/ANV/01_financial_statements/FY2025/ANV_BCTC.pdf",
+    )
+    session.add(doc)
+    await session.flush()
+    assert doc.doc_id is not None and doc.workspace_id is None and doc.content_id is None
 
 
 async def test_check_constraints_enforced(session):

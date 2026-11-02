@@ -1,7 +1,6 @@
 # Override cho dev: mock nguồn ngoài, hot reload, mở cổng hạ tầng ra máy host.
 #   make up-dev
-# Không có GPU: không bật profile gpu; trỏ LLM_BASE_URL_DOCKER / EMBEDDING_BASE_URL_DOCKER tới
-# endpoint OpenAI-compatible nào bạn có (vd. http://host.docker.internal:8001/v1).
+# Cấu hình LLM_BASE_URL / EMBEDDING_BASE_URL trong backend/.env trỏ tới máy chủ GPU hoặc OpenAI-compatible API.
 
 services:
   api:
@@ -30,7 +29,7 @@ services:
 
   postgres:
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5434}:5432"
 
   redis:
     ports:

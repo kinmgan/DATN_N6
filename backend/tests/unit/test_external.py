@@ -3,6 +3,7 @@ import pytest
 
 from app.core.exceptions import CircuitOpenError, ExternalSourceError, ReadOnlyViolationError
 from app.infrastructure.external.base_client import BaseExternalClient, CircuitBreaker
+from app.infrastructure.external.dms.client import make_r2_uri, resolve_r2_location
 from app.infrastructure.external.factory import build_external_gateway
 
 
@@ -47,7 +48,7 @@ async def test_retry_then_circuit_opens():
 async def test_mock_gateway_serves_seed_data():
     gw = build_external_gateway()
     apps = await gw.los.list_applications()
-    assert len(apps) == 2
+    assert len(apps) >= 2
     report = await gw.cic.get_credit_report(apps[0].company.tax_code)
     assert report and report.risk_group == "1"
     accounts = await gw.t24.get_accounts(apps[0].company.cif_code)
@@ -55,3 +56,30 @@ async def test_mock_gateway_serves_seed_data():
     docs = await gw.dms.list_documents(apps[0].application_id)
     data, mime = await gw.dms.download(docs[0].document_id)
     assert mime == "text/plain" and data
+
+
+def test_resolve_r2_location_supports_all_db_link_formats():
+    default_bucket = "dms-docs"
+    uri = make_r2_uri(default_bucket, "/ANV/00_registry/ANV_Registry_Profile_20250724_IR.pdf")
+    assert uri == "r2://dms-docs/ANV/00_registry/ANV_Registry_Profile_20250724_IR.pdf"
+    assert resolve_r2_location(uri, default_bucket) == (
+        "dms-docs",
+        "ANV/00_registry/ANV_Registry_Profile_20250724_IR.pdf",
+    )
+    assert resolve_r2_location("DOC-0001.pdf", default_bucket) == ("dms-docs", "DOC-0001.pdf")
+    assert resolve_r2_location("dms://DOC-0001.pdf", default_bucket) == ("dms-docs", "DOC-0001.pdf")
+    assert resolve_r2_location("r2://custom-bucket/folder/bctc.pdf", default_bucket) == (
+        "custom-bucket",
+        "folder/bctc.pdf",
+    )
+    assert resolve_r2_location("s3://custom-bucket/folder/bctc.pdf", default_bucket) == (
+        "custom-bucket",
+        "folder/bctc.pdf",
+    )
+    assert resolve_r2_location(
+        "https://abc123.r2.cloudflarestorage.com/loan-bucket/app-1/bctc.pdf", default_bucket
+    ) == ("loan-bucket", "app-1/bctc.pdf")
+    assert resolve_r2_location("https://dms.example.com/app-1/bctc.pdf", default_bucket) == (
+        "dms-docs",
+        "app-1/bctc.pdf",
+    )

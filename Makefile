@@ -3,7 +3,7 @@ SHELL := /bin/bash
 
 COMPOSE     := docker compose --env-file backend/.env -f deploy/docker-compose.yml
 COMPOSE_DEV := $(COMPOSE) -f deploy/docker-compose.dev.yml
-PY          ?= python
+PY          ?= $(shell if [ -x .venv/Scripts/python.exe ]; then echo "$(CURDIR)/.venv/Scripts/python.exe"; elif [ -x .venv/bin/python ]; then echo "$(CURDIR)/.venv/bin/python"; else echo python; fi)
 BACKEND     := cd backend &&
 
 help: ## Liệt kê lệnh
@@ -40,11 +40,14 @@ migration: ## Tạo migration mới từ thay đổi model:  make migration m="m
 db-check: ## Kiểm tra model còn khớp DB không (không có thay đổi => OK)
 	$(BACKEND) alembic check
 
-seed: ## Nạp dữ liệu nền (4 hệ thống nguồn ngoài + tài khoản admin/analyst dev)
+seed: ## [Cả nhóm] Nạp dữ liệu nền + hồ sơ vay từ seed/los/applications.json vào PostgreSQL (không cần DATA/ hay R2)
 	$(BACKEND) $(PY) ../scripts/seed.py
 
-seed-demo: ## Như seed, thêm hồ sơ/workspace mẫu đã phân công cho analyst
+seed-demo: ## [Cả nhóm] Như seed, tạo kèm sẵn Workspace READY + phân công cho analyst
 	$(BACKEND) $(PY) ../scripts/seed.py --demo
+
+publish-r2: ## [Maintainer] Đẩy DATA/ lên Cloudflare R2 + xuất seed/los/applications.json + nạp DB (hỗ trợ: c=ANV force=1)
+	$(BACKEND) $(PY) ../scripts/publish_r2.py $(if $(c),--company $(c),) $(if $(force),--overwrite-r2,)
 
 # ---------------- Chất lượng ----------------
 test: ## Chạy toàn bộ test
@@ -63,23 +66,20 @@ fmt: ## Ruff format + fix import
 build: env ## Build image backend
 	$(COMPOSE) build
 
-up: env ## Bật toàn bộ hệ thống (không GPU, không frontend)
+up: env ## Bật toàn bộ hệ thống backend + hạ tầng (không frontend)
 	$(COMPOSE) up -d
 
 up-dev: env ## Bật bản dev (hot reload, mock nguồn ngoài, mở cổng hạ tầng)
 	$(COMPOSE_DEV) up -d --build
 
-up-gpu: env ## Bật kèm vLLM (LLM + embedding) - cần GPU NVIDIA
-	$(COMPOSE) --profile gpu up -d
-
-up-all: env ## Bật tất cả profile (gpu + frontend)
-	$(COMPOSE) --profile gpu --profile frontend up -d --build
+up-all: env ## Bật tất cả kể cả profile frontend
+	$(COMPOSE) --profile frontend up -d --build
 
 down: ## Tắt (giữ dữ liệu)
-	$(COMPOSE) --profile gpu --profile frontend down
+	$(COMPOSE) --profile frontend down
 
 nuke: ## Tắt và XOÁ dữ liệu (volume)
-	$(COMPOSE) --profile gpu --profile frontend down -v
+	$(COMPOSE) --profile frontend down -v
 
 logs: ## Xem log:  make logs s=api
 	$(COMPOSE) logs -f --tail=100 $(s)
@@ -96,4 +96,4 @@ redis-cli: ## Mở redis-cli
 clean: ## Xoá cache Python
 	find backend -name __pycache__ -type d -prune -exec rm -rf {} + ; rm -rf backend/.pytest_cache backend/.ruff_cache
 
-.PHONY: help env install infra run-api run-worker migrate migrate-down migration db-check seed seed-demo test test-unit lint fmt build up up-dev up-gpu up-all down nuke logs ps psql redis-cli clean
+.PHONY: help env install infra run-api run-worker migrate migrate-down migration db-check seed seed-demo publish-r2 test test-unit lint fmt build up up-dev up-all down nuke logs ps psql redis-cli clean

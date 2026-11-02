@@ -34,5 +34,8 @@ class WorkspaceAssignmentRepository(BaseRepository[WorkspaceAssignment]):
 class SourceDocumentRepository(BaseRepository[SourceDocument]):
     model = SourceDocument
 
+    async def list_by_application(self, application_id: uuid.UUID) -> list[SourceDocument]:
+        return await self.list(where=[SourceDocument.application_id == application_id], limit=500)
+
     async def list_by_workspace(self, workspace_id: uuid.UUID) -> list[SourceDocument]:
         return await self.list(where=[SourceDocument.workspace_id == workspace_id], limit=500)

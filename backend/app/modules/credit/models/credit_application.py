@@ -58,3 +58,6 @@ class CreditApplication(Base):
     )
 
     company: Mapped[Company] = relationship(back_populates="applications", lazy="raise")  # noqa: F821
+    source_documents: Mapped[list[SourceDocument]] = relationship(  # noqa: F821
+        back_populates="application", lazy="raise"
+    )

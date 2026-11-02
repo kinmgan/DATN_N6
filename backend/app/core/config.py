@@ -8,17 +8,20 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ExternalMode = Literal["mock", "real"]
 
 
+_BACKEND_ENV = Path(__file__).resolve().parents[2] / ".env"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore", case_sensitive=False
+        env_file=(_BACKEND_ENV, ".env"), env_file_encoding="utf-8", extra="ignore", case_sensitive=False
     )
 
     # ---- Ứng dụng ------------------------------------------------------
@@ -28,7 +31,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = False  # True: log dạng JSON (nên bật ở prod)
     api_prefix: str = "/api/v1"
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:5173"])
 
     # ---- Bảo mật (JWT) -------------------------------------------------
     jwt_secret: str = "change-me-in-prod"
@@ -36,7 +39,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60
 
     # ---- PostgreSQL (quan hệ + pgvector) -------------------------------
-    database_url: str = "postgresql+asyncpg://credit:credit@localhost:5432/credit"
+    database_url: str = "postgresql+asyncpg://credit:credit@localhost:5434/credit"
     db_pool_size: int = 10
     db_max_overflow: int = 10
     db_echo: bool = False
@@ -55,20 +58,20 @@ class Settings(BaseSettings):
     minio_region: str = "us-east-1"
     presigned_url_expire_seconds: int = 900
 
-    # ---- LLM (vLLM, OpenAI spec) --------------------------------------
-    llm_base_url: str = "http://localhost:8001/v1"
+    # ---- LLM (OpenAI-compatible: OpenRouter, OpenAI, hoặc Remote GPU Server)
+    llm_base_url: str = "https://openrouter.ai/api/v1"
     llm_api_key: str = "EMPTY"
-    llm_model: str = "Qwen/Qwen3-32B"  # đổi theo checkpoint INT8 đã chọn
+    llm_model: str = "qwen/qwen3-32b"
     llm_timeout_seconds: float = 120.0
     llm_temperature: float = 0.2
     llm_top_p: float = 0.9
     llm_max_tokens: int = 2048
-    llm_enable_thinking: bool = False  # Qwen3: chat_template_kwargs.enable_thinking
+    llm_enable_thinking: bool | None = None  # Qwen3/vLLM: chỉ gửi chat_template_kwargs khi khác None
 
-    # ---- Embedding (OpenAI spec; mặc định Qwen3-Embedding-0.6B = 1024 chiều)
-    embedding_base_url: str = "http://localhost:8002/v1"
+    # ---- Embedding (OpenAI-compatible; đầu ra PHẢI 1024 chiều khớp vector(1024))
+    embedding_base_url: str = "https://openrouter.ai/api/v1"
     embedding_api_key: str = "EMPTY"
-    embedding_model: str = "Qwen/Qwen3-Embedding-0.6B"
+    embedding_model: str = "qwen/qwen3-embedding-0.6b"
     embedding_dim: int = 1024  # PHẢI khớp document_chunks.embedding = vector(1024)
     embedding_batch_size: int = 32
 
@@ -95,6 +98,13 @@ class Settings(BaseSettings):
     breaker_failure_threshold: int = 5
     breaker_reset_seconds: float = 30.0
     seed_dir: Path = Path("../seed")
+
+    # ---- DMS trên Cloudflare R2 (Private Bucket, chỉ đọc) --------------
+    dms_r2_endpoint: str = ""  # VD: https://<account_id>.r2.cloudflarestorage.com
+    dms_r2_access_key_id: str = ""
+    dms_r2_secret_access_key: str = ""
+    dms_r2_bucket: str = "dms-docs"
+    dms_r2_region: str = "auto"
 
     # ---- Giới hạn Agent (NFR-001: dừng an toàn) ------------------------
     agent_max_steps: int = 8

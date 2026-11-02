@@ -16,7 +16,7 @@ make seed-demo      # nguồn ngoài + admin/analyst + hồ sơ/workspace mẫu 
 
 - API docs: http://localhost:8000/docs · Gateway: http://localhost · MinIO console: http://localhost:9001 · Langfuse: http://localhost:3000
 - Tài khoản dev: `admin / admin123`, `analyst / analyst123` (**chỉ dev**).
-- Không có GPU: không bật profile `gpu`; trỏ `LLM_BASE_URL_DOCKER` / `EMBEDDING_BASE_URL_DOCKER` (trong `backend/.env`) tới endpoint OpenAI-compatible bạn có. Có GPU: `make up-gpu`.
+- Cấu hình AI/LLM: Trỏ `LLM_BASE_URL`, `LLM_API_KEY`, `EMBEDDING_BASE_URL`, `EMBEDDING_API_KEY` (trong `backend/.env`) tới máy chủ GPU riêng hoặc Cloud API chuẩn OpenAI-compatible.
 
 Chạy code trên máy, hạ tầng trong docker: `make infra && make install && make migrate && make seed && make run-api` (terminal khác: `make run-worker`).
 `make help` liệt kê mọi lệnh. Test: `make test-unit` (không cần DB) · `TEST_DATABASE_URL=postgresql+asyncpg://… make test` (DB riêng, **bị xoá sạch schema**).
@@ -62,6 +62,5 @@ seed/  scripts/  evals/  docs/ (schema.sql, tài liệu N6, sơ đồ kiến tr�
 
 ## Chưa kiểm thử được trong môi trường tạo khung
 
-Docker/compose, vLLM (GPU), MinIO, Redis/ARQ, Langfuse server **chưa chạy thử thực tế** ở đây (không có Docker/GPU). Đã kiểm chứng:
+Docker/compose, MinIO, Redis/ARQ, Langfuse server **chưa chạy thử thực tế** ở đây (không có Docker). Đã kiểm chứng:
 migration + trigger + model trên Postgres 16 + pgvector, 23 test (unit + tích hợp), API chạy thật bằng uvicorn, tìm kiếm vector, SSE.
-Lần đầu `make up-dev` nếu lỗi, thường là: cờ `--task embed` của vLLM theo phiên bản (`deploy/docker-compose.yml`), tên checkpoint INT8 (`LLM_MODEL`, `VLLM_EXTRA_ARGS`).

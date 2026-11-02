@@ -1,5 +1,57 @@
 [
   {
+    "tax_code": "1600168736",
+    "credit_score": 760,
+    "risk_group": "1",
+    "as_of": "2026-09-30",
+    "debts": [
+      {
+        "lender": "Vietcombank - CN An Giang",
+        "balance": "180000000000.00",
+        "group": "1"
+      }
+    ]
+  },
+  {
+    "tax_code": "1300358260",
+    "credit_score": 785,
+    "risk_group": "1",
+    "as_of": "2026-09-30",
+    "debts": [
+      {
+        "lender": "BIDV - CN Bến Tre",
+        "balance": "140000000000.00",
+        "group": "1"
+      }
+    ]
+  },
+  {
+    "tax_code": "0302000126",
+    "credit_score": 710,
+    "risk_group": "1",
+    "as_of": "2026-09-30",
+    "debts": [
+      {
+        "lender": "VietinBank - CN TP.HCM",
+        "balance": "210000000000.00",
+        "group": "1"
+      }
+    ]
+  },
+  {
+    "tax_code": "4600305723",
+    "credit_score": 740,
+    "risk_group": "1",
+    "as_of": "2026-09-30",
+    "debts": [
+      {
+        "lender": "BIDV - CN Thái Nguyên",
+        "balance": "195000000000.00",
+        "group": "1"
+      }
+    ]
+  },
+  {
     "tax_code": "0101234567",
     "credit_score": 720,
     "risk_group": "1",

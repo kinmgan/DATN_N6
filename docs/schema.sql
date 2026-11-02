@@ -115,17 +115,20 @@ CREATE TABLE document_contents (
 -- 4. TÀI LIỆU HỒ SƠ VAY
 -- ---------------------------------------------------------------------
 CREATE TABLE source_documents (
-    doc_id        UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
-    workspace_id  UUID         NOT NULL REFERENCES workspaces (workspace_id),
-    content_id    UUID         NOT NULL REFERENCES document_contents (content_id),
-    doc_title     VARCHAR(500) NOT NULL,
-    document_type VARCHAR(100),               -- báo cáo tài chính, nghị quyết HĐQT...
-    source_url    TEXT         NOT NULL,      -- URL tệp ở hệ thống nguồn (LOS), chỉ để truy vết nguồn gốc
-    synced_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    UNIQUE (workspace_id, content_id)         -- một workspace không có hai tài liệu trùng tệp
+    doc_id         UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    application_id UUID         NOT NULL REFERENCES credit_applications (application_id),
+    workspace_id   UUID         REFERENCES workspaces (workspace_id),
+    content_id     UUID         REFERENCES document_contents (content_id),
+    doc_title      VARCHAR(500) NOT NULL,
+    document_type  VARCHAR(100),               -- báo cáo tài chính, nghị quyết HĐQT...
+    source_url     TEXT         NOT NULL,      -- URI/URL tệp ở hệ thống nguồn (DMS/R2), chỉ để truy vết & đồng bộ
+    synced_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    UNIQUE (application_id, source_url),       -- một hồ sơ vay không trùng đường dẫn tệp nguồn
+    UNIQUE (workspace_id, content_id)          -- một workspace không có hai tài liệu trùng tệp
 );
-CREATE INDEX idx_source_documents_workspace ON source_documents (workspace_id);
-CREATE INDEX idx_source_documents_content   ON source_documents (content_id);
+CREATE INDEX idx_source_documents_application ON source_documents (application_id);
+CREATE INDEX idx_source_documents_workspace   ON source_documents (workspace_id);
+CREATE INDEX idx_source_documents_content     ON source_documents (content_id);
 
 -- ---------------------------------------------------------------------
 -- 5. TRI THỨC (KNOWLEDGE BASE)

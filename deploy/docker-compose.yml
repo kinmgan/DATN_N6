@@ -1,22 +1,20 @@
 # Toàn bộ hạ tầng theo sơ đồ kiến trúc. Chạy qua Makefile (`make up`) để tự nạp backend/.env.
 #   docker compose --env-file backend/.env -f deploy/docker-compose.yml up -d
 #
-# Profile (mặc định KHÔNG bật để máy không GPU vẫn chạy được):
-#   gpu       -> vllm (LLM) + vllm-embedding (embedding)
+# Profile:
 #   frontend  -> React build + nginx phục vụ giao diện
 
 name: credit
 
 x-backend-env: &backend-env
   env_file: ../backend/.env
-  environment: &backend-env-override
+  environment:
     # Ghi đè host `localhost` bằng tên service trong mạng docker
+    &backend-env-override
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-credit}:${POSTGRES_PASSWORD:-credit}@postgres:5432/${POSTGRES_DB:-credit}
     REDIS_URL: redis://redis:6379/0
     MINIO_ENDPOINT: http://minio:9000
     MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}
-    LLM_BASE_URL: ${LLM_BASE_URL_DOCKER:-http://vllm:8001/v1}
-    EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL_DOCKER:-http://vllm-embedding:8002/v1}
     LANGFUSE_HOST: http://langfuse:3000
     SEED_DIR: /seed
 
@@ -86,7 +84,7 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-credit} -d ${POSTGRES_DB:-credit}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-credit} -d ${POSTGRES_DB:-credit}" ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -94,29 +92,29 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    command: [ "redis-server", "--appendonly", "yes" ]
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
       timeout: 3s
       retries: 10
     restart: unless-stopped
 
   minio:
-    image: minio/minio:latest
+    image: pgsty/silo:latest
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
     ports:
-      - "9000:9000"   # S3 API (trình duyệt cần truy cập để mở presigned URL)
-      - "9001:9001"   # Console
+      - "9000:9000" # S3 API (trình duyệt cần truy cập để mở presigned URL)
+      - "9001:9001" # Console
     volumes:
       - minio_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: [ "CMD", "mc", "ready", "local" ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -134,7 +132,7 @@ services:
     volumes:
       - langfuse_pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      test: [ "CMD-SHELL", "pg_isready -U langfuse -d langfuse" ]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -161,51 +159,10 @@ services:
       - "3000:3000"
     restart: unless-stopped
 
-  # ---------------- LLM (profile gpu) ----------------
-  vllm:
-    image: vllm/vllm-openai:latest
-    profiles: ["gpu"]
-    # Entrypoint của image là API server; chỉ truyền tham số. Chọn checkpoint INT8 qua LLM_MODEL.
-    command: --model ${LLM_MODEL:-Qwen/Qwen3-32B} --port 8001 ${VLLM_EXTRA_ARGS:-}
-    environment:
-      HF_HOME: /root/.cache/huggingface
-      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
-    volumes:
-      - hf_cache:/root/.cache/huggingface
-    ipc: host
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
-    restart: unless-stopped
-
-  vllm-embedding:
-    image: vllm/vllm-openai:latest
-    profiles: ["gpu"]
-    # Cờ chọn chế độ embedding khác nhau theo phiên bản vLLM (--task embed | --runner pooling): chỉnh khi cần.
-    command: --model ${EMBEDDING_MODEL:-Qwen/Qwen3-Embedding-0.6B} --port 8002 --task embed
-    environment:
-      HF_HOME: /root/.cache/huggingface
-      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
-    volumes:
-      - hf_cache:/root/.cache/huggingface
-    ipc: host
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
-    restart: unless-stopped
-
   # ---------------- Frontend (profile frontend) ----------------
   frontend:
     build: ../frontend
-    profiles: ["frontend"]
+    profiles: [ "frontend" ]
     restart: unless-stopped
 
 volumes:
@@ -213,4 +170,3 @@ volumes:
   redis_data:
   minio_data:
   langfuse_pg_data:
-  hf_cache:
