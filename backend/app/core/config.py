@@ -31,7 +31,16 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = False  # True: log dạng JSON (nên bật ở prod)
     api_prefix: str = "/api/v1"
-    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:5173"])
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:4173",
+            "http://127.0.0.1:4173",
+            "http://localhost",
+            "http://127.0.0.1",
+        ]
+    )
 
     # ---- Bảo mật (JWT) -------------------------------------------------
     jwt_secret: str = "change-me-in-prod"

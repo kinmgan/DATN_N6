@@ -5,10 +5,11 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.infrastructure.redis import enqueue_task
+from app.infrastructure.redis import enqueue_job_payload
 from app.infrastructure.storage import StorageClient, get_storage
 from app.modules.knowledge.models import DocumentContent
 from app.modules.knowledge.repositories.knowledge_repository import DocumentContentRepository
+from app.workers.schemas import IngestDocumentPayload
 
 
 class ContentService:
@@ -43,6 +44,6 @@ class ContentService:
         )
         return content, True
 
-    async def enqueue_ingest(self, content_id: uuid.UUID) -> None:
+    async def enqueue_ingest(self, content_id: uuid.UUID, *, force: bool = False) -> None:
         """Gọi SAU khi đã commit (worker cần thấy bản ghi). job_id cố định chống enqueue trùng."""
-        await enqueue_task("ingest_document", str(content_id), job_id=f"ingest:{content_id}")
+        await enqueue_job_payload(IngestDocumentPayload(content_id=content_id, force=force))

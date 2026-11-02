@@ -21,24 +21,24 @@ infra: env ## Chỉ bật hạ tầng (postgres, redis, minio, langfuse) để c
 	$(COMPOSE) -f deploy/docker-compose.dev.yml up -d postgres redis minio langfuse-db langfuse
 
 run-api: ## API với hot reload (cổng 8000)
-	$(BACKEND) uvicorn app.run_api:app --reload --port 8000
+	$(BACKEND) $(PY) -m uvicorn app.run_api:app --reload --port 8000
 
 run-worker: ## ARQ worker
 	$(BACKEND) $(PY) -m app.run_worker
 
 # ---------------- Database ----------------
 migrate: ## Áp dụng migration (alembic upgrade head)
-	$(BACKEND) alembic upgrade head
+	$(BACKEND) $(PY) -m alembic upgrade head
 
 migrate-down: ## Lùi 1 migration
-	$(BACKEND) alembic downgrade -1
+	$(BACKEND) $(PY) -m alembic downgrade -1
 
 migration: ## Tạo migration mới từ thay đổi model:  make migration m="mo ta"
 	@test -n "$(m)" || (echo 'Thiếu m="mô tả"'; exit 1)
-	$(BACKEND) alembic revision --autogenerate -m "$(m)"
+	$(BACKEND) $(PY) -m alembic revision --autogenerate -m "$(m)"
 
 db-check: ## Kiểm tra model còn khớp DB không (không có thay đổi => OK)
-	$(BACKEND) alembic check
+	$(BACKEND) $(PY) -m alembic check
 
 seed: ## [Cả nhóm] Nạp dữ liệu nền + hồ sơ vay từ seed/los/applications.json vào PostgreSQL (không cần DATA/ hay R2)
 	$(BACKEND) $(PY) ../scripts/seed.py
@@ -57,10 +57,10 @@ test-unit: ## Chỉ unit test (không cần DB)
 	$(BACKEND) $(PY) -m pytest -q tests/unit
 
 lint: ## Ruff lint
-	$(BACKEND) ruff check .
+	$(BACKEND) $(PY) -m ruff check .
 
 fmt: ## Ruff format + fix import
-	$(BACKEND) ruff check --fix . && ruff format .
+	$(BACKEND) $(PY) -m ruff check --fix . && $(PY) -m ruff format .
 
 # ---------------- Docker ----------------
 build: env ## Build image backend

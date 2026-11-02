@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
 from redis.asyncio import Redis
 
 from app.core.config import get_settings
+
+if TYPE_CHECKING:
+    from app.workers.schemas import BaseJobPayload
 
 _arq_pool: ArqRedis | None = None
 
@@ -32,12 +35,22 @@ async def get_arq_pool() -> ArqRedis:
 
 
 async def enqueue_task(function: str, *args: Any, job_id: str | None = None, **kwargs: Any):
-    """Đẩy task cho worker. `function` là tên hàm đăng ký trong WorkerSettings.functions.
+    """Đẩy task cấp thấp cho worker. Ưu tiên dùng `enqueue_job_payload` với schema trong `app.workers.schemas`.
 
     `job_id` cố định giúp chống enqueue trùng (ARQ bỏ qua nếu job_id đang tồn tại).
     """
     pool = await get_arq_pool()
     return await pool.enqueue_job(function, *args, _job_id=job_id, **kwargs)
+
+
+async def enqueue_job_payload(payload: BaseJobPayload, *, job_id: str | None = None):
+    """Đẩy gói tin chuẩn hóa (Pydantic schema) cho ARQ worker."""
+    resolved_job_id = job_id if job_id is not None else payload.build_job_id()
+    return await enqueue_task(
+        payload.task_name.value,
+        payload.to_transport_dict(),
+        job_id=resolved_job_id,
+    )
 
 
 async def ping_redis() -> bool:

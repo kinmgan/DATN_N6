@@ -1,0 +1,77 @@
+"""Contract (Schema gói tin) giữa FastAPI (Producer) và ARQ Worker (Consumer)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+from typing import Any, ClassVar
+
+from pydantic import BaseModel, ConfigDict
+
+
+class TaskName(StrEnum):
+    """Tên hàm đăng ký trong `WorkerSettings.functions`."""
+
+    INGEST_DOCUMENT = "ingest_document"
+    SYNC_DMS = "sync_dms"
+    SYNC_LOS = "sync_los"
+
+
+class BaseJobPayload(BaseModel):
+    """Lớp cơ sở cho mọi gói tin đẩy vào hàng đợi ARQ."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    task_name: ClassVar[TaskName]
+
+    def build_job_id(self) -> str | None:
+        """Mã job_id cố định giúp ARQ chống enqueue trùng khi job đang chờ/chạy."""
+        return None
+
+    def to_transport_dict(self) -> dict[str, Any]:
+        """Serialize sang dict thuần JSON-safe trước khi đưa qua Redis."""
+        return self.model_dump(mode="json")
+
+
+class IngestDocumentPayload(BaseJobPayload):
+    """Gói tin yêu cầu OCR -> chunk -> embed tài liệu (`document_contents`)."""
+
+    task_name: ClassVar[TaskName] = TaskName.INGEST_DOCUMENT
+
+    content_id: uuid.UUID
+    force: bool = False
+
+    def build_job_id(self) -> str | None:
+        if self.force:
+            return None
+        return f"ingest:{self.content_id}"
+
+
+class SyncDmsPayload(BaseJobPayload):
+    """Gói tin đồng bộ tài liệu từ DMS vào workspace (chạy toàn bộ qua cron hoặc chỉ định hồ sơ)."""
+
+    task_name: ClassVar[TaskName] = TaskName.SYNC_DMS
+
+    workspace_id: uuid.UUID | None = None
+    application_id: uuid.UUID | None = None
+    triggered_by: uuid.UUID | None = None
+
+    def build_job_id(self) -> str | None:
+        target = self.workspace_id or self.application_id or "all"
+        return f"sync_dms:{target}"
+
+
+class SyncLosPayload(BaseJobPayload):
+    """Gói tin đồng bộ hồ sơ vay từ LOS (chạy định kỳ qua cron hoặc đồng bộ chỉ định)."""
+
+    task_name: ClassVar[TaskName] = TaskName.SYNC_LOS
+
+    since: datetime | None = None
+    application_ref: str | None = None
+    triggered_by: uuid.UUID | None = None
+
+    def build_job_id(self) -> str | None:
+        target = self.application_ref or "all"
+        return f"sync_los:{target}"
+
