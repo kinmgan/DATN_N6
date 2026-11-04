@@ -49,10 +49,65 @@ async def _login(client, username):
 
 async def test_login_failure_and_me(client, session):
     await _setup(session)
+    # Sai mật khẩu hoặc sai username -> 401
     assert (await client.post("/api/v1/auth/login", json={"username": "a1", "password": "bad"})).status_code == 401
-    h = await _login(client, "a1")
+    assert (await client.post("/api/v1/auth/login", json={"username": "nonexistent", "password": "pw"})).status_code == 401
+
+    # Đăng nhập thành công cho cả ADMIN và ANALYST (kèm strip khoảng trắng username)
+    r_adm = await client.post("/api/v1/auth/login", json={"username": "  adm  ", "password": "pw"})
+    assert r_adm.status_code == 200
+    assert r_adm.json()["user"]["role"] == "ADMIN"
+    assert r_adm.json()["access_token"]
+
+    r_analyst = await client.post("/api/v1/auth/login", json={"username": "a1", "password": "pw"})
+    assert r_analyst.status_code == 200
+    assert r_analyst.json()["user"]["role"] == "ANALYST"
+
+    h = {"Authorization": f"Bearer {r_analyst.json()['access_token']}"}
     assert (await client.get("/api/v1/auth/me", headers=h)).json()["username"] == "a1"
     assert (await client.get("/api/v1/auth/me")).status_code == 401
+
+
+async def test_inactive_user_blocked_on_login_and_me(client, session):
+    await _setup(session)
+    # Đang có token hợp lệ của a2
+    h_a2 = await _login(client, "a2")
+    assert (await client.get("/api/v1/auth/me", headers=h_a2)).status_code == 200
+
+    # Khoá tài khoản a2 (is_active = False)
+    u_a2 = await session.scalar(select(User).where(User.username == "a2"))
+    u_a2.is_active = False
+    await session.commit()
+
+    # Token cũ gọi /auth/me bị chặn ngay với 401
+    assert (await client.get("/api/v1/auth/me", headers=h_a2)).status_code == 401
+    # Đăng nhập lại bằng tài khoản đã khoá cũng bị chặn 401
+    assert (await client.post("/api/v1/auth/login", json={"username": "a2", "password": "pw"})).status_code == 401
+
+
+async def test_change_password(client, session):
+    await _setup(session)
+    h = await _login(client, "a1")
+
+    # Sai mật khẩu hiện tại -> 401
+    r_bad = await client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "wrong", "new_password": "newpassword123"},
+        headers=h,
+    )
+    assert r_bad.status_code == 401
+
+    # Đúng mật khẩu hiện tại -> 204
+    r_ok = await client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "pw", "new_password": "newpassword123"},
+        headers=h,
+    )
+    assert r_ok.status_code == 204
+
+    # Mật khẩu cũ không còn đăng nhập được, mật khẩu mới đăng nhập thành công
+    assert (await client.post("/api/v1/auth/login", json={"username": "a1", "password": "pw"})).status_code == 401
+    assert (await client.post("/api/v1/auth/login", json={"username": "a1", "password": "newpassword123"})).status_code == 200
 
 
 async def test_workspace_access_rules(client, session):

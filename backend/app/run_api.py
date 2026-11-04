@@ -17,6 +17,7 @@ from app.infrastructure.external import get_external_gateway
 from app.infrastructure.observability import get_telemetry
 from app.infrastructure.redis import close_redis
 from app.infrastructure.storage import get_storage
+from app.modules import registry as _registry  # noqa: F401
 
 
 @asynccontextmanager

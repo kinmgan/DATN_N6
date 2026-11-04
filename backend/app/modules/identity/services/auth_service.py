@@ -5,7 +5,12 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import UnauthorizedError
-from app.core.security import create_access_token, decode_access_token, verify_password
+from app.core.security import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    verify_password,
+)
 from app.modules.identity.models import User
 from app.modules.identity.repositories.user_repository import UserRepository
 
@@ -28,3 +33,8 @@ class AuthService:
         if not user or not user.is_active:
             raise UnauthorizedError("Tài khoản không tồn tại hoặc đã bị khoá")
         return user
+
+    async def change_password(self, user: User, current_password: str, new_password: str) -> None:
+        if not verify_password(current_password, user.password_hash):
+            raise UnauthorizedError("Mật khẩu hiện tại không chính xác")
+        await self.users.update(user, password_hash=hash_password(new_password))

@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import LoginPage from '@/pages/login'
 import WorkspacesIndexPage from '@/pages/workspaces'
 import WorkspaceDetailPage from '@/pages/workspaces/[workspaceId]'
@@ -11,9 +12,13 @@ export function AppRouter() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Navigate to="/workspaces" replace />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/workspaces" element={<WorkspacesIndexPage />} />
-        <Route path="/workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
+        <Route element={<GuestRoute />}>
+          <Route path="/login" element={<LoginPage />} />
+        </Route>
+        <Route element={<ProtectedRoute />}>
+          <Route path="/workspaces" element={<WorkspacesIndexPage />} />
+          <Route path="/workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   )

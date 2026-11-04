@@ -1,11 +1,20 @@
 import type { SourceSystemStatus, UserRole } from '@shared/index'
-import { Activity, Database, ShieldAlert, Users } from 'lucide-react'
-import { Link } from 'react-router'
+import { Activity, Database, LogOut, ShieldAlert, User, Users } from 'lucide-react'
+import { Link, useNavigate } from 'react-router'
+import { useAuthStore } from '@/stores/auth.store'
 
 const REQUIRED_ROLE: UserRole = 'ADMIN'
 const SYSTEM_STATUS: SourceSystemStatus = 'HEALTHY'
 
 export default function AdminDashboardPage() {
+  const navigate = useNavigate()
+  const { user, logout } = useAuthStore()
+
+  function handleLogout() {
+    logout()
+    navigate('/login', { replace: true })
+  }
+
   const pages = [
     {
       name: 'Quản lý Định danh & Phân quyền',
@@ -33,7 +42,7 @@ export default function AdminDashboardPage() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 p-8">
       <div className="max-w-5xl mx-auto space-y-6">
-        <header className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 flex items-center justify-between">
+        <header className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-950 text-emerald-400 border border-emerald-800">
               <ShieldAlert className="w-3.5 h-3.5" />
@@ -46,12 +55,24 @@ export default function AdminDashboardPage() {
               File: <code>src/pages/dashboard/index.tsx</code> • URL: <code>/dashboard</code>
             </p>
           </div>
-          <Link
-            to="/login"
-            className="px-3.5 py-2 rounded-lg text-sm font-medium border border-zinc-700 hover:bg-zinc-800 transition-colors"
-          >
-            Trang Login
-          </Link>
+          <div className="flex items-center gap-3">
+            {user && (
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-200 text-xs font-medium border border-zinc-700">
+                <User className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{user.username}</span>
+                <span className="text-zinc-500">•</span>
+                <span className="text-zinc-400">{user.email}</span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium border border-zinc-700 hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Đăng xuất</span>
+            </button>
+          </div>
         </header>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -77,4 +98,3 @@ export default function AdminDashboardPage() {
     </div>
   )
 }
-

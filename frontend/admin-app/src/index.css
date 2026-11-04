@@ -1,1 +1,42 @@
 @import "tailwindcss";
+
+/* ============================================================================
+ * 🎨 CẤU HÌNH DESIGN TOKENS TOÀN HỆ THỐNG ADMIN (TAILWIND V4 @theme)
+ * Chỉ cần sửa tại file này, toàn bộ các trang và component trong App sẽ tự nhận!
+ * ============================================================================ */
+@theme {
+  /* 1. Font chữ cho toàn bộ ứng dụng */
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-heading: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* 2. Màu chủ đạo (Button chính, Link nhấn, Viền focus) -> tạo ra class: bg-brand, text-brand, border-brand... */
+  --color-brand: #9c6b27;
+  --color-brand-hover: #85591e;
+  --color-brand-foreground: #ffffff;
+
+  /* 3. Màu nền toàn trang & nền khung (Card/Panel) -> tạo ra class: bg-page, bg-surface */
+  --color-page: #ffffff;
+  --color-surface: #f8fafc;
+
+  /* 4. Màu chữ tiêu đề, chữ thường & chữ mờ -> tạo ra class: text-heading, text-body, text-muted */
+  --color-heading: #0f172a;
+  --color-body: #334155;
+  --color-muted: #64748b;
+
+  /* 5. Màu đường viền (Input, Card) -> tạo ra class: border-line */
+  --color-line: #cbd5e1;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-page);
+    color: var(--color-body);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+    color: var(--color-heading);
+  }
+}
