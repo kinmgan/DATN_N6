@@ -106,7 +106,13 @@ class Settings(BaseSettings):
     external_retry_backoff_seconds: float = 0.5
     breaker_failure_threshold: int = 5
     breaker_reset_seconds: float = 30.0
-    seed_dir: Path = Path("../seed")
+    seed_dir: Path = Field(
+        default_factory=lambda: (
+            Path("seed")
+            if Path("seed").is_dir()
+            else (Path("../seed") if Path("../seed").is_dir() else Path("/seed"))
+        )
+    )
 
     # ---- DMS trên Cloudflare R2 (Private Bucket, chỉ đọc) --------------
     dms_r2_endpoint: str = ""  # VD: https://<account_id>.r2.cloudflarestorage.com

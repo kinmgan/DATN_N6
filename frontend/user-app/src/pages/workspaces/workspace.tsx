@@ -18,13 +18,8 @@ export default function WorkspaceDetailPage() {
           <h1 className="text-2xl font-bold">
             Chi tiết Không gian Thẩm định: <span className="text-blue-600">{workspaceId}</span>
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            File: <code>src/pages/workspaces/[workspaceId].tsx</code> • URL:{' '}
-            <code>/workspaces/{workspaceId}</code>
-          </p>
         </div>
       </div>
     </div>
   )
 }
-
