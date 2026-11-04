@@ -4,8 +4,9 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.core.enums import AssignmentStatus, UserRole, WorkspaceStatus
+from app.core.enums import AssignmentStatus, TurnStatus, UserRole, WorkspaceStatus
 from app.core.security import hash_password
+from app.modules.conversation.models import Bookmark, ConversationThread, InteractionTurn
 from app.modules.credit.models import Company, CreditApplication
 from app.modules.identity.models import User
 from app.modules.workspace.models import Workspace, WorkspaceAssignment
@@ -120,6 +121,110 @@ async def test_workspace_access_rules(client, session):
     ws_row.status = WorkspaceStatus.CLOSED
     await session.commit()
     assert (await client.get(url, headers=await _login(client, "a1"))).status_code == 403  # hồ sơ đã đóng
+
+
+async def test_list_my_workspaces(client, session):
+    ws = await _setup(session)
+    h_a1 = await _login(client, "a1")
+    h_a2 = await _login(client, "a2")
+    h_adm = await _login(client, "adm")
+
+    # a1 thấy đúng 1 workspace được phân công
+    r_a1 = await client.get("/api/v1/workspaces", headers=h_a1)
+    assert r_a1.status_code == 200
+    assert [item["workspace_id"] for item in r_a1.json()] == [str(ws.workspace_id)]
+
+    # a2 chưa được phân công -> danh sách rỗng
+    r_a2 = await client.get("/api/v1/workspaces", headers=h_a2)
+    assert r_a2.status_code == 200
+    assert r_a2.json() == []
+
+    # admin không thuộc cổng analyst -> 403
+    assert (await client.get("/api/v1/workspaces", headers=h_adm)).status_code == 403
+
+    # Nếu có nhiều dòng ASSIGNED cho cùng (workspace, analyst) thì vẫn không bị nhân bản
+    admin = await session.scalar(select(User).where(User.username == "adm"))
+    a1 = await session.scalar(select(User).where(User.username == "a1"))
+    session.add(
+        WorkspaceAssignment(
+            workspace_id=ws.workspace_id,
+            admin_id=admin.user_id,
+            analyst_id=a1.user_id,
+            status=AssignmentStatus.ASSIGNED,
+        )
+    )
+    await session.commit()
+    r_dedup = await client.get("/api/v1/workspaces", headers=h_a1)
+    assert len(r_dedup.json()) == 1
+
+    # Khi thu hồi phân công (REVOKED) -> a1 không còn thấy ws
+    assignments = (await session.scalars(select(WorkspaceAssignment))).all()
+    for a in assignments:
+        a.status = AssignmentStatus.REVOKED
+    await session.commit()
+    assert (await client.get("/api/v1/workspaces", headers=h_a1)).json() == []
+
+    # Cấp lại phân công nhưng đóng workspace (CLOSED) -> cũng không hiển thị
+    assignments[0].status = AssignmentStatus.ASSIGNED
+    ws_row = await session.scalar(select(Workspace))
+    ws_row.status = WorkspaceStatus.CLOSED
+    await session.commit()
+    assert (await client.get("/api/v1/workspaces", headers=h_a1)).json() == []
+
+
+async def test_workspace_threads_and_bookmarks(client, session):
+    ws = await _setup(session)
+    a1 = await session.scalar(select(User).where(User.username == "a1"))
+    a2 = await session.scalar(select(User).where(User.username == "a2"))
+
+    thread = ConversationThread(workspace_id=ws.workspace_id, title="Thẩm định dòng tiền")
+    session.add(thread)
+    await session.flush()
+
+    turn = InteractionTurn(
+        thread_id=thread.thread_id,
+        user_id=a1.user_id,
+        user_query="Doanh thu năm 2025 là bao nhiêu?",
+        final_answer="Doanh thu thuần năm 2025 đạt 120 tỷ đồng.",
+        status=TurnStatus.COMPLETED,
+    )
+    session.add(turn)
+    await session.flush()
+
+    bm_a1 = Bookmark(user_id=a1.user_id, turn_id=turn.turn_id, note="Số liệu quan trọng")
+    bm_a2 = Bookmark(user_id=a2.user_id, turn_id=turn.turn_id, note="Của a2")
+    session.add_all([bm_a1, bm_a2])
+    await session.commit()
+
+    h_a1 = await _login(client, "a1")
+    h_a2 = await _login(client, "a2")
+
+    threads_url = f"/api/v1/workspaces/{ws.workspace_id}/threads"
+    bookmarks_url = f"/api/v1/workspaces/{ws.workspace_id}/bookmarks"
+
+    # a1 truy cập thành công threads & bookmarks
+    r_threads = await client.get(threads_url, headers=h_a1)
+    assert r_threads.status_code == 200
+    threads_data = r_threads.json()
+    assert len(threads_data) == 1
+    assert threads_data[0]["thread_id"] == str(thread.thread_id)
+    assert threads_data[0]["title"] == "Thẩm định dòng tiền"
+
+    r_bms = await client.get(bookmarks_url, headers=h_a1)
+    assert r_bms.status_code == 200
+    bms_data = r_bms.json()
+    assert len(bms_data) == 1
+    assert bms_data[0]["bookmark_id"] == str(bm_a1.bookmark_id)
+    assert bms_data[0]["turn_id"] == str(turn.turn_id)
+    assert bms_data[0]["thread_id"] == str(thread.thread_id)
+    assert bms_data[0]["thread_title"] == "Thẩm định dòng tiền"
+    assert bms_data[0]["user_query"] == "Doanh thu năm 2025 là bao nhiêu?"
+    assert bms_data[0]["final_answer"] == "Doanh thu thuần năm 2025 đạt 120 tỷ đồng."
+    assert bms_data[0]["note"] == "Số liệu quan trọng"
+
+    # a2 không được phân công -> 403 Forbidden trên cả 2 endpoint
+    assert (await client.get(threads_url, headers=h_a2)).status_code == 403
+    assert (await client.get(bookmarks_url, headers=h_a2)).status_code == 403
 
 
 async def test_audit_is_admin_only(client, session):

@@ -4,7 +4,7 @@ import uuid
 
 from sqlalchemy import select
 
-from app.core.enums import AssignmentStatus
+from app.core.enums import AssignmentStatus, WorkspaceStatus
 from app.infrastructure.base_repository import BaseRepository
 from app.modules.workspace.models import SourceDocument, Workspace, WorkspaceAssignment
 
@@ -16,6 +16,21 @@ class WorkspaceRepository(BaseRepository[Workspace]):
         return await self.session.scalar(
             select(Workspace).where(Workspace.credit_application_id == application_id)
         )
+
+    async def list_assigned_to_analyst(self, analyst_id: uuid.UUID) -> list[Workspace]:
+        assigned_ws_ids = select(WorkspaceAssignment.workspace_id).where(
+            WorkspaceAssignment.analyst_id == analyst_id,
+            WorkspaceAssignment.status == AssignmentStatus.ASSIGNED,
+        )
+        stmt = (
+            select(Workspace)
+            .where(
+                Workspace.workspace_id.in_(assigned_ws_ids),
+                Workspace.status != WorkspaceStatus.CLOSED,
+            )
+            .order_by(Workspace.created_at.desc())
+        )
+        return list((await self.session.scalars(stmt)).all())
 
 
 class WorkspaceAssignmentRepository(BaseRepository[WorkspaceAssignment]):

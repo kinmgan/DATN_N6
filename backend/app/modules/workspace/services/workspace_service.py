@@ -39,4 +39,7 @@ class WorkspaceService:
             raise ForbiddenError("Bạn không được phân công workspace này")
         return ws
 
+    async def list_for_user(self, user: User) -> list[Workspace]:
+        return await self.workspaces.list_assigned_to_analyst(user.user_id)
+
     # TODO(ban): UC-02 tạo workspace, phân công/thu hồi, đồng bộ source_documents (UC-05b)...

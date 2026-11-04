@@ -12,6 +12,7 @@ from app.core.logging import configure_logging
 from app.infrastructure.database import dispose_engine
 from app.infrastructure.redis import get_arq_redis_settings
 from app.infrastructure.storage import get_storage
+from app.modules import registry as _registry  # noqa: F401
 from app.workers.tasks.ingest_document import ingest_document
 from app.workers.tasks.sync_dms import sync_dms
 from app.workers.tasks.sync_los import sync_los

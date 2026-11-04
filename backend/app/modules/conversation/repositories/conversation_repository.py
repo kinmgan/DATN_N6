@@ -37,6 +37,31 @@ class BookmarkRepository(BaseRepository[Bookmark]):
             select(Bookmark).where(Bookmark.user_id == user_id, Bookmark.turn_id == turn_id)
         )
 
+    async def list_by_workspace_and_user(
+        self,
+        workspace_id: uuid.UUID,
+        user_id: uuid.UUID,
+        *,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> list[tuple[Bookmark, InteractionTurn, ConversationThread]]:
+        stmt = (
+            select(Bookmark, InteractionTurn, ConversationThread)
+            .join(InteractionTurn, Bookmark.turn_id == InteractionTurn.turn_id)
+            .join(ConversationThread, InteractionTurn.thread_id == ConversationThread.thread_id)
+            .where(
+                ConversationThread.workspace_id == workspace_id,
+                Bookmark.user_id == user_id,
+            )
+            .order_by(Bookmark.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return [
+            (bm, turn, thread)
+            for bm, turn, thread in (await self.session.execute(stmt)).all()
+        ]
+
 
 class FeedbackRepository(BaseRepository[Feedback]):
     model = Feedback

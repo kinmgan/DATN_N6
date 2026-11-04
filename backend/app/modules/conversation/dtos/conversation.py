@@ -36,6 +36,17 @@ class BookmarkOut(ORMModel):
     created_at: datetime
 
 
+class WorkspaceBookmarkOut(ORMModel):
+    bookmark_id: uuid.UUID
+    turn_id: uuid.UUID
+    thread_id: uuid.UUID
+    thread_title: str | None
+    user_query: str
+    final_answer: str | None
+    note: str | None
+    created_at: datetime
+
+
 class BookmarkCreate(BaseModel):
     note: str | None = None
 
