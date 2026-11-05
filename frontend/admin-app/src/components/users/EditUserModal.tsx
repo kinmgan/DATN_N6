@@ -77,8 +77,8 @@ export function EditUserModal({ user, onClose, onUpdated }: Props) {
 
         {/* Username chỉ hiển thị, không cho sửa */}
         <div className="space-y-1">
-          <label className="block text-xs font-medium text-zinc-400">Tên đăng nhập</label>
-          <div className="px-3 py-2 rounded-lg bg-zinc-800/60 border border-zinc-700 text-sm text-zinc-500 select-none">
+          <label className="block text-xs font-medium text-muted">Tên đăng nhập</label>
+          <div className="px-3 py-2 rounded-lg bg-surface border border-line text-sm text-muted select-none">
             {user.username}
           </div>
         </div>
@@ -108,9 +108,9 @@ export function EditUserModal({ user, onClose, onUpdated }: Props) {
               checked={form.is_active}
               onChange={(e) => set('is_active', e.target.checked)}
             />
-            <div className="w-10 h-5 bg-zinc-700 peer-focus:ring-2 peer-focus:ring-emerald-500 rounded-full peer peer-checked:bg-emerald-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5" />
+            <div className="w-10 h-5 bg-line peer-focus:ring-2 peer-focus:ring-brand/30 rounded-full peer peer-checked:bg-brand after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5" />
           </label>
-          <span className="text-sm text-zinc-300">
+          <span className="text-sm text-body">
             {form.is_active ? 'Tài khoản đang hoạt động' : 'Tài khoản bị vô hiệu hóa'}
           </span>
         </div>

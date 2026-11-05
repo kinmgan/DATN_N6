@@ -80,7 +80,7 @@ export default function UsersManagementPage() {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
+    <div className="min-h-screen bg-page text-body">
       <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
 
         {/* ── Header ── */}
@@ -88,20 +88,20 @@ export default function UsersManagementPage() {
           <div>
             <Link
               to="/dashboard"
-              className="inline-flex items-center gap-1.5 text-xs text-emerald-400 hover:underline mb-3"
+              className="inline-flex items-center gap-1.5 text-xs text-brand hover:underline mb-3"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Về Dashboard
             </Link>
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-lg bg-zinc-800 text-emerald-400">
+              <div className="p-2.5 rounded-lg bg-surface border border-line text-brand">
                 <Users className="w-5 h-5" />
               </div>
               <div>
-                <h1 className="text-2xl font-bold leading-none">
+                <h1 className="text-2xl font-bold font-heading text-heading leading-none">
                   Quản lý Định danh &amp; Phân quyền
                 </h1>
-                <p className="text-sm text-zinc-400 mt-1">
+                <p className="text-sm text-muted mt-1">
                   Tạo, chỉnh sửa và quản lý tài khoản Admin / Analyst
                 </p>
               </div>
@@ -129,7 +129,7 @@ export default function UsersManagementPage() {
         <StatsBar users={users} total={total} />
 
         {/* ── Filter bar ── */}
-        <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
+        <div className="bg-surface border border-line rounded-xl p-4">
           <UserFilterBar filters={filters} onChange={setFilters} />
         </div>
 
@@ -143,7 +143,7 @@ export default function UsersManagementPage() {
               <Spinner className="w-8 h-8" />
             </div>
           ) : users.length === 0 ? (
-            <div className="bg-zinc-900 border border-zinc-800 rounded-xl">
+            <div className="bg-surface border border-line rounded-xl">
               <EmptyState message="Không tìm thấy tài khoản nào khớp với bộ lọc." />
             </div>
           ) : (
@@ -202,11 +202,11 @@ function StatsBar({ users, total }: { users: UsersOut[]; total: number }) {
   const inactive = users.filter((u) => !u.is_active).length
 
   const stats = [
-    { label: 'Tổng tài khoản', value: total, color: 'text-zinc-100' },
-    { label: 'Admin', value: admins, color: 'text-amber-400' },
-    { label: 'Analyst', value: analysts, color: 'text-blue-400' },
-    { label: 'Hoạt động', value: active, color: 'text-emerald-400' },
-    { label: 'Vô hiệu', value: inactive, color: 'text-red-400' },
+    { label: 'Tổng tài khoản', value: total, color: 'text-heading' },
+    { label: 'Admin', value: admins, color: 'text-brand' },
+    { label: 'Analyst', value: analysts, color: 'text-body' },
+    { label: 'Hoạt động', value: active, color: 'text-heading' },
+    { label: 'Vô hiệu', value: inactive, color: 'text-muted' },
   ]
 
   return (
@@ -214,10 +214,10 @@ function StatsBar({ users, total }: { users: UsersOut[]; total: number }) {
       {stats.map((s) => (
         <div
           key={s.label}
-          className="bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-center"
+          className="bg-surface border border-line rounded-xl px-4 py-3 text-center"
         >
           <div className={`text-2xl font-bold ${s.color}`}>{s.value}</div>
-          <div className="text-xs text-zinc-500 mt-0.5">{s.label}</div>
+          <div className="text-xs text-muted mt-0.5">{s.label}</div>
         </div>
       ))}
     </div>

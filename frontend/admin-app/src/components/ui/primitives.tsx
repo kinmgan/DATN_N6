@@ -10,11 +10,11 @@ import { Loader2, X } from 'lucide-react'
 type BadgeVariant = 'emerald' | 'red' | 'amber' | 'blue' | 'zinc'
 
 const badgeClasses: Record<BadgeVariant, string> = {
-  emerald: 'bg-emerald-950 text-emerald-400 border-emerald-800',
-  red: 'bg-red-950 text-red-400 border-red-800',
-  amber: 'bg-amber-950 text-amber-400 border-amber-800',
-  blue: 'bg-blue-950 text-blue-400 border-blue-800',
-  zinc: 'bg-zinc-800 text-zinc-400 border-zinc-700',
+  emerald: 'bg-brand/10 text-brand border-brand/30',
+  red: 'bg-red-50 text-red-700 border-red-200',
+  amber: 'bg-brand/15 text-brand border-brand/30',
+  blue: 'bg-surface text-heading border-line',
+  zinc: 'bg-surface text-muted border-line',
 }
 
 export function Badge({
@@ -38,10 +38,10 @@ export function Badge({
 type ButtonVariant = 'primary' | 'danger' | 'ghost' | 'outline'
 
 const btnClasses: Record<ButtonVariant, string> = {
-  primary: 'bg-emerald-600 hover:bg-emerald-500 text-white',
-  danger: 'bg-red-700 hover:bg-red-600 text-white',
-  ghost: 'bg-transparent hover:bg-zinc-800 text-zinc-300',
-  outline: 'bg-transparent border border-zinc-700 hover:bg-zinc-800 text-zinc-300',
+  primary: 'bg-brand hover:bg-brand-hover text-brand-foreground',
+  danger: 'bg-red-600 hover:bg-red-700 text-white',
+  ghost: 'bg-transparent hover:bg-surface text-body hover:text-heading',
+  outline: 'bg-page border border-line hover:bg-surface text-body hover:text-heading',
 }
 
 export function Button({
@@ -69,7 +69,7 @@ export function Button({
       title={title}
       disabled={disabled || loading}
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${btnClasses[variant]} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${btnClasses[variant]} ${className}`}
     >
       {loading && <Loader2 className="w-4 h-4 animate-spin" />}
       {children}
@@ -86,14 +86,14 @@ export function Input({
 }: React.InputHTMLAttributes<HTMLInputElement> & { label?: string; error?: string }) {
   return (
     <div className="space-y-1">
-      {label && <label className="block text-xs font-medium text-zinc-400">{label}</label>}
+      {label && <label className="block text-xs font-medium text-muted">{label}</label>}
       <input
         {...props}
-        className={`w-full px-3 py-2 rounded-lg bg-zinc-800 border text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition ${
-          error ? 'border-red-600' : 'border-zinc-700'
+        className={`w-full px-3 py-2 rounded-lg bg-page border text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition ${
+          error ? 'border-red-500' : 'border-line'
         } ${props.className ?? ''}`}
       />
-      {error && <p className="text-xs text-red-400">{error}</p>}
+      {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
   )
 }
@@ -108,16 +108,16 @@ export function Select({
 }: React.SelectHTMLAttributes<HTMLSelectElement> & { label?: string; error?: string }) {
   return (
     <div className="space-y-1">
-      {label && <label className="block text-xs font-medium text-zinc-400">{label}</label>}
+      {label && <label className="block text-xs font-medium text-muted">{label}</label>}
       <select
         {...props}
-        className={`w-full px-3 py-2 rounded-lg bg-zinc-800 border text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition ${
-          error ? 'border-red-600' : 'border-zinc-700'
+        className={`w-full px-3 py-2 rounded-lg bg-page border text-sm text-heading focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition ${
+          error ? 'border-red-500' : 'border-line'
         } ${props.className ?? ''}`}
       >
         {children}
       </select>
-      {error && <p className="text-xs text-red-400">{error}</p>}
+      {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
   )
 }
@@ -135,15 +135,15 @@ export function Modal({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl">
-        <div className="flex items-center justify-between p-5 border-b border-zinc-800">
-          <h2 className="text-base font-semibold text-zinc-100">{title}</h2>
+      <div className="w-full max-w-md bg-page border border-line rounded-xl shadow-2xl">
+        <div className="flex items-center justify-between p-5 border-b border-line bg-surface rounded-t-xl">
+          <h2 className="text-base font-semibold font-heading text-heading">{title}</h2>
           <button
             onClick={onClose}
-            className="text-zinc-500 hover:text-zinc-200 transition-colors"
+            className="text-muted hover:text-heading transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -157,14 +157,14 @@ export function Modal({
 // ─── Spinner ──────────────────────────────────────────────────────────────────
 
 export function Spinner({ className = 'w-6 h-6' }: { className?: string }) {
-  return <Loader2 className={`animate-spin text-emerald-400 ${className}`} />
+  return <Loader2 className={`animate-spin text-brand ${className}`} />
 }
 
 // ─── Error alert ─────────────────────────────────────────────────────────────
 
 export function ErrorAlert({ message }: { message: string }) {
   return (
-    <div className="rounded-lg bg-red-950 border border-red-800 text-red-400 text-sm px-4 py-3">
+    <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">
       {message}
     </div>
   )
@@ -174,7 +174,7 @@ export function ErrorAlert({ message }: { message: string }) {
 
 export function EmptyState({ message }: { message: string }) {
   return (
-    <div className="text-center py-12 text-zinc-500 text-sm">{message}</div>
+    <div className="text-center py-12 text-muted text-sm">{message}</div>
   )
 }
 

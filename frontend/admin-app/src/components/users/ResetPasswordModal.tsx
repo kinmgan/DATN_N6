@@ -54,11 +54,11 @@ export function ResetPasswordModal({ user, onClose, onDone }: Props) {
     return (
       <Modal title="Đặt lại mật khẩu" onClose={onClose}>
         <div className="space-y-4 text-center py-4">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-emerald-950 border border-emerald-800">
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand/10 text-brand border border-brand/30">
             <span className="text-2xl">✓</span>
           </div>
-          <p className="text-sm text-zinc-300">
-            Mật khẩu của <strong className="text-zinc-100">{user.username}</strong> đã được đặt lại
+          <p className="text-sm text-body">
+            Mật khẩu của <strong className="text-heading">{user.username}</strong> đã được đặt lại
             thành công.
           </p>
           <Button onClick={onDone} className="w-full justify-center">

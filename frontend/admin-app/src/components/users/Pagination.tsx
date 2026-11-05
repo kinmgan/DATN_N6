@@ -20,7 +20,7 @@ export function Pagination({ total, offset, limit, onPageChange }: Props) {
   if (totalPages <= 1) return null
 
   return (
-    <div className="flex items-center justify-between text-sm text-zinc-400">
+    <div className="flex items-center justify-between text-sm text-muted">
       <span>
         {offset + 1}–{Math.min(offset + limit, total)} / {total} tài khoản
       </span>
@@ -28,17 +28,17 @@ export function Pagination({ total, offset, limit, onPageChange }: Props) {
         <button
           disabled={!hasPrev}
           onClick={() => onPageChange(Math.max(0, offset - limit))}
-          className="p-1.5 rounded-md hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="p-1.5 rounded-md border border-line bg-page text-body hover:bg-surface disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
-        <span className="px-3 py-1 rounded-md bg-zinc-800 text-zinc-300 text-xs font-medium">
+        <span className="px-3 py-1 rounded-md bg-surface border border-line text-heading text-xs font-medium">
           {currentPage} / {totalPages}
         </span>
         <button
           disabled={!hasNext}
           onClick={() => onPageChange(offset + limit)}
-          className="p-1.5 rounded-md hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="p-1.5 rounded-md border border-line bg-page text-body hover:bg-surface disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
         >
           <ChevronRight className="w-4 h-4" />
         </button>

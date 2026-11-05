@@ -29,10 +29,10 @@ function formatDate(iso: string) {
 
 export function UserTable({ users, onEdit, onResetPassword, onDelete }: Props) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-zinc-800">
+    <div className="overflow-x-auto rounded-xl border border-line bg-page">
       <table className="w-full text-sm">
         <thead>
-          <tr className="bg-zinc-900 text-zinc-400 text-xs uppercase tracking-wider border-b border-zinc-800">
+          <tr className="bg-surface text-muted text-xs uppercase tracking-wider border-b border-line">
             <th className="px-4 py-3 text-left">Tên đăng nhập</th>
             <th className="px-4 py-3 text-left">Email</th>
             <th className="px-4 py-3 text-left">Vai trò</th>
@@ -41,22 +41,22 @@ export function UserTable({ users, onEdit, onResetPassword, onDelete }: Props) {
             <th className="px-4 py-3 text-right">Thao tác</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-zinc-800/60">
+        <tbody className="divide-y divide-line">
           {users.map((user) => (
             <tr
               key={user.user_id}
-              className="bg-zinc-900/50 hover:bg-zinc-800/40 transition-colors"
+              className="bg-page hover:bg-surface transition-colors"
             >
               {/* Username */}
-              <td className="px-4 py-3 font-medium text-zinc-100">
+              <td className="px-4 py-3 font-medium text-heading">
                 {user.username}
-                <div className="text-xs text-zinc-500 font-normal mt-0.5 font-mono truncate max-w-[180px]">
+                <div className="text-xs text-muted font-normal mt-0.5 font-mono truncate max-w-[180px]">
                   {user.user_id}
                 </div>
               </td>
 
               {/* Email */}
-              <td className="px-4 py-3 text-zinc-300">{user.email}</td>
+              <td className="px-4 py-3 text-body">{user.email}</td>
 
               {/* Role */}
               <td className="px-4 py-3">
@@ -73,7 +73,7 @@ export function UserTable({ users, onEdit, onResetPassword, onDelete }: Props) {
               </td>
 
               {/* Created at */}
-              <td className="px-4 py-3 text-zinc-400 whitespace-nowrap">
+              <td className="px-4 py-3 text-muted whitespace-nowrap">
                 {formatDate(user.created_at)}
               </td>
 
@@ -84,19 +84,19 @@ export function UserTable({ users, onEdit, onResetPassword, onDelete }: Props) {
                     title="Chỉnh sửa thông tin"
                     onClick={() => onEdit(user)}
                     icon={<Pencil className="w-4 h-4" />}
-                    colorClass="hover:text-emerald-400"
+                    colorClass="hover:text-brand"
                   />
                   <ActionBtn
                     title="Đặt lại mật khẩu"
                     onClick={() => onResetPassword(user)}
                     icon={<KeyRound className="w-4 h-4" />}
-                    colorClass="hover:text-amber-400"
+                    colorClass="hover:text-brand"
                   />
                   <ActionBtn
                     title="Xóa tài khoản"
                     onClick={() => onDelete(user)}
                     icon={<Trash2 className="w-4 h-4" />}
-                    colorClass="hover:text-red-400"
+                    colorClass="hover:text-red-600"
                   />
                 </div>
               </td>
@@ -123,7 +123,7 @@ function ActionBtn({
     <button
       title={title}
       onClick={onClick}
-      className={`p-1.5 rounded-md text-zinc-500 ${colorClass} hover:bg-zinc-700/50 transition-colors`}
+      className={`p-1.5 rounded-md text-muted ${colorClass} hover:bg-surface transition-colors cursor-pointer`}
     >
       {icon}
     </button>

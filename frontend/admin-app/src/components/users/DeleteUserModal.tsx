@@ -38,12 +38,12 @@ export function DeleteUserModal({ user, onClose, onDeleted }: Props) {
       <div className="space-y-4">
         {apiError && <ErrorAlert message={apiError} />}
 
-        <div className="flex gap-3 p-4 rounded-lg bg-red-950/50 border border-red-900">
-          <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
-          <div className="text-sm text-red-300 space-y-1">
+        <div className="flex gap-3 p-4 rounded-lg bg-red-50 border border-red-200">
+          <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+          <div className="text-sm text-red-700 space-y-1">
             <p>
               Bạn sắp xóa vĩnh viễn tài khoản{' '}
-              <strong className="text-red-100">{user.username}</strong> ({user.email}).
+              <strong className="text-heading">{user.username}</strong> ({user.email}).
             </p>
             <p>Thao tác này không thể hoàn tác.</p>
           </div>

@@ -37,16 +37,16 @@ export function ApplicationPagination({
   }
 
   return (
-    <div className="flex items-center justify-end gap-3 text-sm text-zinc-300">
-      <span className="font-medium text-zinc-400">Trang</span>
+    <div className="flex items-center justify-end gap-3 text-sm text-body">
+      <span className="font-medium text-muted">Trang</span>
 
-      <div className="inline-flex items-center border border-zinc-700 rounded-lg overflow-hidden bg-zinc-900 shadow-sm">
+      <div className="inline-flex items-center border border-line rounded-lg overflow-hidden bg-page shadow-2xs">
         {/* Prev Button `<` */}
         <button
           type="button"
           onClick={handlePrev}
           disabled={currentPage <= 1}
-          className="px-2.5 py-1.5 border-r border-zinc-700 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed transition"
+          className="px-2.5 py-1.5 border-r border-line text-muted hover:text-heading hover:bg-surface disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
           title="Trang trước"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -60,14 +60,14 @@ export function ApplicationPagination({
 
           return (
             <div key={p} className="inline-flex items-center">
-              {showEllipsis && <span className="px-2 text-zinc-500">…</span>}
+              {showEllipsis && <span className="px-2 text-muted">…</span>}
               <button
                 type="button"
                 onClick={() => onPageChange((p - 1) * limit)}
-                className={`min-w-8 px-2.5 py-1.5 text-center text-xs font-semibold border-r border-zinc-700 last:border-r-0 transition ${
+                className={`min-w-8 px-2.5 py-1.5 text-center text-xs font-semibold border-r border-line last:border-r-0 transition cursor-pointer ${
                   isCurrent
-                    ? 'bg-blue-600 text-white'
-                    : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                    ? 'bg-brand text-brand-foreground'
+                    : 'text-body hover:bg-surface hover:text-heading'
                 }`}
               >
                 {p}
@@ -81,14 +81,14 @@ export function ApplicationPagination({
           type="button"
           onClick={handleNext}
           disabled={currentPage >= totalPages}
-          className="px-2.5 py-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed transition"
+          className="px-2.5 py-1.5 text-muted hover:text-heading hover:bg-surface disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
           title="Trang sau"
         >
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
 
-      <span className="text-xs text-zinc-500 ml-1">
+      <span className="text-xs text-muted ml-1">
         (Tổng: {total} hồ sơ)
       </span>
     </div>

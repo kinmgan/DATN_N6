@@ -47,34 +47,34 @@ export default function AdminDashboardPage() {
   ]
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 p-8">
+    <div className="min-h-screen bg-page text-body p-8">
       <div className="max-w-6xl mx-auto space-y-6">
-        <header className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 flex items-center justify-between">
+        <header className="bg-surface border border-line rounded-xl p-6 flex items-center justify-between">
           <div>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-950 text-emerald-400 border border-emerald-800">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-brand/10 text-brand border border-brand/30">
               <ShieldAlert className="w-3.5 h-3.5" />
               PORTAL: {REQUIRED_ROLE} • GATEWAY: {SYSTEM_STATUS}
             </span>
-            <h1 className="text-2xl font-bold mt-2">
+            <h1 className="text-2xl font-bold font-heading text-heading mt-2">
               Trung tâm Quản trị & Giám sát Hệ thống (Admin Portal)
             </h1>
-            <p className="text-sm text-zinc-400 mt-1">
+            <p className="text-sm text-muted mt-1">
               File: <code>src/pages/dashboard/index.tsx</code> • URL: <code>/dashboard</code>
             </p>
           </div>
           <div className="flex items-center gap-3">
             {user && (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-200 text-xs font-medium border border-zinc-700">
-                <User className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{user.username}</span>
-                <span className="text-zinc-500">•</span>
-                <span className="text-zinc-400">{user.email}</span>
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-page text-body text-xs font-medium border border-line">
+                <User className="w-3.5 h-3.5 text-brand" />
+                <span className="text-heading font-semibold">{user.username}</span>
+                <span className="text-muted">•</span>
+                <span className="text-muted">{user.email}</span>
               </div>
             )}
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium border border-zinc-700 hover:bg-zinc-800 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-page text-body border border-line hover:bg-surface hover:text-heading transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span>Đăng xuất</span>
@@ -89,14 +89,14 @@ export default function AdminDashboardPage() {
               <Link
                 key={p.path}
                 to={p.path}
-                className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 hover:border-blue-500 transition-colors block group"
+                className="bg-surface border border-line rounded-xl p-5 hover:border-brand transition-colors block group"
               >
-                <div className="p-2.5 w-fit rounded-lg bg-zinc-800 text-blue-400 group-hover:bg-blue-600 group-hover:text-white transition">
+                <div className="p-2.5 w-fit rounded-lg bg-page border border-line text-brand group-hover:bg-brand group-hover:text-brand-foreground group-hover:border-brand transition">
                   <Icon className="w-5 h-5" />
                 </div>
-                <h2 className="font-semibold text-zinc-100 mt-3">{p.name}</h2>
-                <code className="text-xs text-blue-400">{p.file}</code>
-                <p className="text-sm text-zinc-400 mt-2">{p.desc}</p>
+                <h2 className="font-semibold font-heading text-heading mt-3">{p.name}</h2>
+                <code className="text-xs text-brand">{p.file}</code>
+                <p className="text-sm text-muted mt-2">{p.desc}</p>
               </Link>
             )
           })}

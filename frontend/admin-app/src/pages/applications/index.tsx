@@ -75,25 +75,25 @@ export default function ApplicationsManagementPage() {
     <AdminLayout>
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Page Title: Danh sách hồ sơ vay (:CreditApplicationView) */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-800 pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-line pb-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-100">
+            <h1 className="text-2xl font-bold tracking-tight font-heading text-heading">
               Danh sách hồ sơ vay
             </h1>
-            <p className="text-xs text-zinc-400 mt-1">
-              Khung nhìn: <code className="text-blue-400">:CreditApplicationView</code> • Quản lý hồ sơ cấp tín dụng từ LOS & Workspace thẩm định
+            <p className="text-xs text-muted mt-1">
+              Khung nhìn: <code className="text-brand">:CreditApplicationView</code> • Quản lý hồ sơ cấp tín dụng từ LOS & Workspace thẩm định
             </p>
           </div>
         </div>
 
         {/* Success Alert */}
         {successMessage && (
-          <div className="p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-800 text-xs text-emerald-300 flex items-center justify-between">
+          <div className="p-3.5 rounded-xl bg-brand/10 border border-brand/30 text-xs text-heading flex items-center justify-between">
             <span>✓ {successMessage}</span>
             <button
               type="button"
               onClick={() => setSuccessMessage('')}
-              className="text-emerald-400 hover:text-emerald-200"
+              className="text-muted hover:text-heading"
             >
               ✕
             </button>
@@ -123,14 +123,14 @@ export default function ApplicationsManagementPage() {
 
         {/* Step 8: Display application list */}
         {loading && items.length === 0 ? (
-          <div className="py-20 text-center text-zinc-400 flex flex-col items-center justify-center gap-3 bg-zinc-900/50 rounded-xl border border-zinc-800">
+          <div className="py-20 text-center text-muted flex flex-col items-center justify-center gap-3 bg-surface rounded-xl border border-line">
             <Spinner />
             <span className="text-sm">Đang tải danh sách hồ sơ vay...</span>
           </div>
         ) : items.length === 0 ? (
-          <div className="py-16 text-center rounded-xl border border-zinc-800 bg-zinc-900/60 p-8 space-y-3">
-            <p className="text-zinc-300 font-medium">Không tìm thấy hồ sơ vay nào</p>
-            <p className="text-xs text-zinc-500">
+          <div className="py-16 text-center rounded-xl border border-line bg-surface p-8 space-y-3">
+            <p className="text-heading font-medium">Không tìm thấy hồ sơ vay nào</p>
+            <p className="text-xs text-muted">
               Thử thay đổi từ khóa tìm kiếm hoặc nhấn &ldquo;Đồng bộ LOS&rdquo; để nạp hồ sơ từ hệ thống nguồn.
             </p>
             <Button variant="outline" onClick={handleSyncLos} loading={syncing} className="mt-2 text-xs">

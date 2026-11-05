@@ -18,13 +18,13 @@ export function UserFilterBar({ filters, onChange }: Props) {
     <div className="flex flex-wrap gap-2 items-center">
       {/* Search */}
       <div className="relative flex-1 min-w-48">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500 pointer-events-none" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
         <input
           type="text"
           placeholder="Tìm username hoặc email…"
           value={filters.search ?? ''}
           onChange={(e) => onChange({ ...filters, search: e.target.value || undefined, offset: 0 })}
-          className="w-full pl-9 pr-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
+          className="w-full pl-9 pr-3 py-2 rounded-lg bg-page border border-line text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition"
         />
       </div>
 
@@ -34,7 +34,7 @@ export function UserFilterBar({ filters, onChange }: Props) {
         onChange={(e) =>
           onChange({ ...filters, role: (e.target.value as UserRole) || undefined, offset: 0 })
         }
-        className="px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        className="px-3 py-2 rounded-lg bg-page border border-line text-sm text-heading focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
       >
         <option value="">Tất cả vai trò</option>
         <option value="ADMIN">ADMIN</option>
@@ -52,7 +52,7 @@ export function UserFilterBar({ filters, onChange }: Props) {
             offset: 0,
           })
         }}
-        className="px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        className="px-3 py-2 rounded-lg bg-page border border-line text-sm text-heading focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
       >
         <option value="">Tất cả trạng thái</option>
         <option value="true">Đang hoạt động</option>
@@ -63,7 +63,7 @@ export function UserFilterBar({ filters, onChange }: Props) {
       {hasFilters && (
         <button
           onClick={() => onChange({ offset: 0, limit: filters.limit })}
-          className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 transition-colors"
+          className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm text-muted hover:text-heading hover:bg-page transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
           Xóa bộ lọc

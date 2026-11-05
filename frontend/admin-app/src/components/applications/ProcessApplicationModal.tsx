@@ -67,25 +67,25 @@ export function ProcessApplicationModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-2xl bg-zinc-900 border border-zinc-800 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+      <div className="w-full max-w-lg rounded-2xl bg-page border border-line shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-line bg-surface flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-blue-950 text-blue-400 border border-blue-900">
+            <div className="p-2 rounded-lg bg-brand/10 text-brand border border-brand/30">
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-zinc-100">Xử lý hồ sơ đề nghị cấp tín dụng</h3>
-              <p className="text-xs text-zinc-400">
-                Mã hồ sơ: <span className="font-mono text-blue-400 break-all">{application.application_id}</span>
+              <h3 className="font-bold font-heading text-heading">Xử lý hồ sơ đề nghị cấp tín dụng</h3>
+              <p className="text-xs text-muted">
+                Mã hồ sơ: <span className="font-mono text-brand break-all">{application.application_id}</span>
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition"
+            className="p-1.5 rounded-lg text-muted hover:text-heading hover:bg-page transition cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -96,53 +96,53 @@ export function ProcessApplicationModal({
           {error && <ErrorAlert message={error} />}
 
           {/* Application Info Card */}
-          <div className="p-4 rounded-xl bg-zinc-800/70 border border-zinc-700/60 space-y-2.5 text-xs text-zinc-300">
+          <div className="p-4 rounded-xl bg-surface border border-line space-y-2.5 text-xs text-body">
             <div className="flex justify-between">
-              <span className="text-zinc-400">Doanh nghiệp:</span>
-              <span className="font-semibold text-zinc-100">{application.company_name}</span>
+              <span className="text-muted">Doanh nghiệp:</span>
+              <span className="font-semibold text-heading">{application.company_name}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-zinc-400">Mã số thuế:</span>
-              <span className="font-mono text-zinc-200">{application.tax_code}</span>
+              <span className="text-muted">Mã số thuế:</span>
+              <span className="font-mono text-body">{application.tax_code}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-zinc-400">Số tiền đề nghị:</span>
-              <span className="font-bold text-blue-400">
+              <span className="text-muted">Số tiền đề nghị:</span>
+              <span className="font-bold text-brand">
                 {formatCurrencyFull(application.requested_amount, application.currency)} (
                 {formatCurrencyShort(application.requested_amount)})
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-zinc-400">Kỳ hạn vay:</span>
-              <span className="text-zinc-200">{application.loan_term_months} tháng</span>
+              <span className="text-muted">Kỳ hạn vay:</span>
+              <span className="text-body">{application.loan_term_months} tháng</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-zinc-400">Phương thức cấp:</span>
-              <span className="text-zinc-200">{application.facility_type}</span>
+              <span className="text-muted">Phương thức cấp:</span>
+              <span className="text-body">{application.facility_type}</span>
             </div>
             {application.loan_purpose && (
-              <div className="pt-1.5 border-t border-zinc-700/60">
-                <span className="text-zinc-400">Mục đích vay: </span>
-                <span className="text-zinc-200">{application.loan_purpose}</span>
+              <div className="pt-1.5 border-t border-line">
+                <span className="text-muted">Mục đích vay: </span>
+                <span className="text-body">{application.loan_purpose}</span>
               </div>
             )}
           </div>
 
           {/* Assignment Section */}
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-zinc-300 flex items-center gap-1.5">
-              <UserCheck className="w-3.5 h-3.5 text-blue-400" />
+            <label className="block text-xs font-semibold text-heading flex items-center gap-1.5">
+              <UserCheck className="w-3.5 h-3.5 text-brand" />
               Phân công chuyên viên thẩm định (Analyst):
             </label>
             {loadingAnalysts ? (
-              <div className="flex items-center gap-2 text-xs text-zinc-400 py-2">
+              <div className="flex items-center gap-2 text-xs text-muted py-2">
                 <Spinner /> Đang tải danh sách chuyên viên...
               </div>
             ) : (
               <select
                 value={selectedAnalystId}
                 onChange={(e) => setSelectedAnalystId(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-lg bg-zinc-800 border border-zinc-700 text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2.5 rounded-lg bg-page border border-line text-sm text-heading focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
               >
                 <option value="">-- Chưa chỉ định (hoặc phân công sau) --</option>
                 {analysts.map((analyst) => (
@@ -152,8 +152,8 @@ export function ProcessApplicationModal({
                 ))}
               </select>
             )}
-            <div className="p-3 rounded-lg bg-blue-950/40 border border-blue-900/60 text-[11px] text-blue-300 space-y-1">
-              <p className="font-semibold text-blue-200">Quy trình xử lý hồ sơ:</p>
+            <div className="p-3 rounded-lg bg-surface border border-line text-[11px] text-body space-y-1">
+              <p className="font-semibold text-heading">Quy trình xử lý hồ sơ:</p>
               <p>• Workspace sẽ được tạo ở trạng thái ban đầu là <strong>CREATED</strong> (chưa cho phép truy cập).</p>
               <p>• Hệ thống tự động đẩy task sang Worker để đồng bộ tài liệu và bóc tách dữ liệu.</p>
               <p>• Worker xử lý xong sẽ cập nhật sang <strong>READY</strong> để Credit Analyst có thể bắt đầu thao tác thẩm định.</p>
@@ -161,7 +161,7 @@ export function ProcessApplicationModal({
           </div>
 
           {/* Action buttons */}
-          <div className="pt-3 border-t border-zinc-800 flex items-center justify-end gap-3">
+          <div className="pt-3 border-t border-line flex items-center justify-end gap-3">
             <Button variant="ghost" onClick={onClose} disabled={submitting}>
               Hủy
             </Button>
@@ -169,7 +169,7 @@ export function ProcessApplicationModal({
               type="submit"
               variant="primary"
               loading={submitting}
-              className="bg-blue-600 hover:bg-blue-500 font-semibold"
+              className="font-semibold"
             >
               Bắt đầu xử lý
             </Button>

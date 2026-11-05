@@ -14,10 +14,10 @@ export function ProtectedRoute() {
 
   if (!isInitialized) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center">
+      <div className="min-h-screen bg-page text-body flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-zinc-700 border-t-emerald-500 rounded-full animate-spin" />
-          <p className="text-sm text-zinc-400">Đang kiểm tra quyền Quản trị viên...</p>
+          <div className="w-8 h-8 border-2 border-line border-t-brand rounded-full animate-spin" />
+          <p className="text-sm text-muted">Đang kiểm tra quyền Quản trị viên...</p>
         </div>
       </div>
     )
@@ -41,8 +41,8 @@ export function GuestRoute() {
 
   if (!isInitialized) {
     return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-zinc-700 border-t-emerald-500 rounded-full animate-spin" />
+      <div className="min-h-screen bg-page text-body flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-line border-t-brand rounded-full animate-spin" />
       </div>
     )
   }

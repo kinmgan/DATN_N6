@@ -34,15 +34,15 @@ export function AdminSidebar() {
   const location = useLocation()
 
   return (
-    <aside className="w-64 bg-zinc-900 border-r border-zinc-800 flex flex-col shrink-0 min-h-screen">
+    <aside className="w-64 bg-surface border-r border-line flex flex-col shrink-0 min-h-screen">
       {/* Brand / Logo Header */}
-      <div className="h-16 border-b border-zinc-800 flex items-center px-6 gap-3">
-        <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 font-bold">
+      <div className="h-16 border-b border-line flex items-center px-6 gap-3">
+        <div className="w-8 h-8 rounded-lg bg-brand flex items-center justify-center text-brand-foreground shadow-xs font-bold">
           <Shield className="w-4 h-4" />
         </div>
         <div>
-          <div className="text-sm font-bold text-zinc-100 tracking-wide">LOS ADMIN</div>
-          <div className="text-[11px] text-zinc-400">Thẩm định tín dụng</div>
+          <div className="text-sm font-bold font-heading text-heading tracking-wide">LOS ADMIN</div>
+          <div className="text-[11px] text-muted">Thẩm định tín dụng</div>
         </div>
       </div>
 
@@ -57,11 +57,11 @@ export function AdminSidebar() {
               to={item.path}
               className={`flex items-center gap-3.5 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
                 isActive
-                  ? 'bg-blue-600/20 text-blue-400 border border-blue-500/30 font-semibold shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/60 border border-transparent'
+                  ? 'bg-brand/10 text-brand border border-brand/30 font-semibold shadow-2xs'
+                  : 'text-body hover:text-heading hover:bg-page border border-transparent'
               }`}
             >
-              <Icon className={`w-5 h-5 ${isActive ? 'text-blue-400' : 'text-zinc-400'}`} />
+              <Icon className={`w-5 h-5 ${isActive ? 'text-brand' : 'text-muted'}`} />
               <span>{item.name}</span>
             </Link>
           )
@@ -69,12 +69,12 @@ export function AdminSidebar() {
       </nav>
 
       {/* Footer Info */}
-      <div className="p-4 border-t border-zinc-800/80 text-xs text-zinc-500 space-y-1">
+      <div className="p-4 border-t border-line text-xs text-muted space-y-1">
         <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-zinc-400 font-medium">Hệ thống sẵn sàng</span>
+          <span className="w-2 h-2 rounded-full bg-brand animate-pulse" />
+          <span className="text-body font-medium">Hệ thống sẵn sàng</span>
         </div>
-        <p className="text-[11px] text-zinc-500">Gateway: Healthy • Mode: Mock</p>
+        <p className="text-[11px] text-muted">Gateway: Healthy • Mode: Mock</p>
       </div>
     </aside>
   )
