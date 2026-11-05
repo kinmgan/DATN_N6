@@ -135,8 +135,8 @@ export function WorkspaceSidebar() {
                     {/* Dòng Workspace */}
                     <div
                       className={`group relative flex items-center justify-between rounded-lg px-2.5 py-2 text-sm transition-colors ${isActive
-                          ? 'bg-platinum text-heading font-medium'
-                          : 'text-body hover:bg-platinum/60 hover:text-heading'
+                        ? 'bg-platinum text-heading font-medium'
+                        : 'text-body hover:bg-platinum/60 hover:text-heading'
                         }`}
                     >
                       <button
@@ -193,8 +193,8 @@ export function WorkspaceSidebar() {
                                   )
                                 }
                                 className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-left transition-colors cursor-pointer ${isThreadActive
-                                    ? 'bg-platinum/90 text-heading font-medium'
-                                    : 'text-muted hover:text-heading hover:bg-platinum/50'
+                                  ? 'bg-platinum/90 text-heading font-medium'
+                                  : 'text-muted hover:text-heading hover:bg-platinum/50'
                                   }`}
                               >
                                 <MessageSquare className="w-3 h-3 shrink-0 opacity-75" />

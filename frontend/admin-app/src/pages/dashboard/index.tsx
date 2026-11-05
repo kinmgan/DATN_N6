@@ -1,5 +1,5 @@
 import type { SourceSystemStatus, UserRole } from '@shared/index'
-import { Activity, Database, LogOut, ShieldAlert, User, Users } from 'lucide-react'
+import { Activity, Database, LogOut, FileText, ShieldAlert, User, Users } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
 import { useAuthStore } from '@/stores/auth.store'
 
@@ -16,6 +16,13 @@ export default function AdminDashboardPage() {
   }
 
   const pages = [
+    {
+      name: 'Quản lý Hồ sơ vay (LOS)',
+      path: '/applications',
+      file: 'src/pages/applications/index.tsx',
+      icon: FileText,
+      desc: 'Theo dõi danh sách hồ sơ vay, phân công chuyên viên và đóng/mở workspace',
+    },
     {
       name: 'Quản lý Định danh & Phân quyền',
       path: '/users',
@@ -41,8 +48,8 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 p-8">
-      <div className="max-w-5xl mx-auto space-y-6">
-        <header className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="max-w-6xl mx-auto space-y-6">
+        <header className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 flex items-center justify-between">
           <div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-950 text-emerald-400 border border-emerald-800">
               <ShieldAlert className="w-3.5 h-3.5" />
@@ -75,20 +82,20 @@ export default function AdminDashboardPage() {
           </div>
         </header>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {pages.map((p) => {
             const Icon = p.icon
             return (
               <Link
                 key={p.path}
                 to={p.path}
-                className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 hover:border-emerald-600 transition-colors block"
+                className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 hover:border-blue-500 transition-colors block group"
               >
-                <div className="p-2.5 w-fit rounded-lg bg-zinc-800 text-emerald-400">
+                <div className="p-2.5 w-fit rounded-lg bg-zinc-800 text-blue-400 group-hover:bg-blue-600 group-hover:text-white transition">
                   <Icon className="w-5 h-5" />
                 </div>
                 <h2 className="font-semibold text-zinc-100 mt-3">{p.name}</h2>
-                <code className="text-xs text-emerald-400">{p.file}</code>
+                <code className="text-xs text-blue-400">{p.file}</code>
                 <p className="text-sm text-zinc-400 mt-2">{p.desc}</p>
               </Link>
             )

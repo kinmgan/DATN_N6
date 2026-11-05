@@ -7,6 +7,7 @@ from app.modules.conversation.controllers.conversation_controller import router 
 from app.modules.credit.controllers.credit_controller import router as credit_router
 from app.modules.external_query.controllers.external_query_controller import router as external_query_router
 from app.modules.identity.controllers.auth_controller import router as auth_router
+from app.modules.identity.controllers.users_controller import router as users_router
 from app.modules.investigation.controllers.investigation_controller import router as investigation_router
 from app.modules.knowledge.controllers.knowledge_controller import router as knowledge_router
 from app.modules.workspace.controllers.workspace_controller import router as workspace_router
@@ -14,6 +15,7 @@ from app.modules.workspace.controllers.workspace_controller import router as wor
 api_router = APIRouter()
 for r in (
     auth_router,
+    users_router,
     credit_router,
     workspace_router,
     knowledge_router,

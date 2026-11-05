@@ -21,6 +21,13 @@ export default function WorkspacesIndexPage() {
           />
         </div>
       </div>
+
+      {/* Bookmark Modal */}
+      <BookmarkModal
+        isOpen={isBookmarkOpen}
+        onClose={() => setIsBookmarkOpen(false)}
+        workspaceTitle={selectedWorkspace?.company_name}
+      />
     </div>
   )
 }

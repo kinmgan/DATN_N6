@@ -32,6 +32,10 @@ class WorkspaceRepository(BaseRepository[Workspace]):
         )
         return list((await self.session.scalars(stmt)).all())
 
+    async def save_workspace(self, workspace: Workspace) -> Workspace:
+        """Lưu hoặc cập nhật Workspace (khớp Step 24: saveWorkspace)."""
+        return await self.add(workspace, flush=True)
+
 
 class WorkspaceAssignmentRepository(BaseRepository[WorkspaceAssignment]):
     model = WorkspaceAssignment

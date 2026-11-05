@@ -202,11 +202,10 @@ export default function WorkspaceDetailPage() {
               role="tab"
               aria-selected={activeTab === 'threads'}
               onClick={() => setActiveTab('threads')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                activeTab === 'threads'
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${activeTab === 'threads'
                   ? 'bg-platinum/90 text-heading border-line font-semibold'
                   : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
-              }`}
+                }`}
             >
               <span>Cuộc trò chuyện</span>
               {threads.length > 0 && (
@@ -219,11 +218,10 @@ export default function WorkspaceDetailPage() {
               role="tab"
               aria-selected={activeTab === 'bookmarks'}
               onClick={() => setActiveTab('bookmarks')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                activeTab === 'bookmarks'
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${activeTab === 'bookmarks'
                   ? 'bg-platinum/90 text-heading border-line font-semibold'
                   : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
-              }`}
+                }`}
             >
               <span>Đánh dấu</span>
               {bookmarks.length > 0 && (

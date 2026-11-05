@@ -4,8 +4,10 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
+from pydantic import BaseModel, Field
+
 from app.api.schemas import ORMModel
-from app.core.enums import ApplicationStatus
+from app.core.enums import ApplicationStatus, WorkspaceStatus
 
 
 class CompanyOut(ORMModel):
@@ -32,3 +34,58 @@ class CreditApplicationOut(ORMModel):
     onboard_at: datetime
     facility_type: str
     has_collateral: bool
+
+
+class CreditApplicationListItemOut(BaseModel):
+    application_id: uuid.UUID
+    display_id: str
+    company_id: uuid.UUID
+    company_name: str
+    tax_code: str
+    requested_amount: Decimal
+    currency: str = "VND"
+    loan_term_months: int
+    facility_type: str
+    loan_purpose: str | None = None
+    has_collateral: bool = False
+    status: ApplicationStatus
+    onboard_at: datetime
+    workspace_id: uuid.UUID | None = None
+    workspace_status: WorkspaceStatus | None = None
+    assigned_analyst_id: uuid.UUID | None = None
+    assigned_analyst_name: str | None = None
+
+
+class CreditApplicationDetailOut(CreditApplicationListItemOut):
+    company: CompanyOut
+    source_document_count: int = 0
+
+
+class CreditApplicationListResponse(BaseModel):
+    items: list[CreditApplicationListItemOut]
+    total: int
+    offset: int
+    limit: int
+
+
+class ProcessApplicationRequest(BaseModel):
+    analyst_id: uuid.UUID | None = None
+
+
+class ProcessResultOut(BaseModel):
+    """Kết quả xử lý hồ sơ (khớp Step 30: processResult(applicationStatus, savedWorkspace))."""
+    application_id: uuid.UUID
+    application_status: ApplicationStatus
+    workspace_id: uuid.UUID
+    workspace_status: WorkspaceStatus
+    assigned_analyst_id: uuid.UUID | None = None
+    assigned_analyst_name: str | None = None
+    message: str = "Khởi tạo workspace thành công ở trạng thái CREATED, đã đẩy task cho worker."
+
+    @property
+    def status(self) -> ApplicationStatus:
+        return self.application_status
+
+
+class CloseApplicationRequest(BaseModel):
+    reason: str | None = None
