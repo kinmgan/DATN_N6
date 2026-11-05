@@ -2,9 +2,6 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from decimal import Decimal
-
-from pydantic import BaseModel
 
 from app.api.schemas import ORMModel
 from app.core.enums import AssignmentStatus, WorkspaceStatus
@@ -37,22 +34,3 @@ class SourceDocumentOut(ORMModel):
     document_type: str | None
     source_url: str
     synced_at: datetime
-
-
-class WorkspaceListItemOut(BaseModel):
-    workspace_id: uuid.UUID
-    credit_application_id: uuid.UUID
-    title: str
-    status: WorkspaceStatus
-    company_name: str
-    tax_code: str
-    requested_amount: Decimal
-    currency: str = "VND"
-    created_at: datetime
-
-
-class WorkspaceDetailOut(WorkspaceListItemOut):
-    loan_term_months: int
-    facility_type: str
-    loan_purpose: str | None = None
-    documents: list[SourceDocumentOut] = []
