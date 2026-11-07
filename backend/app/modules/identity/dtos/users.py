@@ -11,7 +11,6 @@ from pydantic import BaseModel, field_validator
 from app.api.schemas import ORMModel
 from app.core.enums import UserRole
 
-
 # ─── Request bodies ────────────────────────────────────────────────────────────
 
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")

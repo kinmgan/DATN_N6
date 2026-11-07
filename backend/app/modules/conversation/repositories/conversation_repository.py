@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 
@@ -18,6 +19,23 @@ class ConversationThreadRepository(BaseRepository[ConversationThread]):
             offset=offset,
             limit=limit,
         )
+
+    async def get_by_id_and_workspace(
+        self, thread_id: uuid.UUID, workspace_id: uuid.UUID
+    ) -> ConversationThread | None:
+        return await self.session.scalar(
+            select(ConversationThread).where(
+                ConversationThread.thread_id == thread_id,
+                ConversationThread.workspace_id == workspace_id,
+            )
+        )
+
+    async def touch(self, thread_id: uuid.UUID) -> None:
+        thread = await self.get(thread_id)
+        if thread is not None:
+            thread.updated_at = datetime.now(UTC)
+            await self.session.flush()
+
 
 
 class InteractionTurnRepository(BaseRepository[InteractionTurn]):

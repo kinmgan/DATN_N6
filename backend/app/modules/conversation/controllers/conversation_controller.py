@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+import uuid
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_workspace_access
 from app.infrastructure.database import get_session
-from app.modules.conversation.dtos.conversation import ThreadOut, WorkspaceBookmarkOut
+from app.modules.conversation.dtos.conversation import (
+    ThreadCreate,
+    ThreadDetailOut,
+    ThreadOut,
+    TurnCreate,
+    TurnOut,
+    WorkspaceBookmarkOut,
+)
 from app.modules.conversation.services.conversation_service import ConversationService
 from app.modules.identity.models import User
 from app.modules.workspace.models import Workspace
@@ -25,6 +34,42 @@ async def list_workspace_threads(
     )
 
 
+@router.post("/threads", response_model=ThreadDetailOut, status_code=201)
+async def create_workspace_thread(
+    body: ThreadCreate,
+    ws: Workspace = Depends(require_workspace_access),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    return await ConversationService(session).create_thread(
+        ws.workspace_id, user.user_id, body
+    )
+
+
+@router.get("/threads/{thread_id}", response_model=ThreadDetailOut)
+async def get_workspace_thread(
+    thread_id: uuid.UUID,
+    ws: Workspace = Depends(require_workspace_access),
+    session: AsyncSession = Depends(get_session),
+):
+    return await ConversationService(session).get_thread_detail(
+        ws.workspace_id, thread_id
+    )
+
+
+@router.post("/threads/{thread_id}/turns", response_model=TurnOut, status_code=201)
+async def create_thread_turn(
+    thread_id: uuid.UUID,
+    body: TurnCreate,
+    ws: Workspace = Depends(require_workspace_access),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    return await ConversationService(session).create_turn(
+        ws.workspace_id, thread_id, user.user_id, body
+    )
+
+
 @router.get("/bookmarks", response_model=list[WorkspaceBookmarkOut])
 async def list_workspace_bookmarks(
     ws: Workspace = Depends(require_workspace_access),
@@ -38,4 +83,5 @@ async def list_workspace_bookmarks(
     )
 
 
-# TODO(ban): UC-08/09/10 threads, turns, bookmarks, feedbacks (Depends(require_workspace_access)).
+# TODO(ban): UC-09/10 bookmarks, feedbacks (Depends(require_workspace_access)).
+

@@ -3,10 +3,19 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api.schemas import ORMModel
 from app.core.enums import FeedbackReason, RatingEnum, TurnStatus
+
+
+class ThreadCreate(BaseModel):
+    title: str | None = Field(default=None, max_length=500)
+    initial_query: str | None = Field(default=None, max_length=10000)
+
+
+class TurnCreate(BaseModel):
+    query: str = Field(..., min_length=1, max_length=10000)
 
 
 class ThreadOut(ORMModel):
@@ -26,6 +35,11 @@ class TurnOut(ORMModel):
     final_answer: str | None
     status: TurnStatus
     created_at: datetime
+
+
+class ThreadDetailOut(ThreadOut):
+    turns: list[TurnOut] = Field(default_factory=list)
+
 
 
 class BookmarkOut(ORMModel):

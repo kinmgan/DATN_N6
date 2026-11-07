@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.api.schemas import ORMModel
 from app.core.enums import ApplicationStatus, WorkspaceStatus

@@ -227,6 +227,84 @@ async def test_workspace_threads_and_bookmarks(client, session):
     assert (await client.get(bookmarks_url, headers=h_a2)).status_code == 403
 
 
+async def test_conversation_thread_and_turn_lifecycle(client, session):
+    import uuid
+
+    ws = await _setup(session)
+    h_a1 = await _login(client, "a1")
+    h_a2 = await _login(client, "a2")
+
+    threads_url = f"/api/v1/workspaces/{ws.workspace_id}/threads"
+
+    # 1. Tạo thread rỗng (không truyền title và initial_query)
+    r_empty = await client.post(threads_url, json={}, headers=h_a1)
+    assert r_empty.status_code == 201, r_empty.text
+    empty_thread = r_empty.json()
+    assert empty_thread["title"] == "Cuộc trò chuyện mới"
+    assert empty_thread["turns"] == []
+
+    # 2. Tạo thread kèm initial_query (tự sinh title và turn đầu tiên trong 1 transaction)
+    q1 = "Doanh thu năm 2023 của công ty là bao nhiêu?"
+    r_init = await client.post(threads_url, json={"initial_query": q1}, headers=h_a1)
+    assert r_init.status_code == 201, r_init.text
+    init_thread = r_init.json()
+    thread_id = init_thread["thread_id"]
+    assert init_thread["title"] == q1
+    assert len(init_thread["turns"]) == 1
+    assert init_thread["turns"][0]["user_query"] == q1
+    assert init_thread["turns"][0]["status"] == "COMPLETED"
+    assert "[Phản hồi mô phỏng]" in init_thread["turns"][0]["final_answer"]
+
+    # 3. Gửi lượt hỏi đáp thứ 2 vào empty_thread -> empty_thread phải được touch updated_at lên đầu danh sách
+    empty_tid = empty_thread["thread_id"]
+    q2 = "Kế hoạch trả nợ của họ như thế nào?"
+    r_turn = await client.post(
+        f"{threads_url}/{empty_tid}/turns",
+        json={"query": q2},
+        headers=h_a1,
+    )
+    assert r_turn.status_code == 201, r_turn.text
+    turn_data = r_turn.json()
+    assert turn_data["thread_id"] == empty_tid
+    assert turn_data["user_query"] == q2
+    assert turn_data["status"] == "COMPLETED"
+    assert q2 in turn_data["final_answer"]
+
+    # 4. Gửi thêm câu hỏi thứ 2 vào init_thread và kiểm tra GET chi tiết thread (sắp xếp tăng dần created_at)
+    q3 = "Công ty có nợ xấu tại CIC không?"
+    r_turn2 = await client.post(
+        f"{threads_url}/{thread_id}/turns",
+        json={"query": q3},
+        headers=h_a1,
+    )
+    assert r_turn2.status_code == 201, r_turn2.text
+
+    r_detail = await client.get(f"{threads_url}/{thread_id}", headers=h_a1)
+    assert r_detail.status_code == 200
+    detail_data = r_detail.json()
+    assert detail_data["thread_id"] == thread_id
+    assert [t["user_query"] for t in detail_data["turns"]] == [q1, q3]
+
+    # Kiểm tra danh sách threads: init_thread vừa được touch sau cùng nên nằm ở vị trí đầu tiên
+    r_list = await client.get(threads_url, headers=h_a1)
+    assert r_list.status_code == 200
+    assert r_list.json()[0]["thread_id"] == thread_id
+
+    # 5. Kiểm tra lỗi 404 khi thread không tồn tại và 403 khi chuyên viên a2 không có quyền
+    fake_tid = str(uuid.uuid4())
+    assert (await client.get(f"{threads_url}/{fake_tid}", headers=h_a1)).status_code == 404
+    assert (
+        await client.post(f"{threads_url}/{fake_tid}/turns", json={"query": "Hỏi"}, headers=h_a1)
+    ).status_code == 404
+
+    assert (await client.post(threads_url, json={"initial_query": "Hỏi"}, headers=h_a2)).status_code == 403
+    assert (await client.get(f"{threads_url}/{thread_id}", headers=h_a2)).status_code == 403
+    assert (
+        await client.post(f"{threads_url}/{thread_id}/turns", json={"query": "Hỏi"}, headers=h_a2)
+    ).status_code == 403
+
+
+
 async def test_audit_is_admin_only(client, session):
     await _setup(session)
     assert (await client.get("/api/v1/audit/external-queries", headers=await _login(client, "a1"))).status_code == 403

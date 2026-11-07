@@ -7,7 +7,7 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import UserRole
-from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
+from app.core.exceptions import ConflictError, ForbiddenError
 from app.core.security import hash_password
 from app.modules.identity.models import User
 from app.modules.identity.repositories.user_repository import UserRepository
