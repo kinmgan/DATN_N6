@@ -135,15 +135,8 @@ export function ApplicationDetailView({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-bold font-heading text-heading text-base">Chi tiết hồ sơ đề nghị cấp tín dụng</h3>
-                {item && (
-                  <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-page text-brand border border-line break-all">
-                    {item.application_id}
-                  </span>
-                )}
               </div>
-              <p className="text-xs text-muted">
-                Thành phần: <code className="text-brand">:ApplicationDetailView</code>
-              </p>
+              
             </div>
           </div>
           <button
@@ -292,7 +285,7 @@ export function ApplicationDetailView({
               <div className="rounded-xl border border-line bg-surface p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs font-bold text-brand uppercase tracking-wide">
-                    <Layers className="w-4 h-4" /> Trạng thái thẩm định & Workspace
+                    <Layers className="w-4 h-4" /> Trạng thái thẩm định &amp; Workspace
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-muted">Hồ sơ:</span>
@@ -304,11 +297,11 @@ export function ApplicationDetailView({
 
                 <div className="text-xs space-y-2">
                   <div className="flex justify-between items-center py-1 border-b border-line">
-                    <span className="text-muted">Workspace thẩm định:</span>
+                    <span className="text-muted">Trạng thái:</span>
                     <span className="font-mono text-body">
                       {detail.workspace_id ? (
                         <span className="text-brand font-semibold">
-                          {detail.workspace_id} ({detail.workspace_status})
+                          {detail.workspace_status}
                         </span>
                       ) : (
                         <span className="text-muted italic">Chưa khởi tạo</span>

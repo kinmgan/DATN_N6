@@ -28,11 +28,7 @@ class WorkspaceService:
         self.source_documents = SourceDocumentRepository(session)
 
     async def assert_access(self, user: User, workspace_id: uuid.UUID, *, allow_admin: bool = False) -> Workspace:
-        """NFR-002: chuyên viên chỉ vào workspace được phân công; workspace CLOSED thì không ai truy cập.
-        Đồng thời workspace phải ở trạng thái READY (sau khi worker hoàn tất) mới cho phép thao tác thẩm định.
 
-        `allow_admin=True` cho các API quản trị (phân công, xem danh sách...).
-        """
         ws = await self.workspaces.get(workspace_id)
         if ws is None:
             raise NotFoundError("Workspace không tồn tại")
@@ -116,5 +112,4 @@ class WorkspaceService:
         except Exception as e:
             logger.warning("enqueue_worker_task_failed", extra={"workspace_id": str(ws.workspace_id), "error": str(e)})
 
-        
         return ws, application.status

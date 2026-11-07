@@ -4,17 +4,13 @@
 
 import { KeyRound, Pencil, Trash2 } from 'lucide-react'
 import type { UsersOut } from '@/services/usersService'
-import { Badge } from '@/components/ui/primitives'
 
 interface Props {
   users: UsersOut[]
+  offset?: number
   onEdit: (user: UsersOut) => void
   onResetPassword: (user: UsersOut) => void
   onDelete: (user: UsersOut) => void
-}
-
-function roleBadgeVariant(role: string) {
-  return role === 'ADMIN' ? 'amber' : 'blue'
 }
 
 function formatDate(iso: string) {
@@ -27,12 +23,13 @@ function formatDate(iso: string) {
   })
 }
 
-export function UserTable({ users, onEdit, onResetPassword, onDelete }: Props) {
+export function UserTable({ users, offset = 0, onEdit, onResetPassword, onDelete }: Props) {
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-page">
       <table className="w-full text-sm">
         <thead>
           <tr className="bg-surface text-muted text-xs uppercase tracking-wider border-b border-line">
+            <th className="px-4 py-3 text-center w-16">STT</th>
             <th className="px-4 py-3 text-left">Tên đăng nhập</th>
             <th className="px-4 py-3 text-left">Email</th>
             <th className="px-4 py-3 text-left">Vai trò</th>
@@ -42,66 +39,65 @@ export function UserTable({ users, onEdit, onResetPassword, onDelete }: Props) {
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
-          {users.map((user) => (
-            <tr
-              key={user.user_id}
-              className="bg-page hover:bg-surface transition-colors"
-            >
-              {/* Username */}
-              <td className="px-4 py-3 font-medium text-heading">
-                {user.username}
-                <div className="text-xs text-muted font-normal mt-0.5 font-mono truncate max-w-[180px]">
-                  {user.user_id}
-                </div>
-              </td>
+          {users.map((user, index) => {
+            const stt = offset + index + 1
+            return (
+              <tr
+                key={user.user_id}
+                className="bg-page hover:bg-surface transition-colors"
+              >
+                {/* STT */}
+                <td className="px-4 py-3 text-center text-muted font-medium">
+                  {stt}
+                </td>
 
-              {/* Email */}
-              <td className="px-4 py-3 text-body">{user.email}</td>
+                {/* Username */}
+                <td className="px-4 py-3 font-medium text-heading">
+                  {user.username}
+                </td>
 
-              {/* Role */}
-              <td className="px-4 py-3">
-                <Badge variant={roleBadgeVariant(user.role)}>{user.role}</Badge>
-              </td>
+                {/* Email */}
+                <td className="px-4 py-3 text-body">{user.email}</td>
 
-              {/* Status */}
-              <td className="px-4 py-3">
-                {user.is_active ? (
-                  <Badge variant="emerald">Hoạt động</Badge>
-                ) : (
-                  <Badge variant="red">Vô hiệu</Badge>
-                )}
-              </td>
+                {/* Role */}
+                <td className="px-4 py-3 text-body">{user.role}</td>
 
-              {/* Created at */}
-              <td className="px-4 py-3 text-muted whitespace-nowrap">
-                {formatDate(user.created_at)}
-              </td>
+                {/* Status */}
+                <td className="px-4 py-3 text-body">
+                  {user.is_active ? 'Hoạt động' : 'Vô hiệu'}
+                </td>
 
-              {/* Actions */}
-              <td className="px-4 py-3">
-                <div className="flex items-center justify-end gap-1">
-                  <ActionBtn
-                    title="Chỉnh sửa thông tin"
-                    onClick={() => onEdit(user)}
-                    icon={<Pencil className="w-4 h-4" />}
-                    colorClass="hover:text-brand"
-                  />
-                  <ActionBtn
-                    title="Đặt lại mật khẩu"
-                    onClick={() => onResetPassword(user)}
-                    icon={<KeyRound className="w-4 h-4" />}
-                    colorClass="hover:text-brand"
-                  />
-                  <ActionBtn
-                    title="Xóa tài khoản"
-                    onClick={() => onDelete(user)}
-                    icon={<Trash2 className="w-4 h-4" />}
-                    colorClass="hover:text-red-600"
-                  />
-                </div>
-              </td>
-            </tr>
-          ))}
+                {/* Created at */}
+                <td className="px-4 py-3 text-muted whitespace-nowrap">
+                  {formatDate(user.created_at)}
+                </td>
+
+                {/* Actions */}
+                <td className="px-4 py-3">
+                  <div className="flex items-center justify-end gap-1">
+                    <ActionBtn
+                      title="Chỉnh sửa thông tin"
+                      onClick={() => onEdit(user)}
+                      icon={<Pencil className="w-4 h-4" />}
+                      colorClass="hover:text-brand"
+                    />
+                    <ActionBtn
+                      title="Đặt lại mật khẩu"
+                      onClick={() => onResetPassword(user)}
+                      icon={<KeyRound className="w-4 h-4" />}
+                      colorClass="hover:text-brand"
+                    />
+                    <ActionBtn
+                      title="Xóa tài khoản"
+                      onClick={() => onDelete(user)}
+                      icon={<Trash2 className="w-4 h-4" />}
+                      colorClass="hover:text-red-600"
+                    />
+                  </div>
+                </td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>
@@ -129,4 +125,3 @@ function ActionBtn({
     </button>
   )
 }
-

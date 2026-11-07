@@ -74,15 +74,13 @@ export default function ApplicationsManagementPage() {
   return (
     <AdminLayout>
       <div className="max-w-7xl mx-auto space-y-6">
-        {/* Page Title: Danh sách hồ sơ vay (:CreditApplicationView) */}
+        {/* Page Title: Danh sách hồ sơ vay */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-line pb-4">
           <div>
             <h1 className="text-2xl font-bold tracking-tight font-heading text-heading">
               Danh sách hồ sơ vay
             </h1>
-            <p className="text-xs text-muted mt-1">
-              Khung nhìn: <code className="text-brand">:CreditApplicationView</code> • Quản lý hồ sơ cấp tín dụng từ LOS & Workspace thẩm định
-            </p>
+            
           </div>
         </div>
 

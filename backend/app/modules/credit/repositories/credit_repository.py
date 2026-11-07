@@ -32,7 +32,7 @@ class CreditApplicationRepository(BaseRepository[CreditApplication]):
         offset: int = 0,
         limit: int = 20,
     ) -> tuple[list[tuple[CreditApplication, Company, Workspace | None, User | None]], int]:
-        """Khớp Step 4: findAllCreditApplication()."""
+        
         filters: list[ColumnElement[bool]] = []
         if search:
             s = search.strip()
@@ -94,7 +94,7 @@ class CreditApplicationRepository(BaseRepository[CreditApplication]):
     async def find_by_id(
         self, application_id: uuid.UUID
     ) -> tuple[CreditApplication, Company, Workspace | None, User | None, int] | None:
-        """Khớp Step 12: findById(applicationId)."""
+        
         stmt = (
             select(CreditApplication, Company, Workspace)
             .join(Company, CreditApplication.company_id == Company.company_id)
@@ -127,7 +127,7 @@ class CreditApplicationRepository(BaseRepository[CreditApplication]):
         return app, comp, ws, analyst, doc_count
 
     async def save_credit_application(self, application: CreditApplication) -> CreditApplication:
-        """Khớp Step 28: saveCreditApplication(application)."""
+        
         return await self.add(application, flush=True)
 
     # Giữ tương thích ngược với code hiện tại
