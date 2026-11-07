@@ -15,6 +15,7 @@ interface WorkspaceState {
   fetchWorkspaces: () => Promise<WorkspaceOut[]>
   fetchWorkspaceThreads: (workspaceId: string) => Promise<ThreadOut[]>
   fetchWorkspaceBookmarks: (workspaceId: string) => Promise<WorkspaceBookmarkOut[]>
+  upsertWorkspaceThread: (workspaceId: string, thread: ThreadOut) => void
   toggleSidebar: () => void
   setSidebarOpen: (open: boolean) => void
   reset: () => void
@@ -109,6 +110,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
       }))
       throw error
     }
+  },
+
+  upsertWorkspaceThread(workspaceId: string, thread: ThreadOut) {
+    set((state) => {
+      const existing = state.threadsByWorkspace[workspaceId] ?? []
+      const filtered = existing.filter((item) => item.thread_id !== thread.thread_id)
+      return {
+        threadsByWorkspace: {
+          ...state.threadsByWorkspace,
+          [workspaceId]: [thread, ...filtered],
+        },
+      }
+    })
   },
 
   toggleSidebar() {
