@@ -6,12 +6,14 @@ import {
   Loader2,
   MessageSquare,
   StickyNote,
+  X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { ChatPromptBox } from '@/components/workspace/ChatPromptBox'
 import { getErrorMessage } from '@/lib/api-client'
 import { workspaceService } from '@/services/workspace.service'
+import { useConversationStore } from '@/stores/conversation.store'
 import { useWorkspaceStore } from '@/stores/workspace.store'
 
 type WorkspaceTab = 'threads' | 'bookmarks'
@@ -64,6 +66,12 @@ export default function WorkspaceDetailPage() {
     fetchWorkspaceBookmarks,
   } = useWorkspaceStore()
 
+  const { isCreatingThread, createThreadAndNavigate } = useConversationStore()
+  const [createThreadError, setCreateThreadError] = useState<string | null>(null)
+
+  const searchParams = new URLSearchParams(location.search)
+  const legacyThreadId = searchParams.get('threadId')
+
   const cachedWorkspace =
     workspaces.find((ws) => ws.workspace_id === workspaceId) ?? null
 
@@ -80,7 +88,7 @@ export default function WorkspaceDetailPage() {
   const focusTrigger = shouldFocusPrompt ? location.key : workspaceId
 
   useEffect(() => {
-    if (!workspaceId) return
+    if (!workspaceId || legacyThreadId) return
 
     let isCancelled = false
 
@@ -111,10 +119,20 @@ export default function WorkspaceDetailPage() {
     return () => {
       isCancelled = true
     }
-  }, [workspaceId, fetchWorkspaceThreads, fetchWorkspaceBookmarks])
+  }, [workspaceId, legacyThreadId, fetchWorkspaceThreads, fetchWorkspaceBookmarks])
 
   if (!workspaceId) {
     return null
+  }
+
+  // Chuyển hướng dự phòng cho link cũ dạng query param ?threadId=...
+  if (legacyThreadId) {
+    return (
+      <Navigate
+        to={`/workspaces/${workspaceId}/threads/${encodeURIComponent(legacyThreadId)}`}
+        replace
+      />
+    )
   }
 
   const isResolvedForCurrent = fetchedResult?.workspaceId === workspaceId
@@ -160,6 +178,23 @@ export default function WorkspaceDetailPage() {
   const workspaceTitle = workspace?.title ?? workspaceId
   const statusBadge = workspace ? getStatusBadgeStyle(workspace.status) : null
 
+  async function handleCreateThread(initialQuery: string) {
+    if (!workspaceId) return
+    setCreateThreadError(null)
+    try {
+      await createThreadAndNavigate(workspaceId, initialQuery, (newThread) => {
+        navigate(
+          `/workspaces/${workspaceId}/threads/${encodeURIComponent(newThread.thread_id)}`,
+        )
+      })
+    } catch (error) {
+      setCreateThreadError(
+        getErrorMessage(error, 'Không thể khởi tạo cuộc trò chuyện mới'),
+      )
+      throw error
+    }
+  }
+
   return (
     <div className="min-h-full px-4 sm:px-8 py-10 sm:py-14">
       <div className="max-w-3xl mx-auto space-y-7">
@@ -184,11 +219,35 @@ export default function WorkspaceDetailPage() {
         </header>
 
         {/* 2. Ô nhập câu hỏi mới */}
-        <ChatPromptBox
-          placeholder={`Trò chuyện mới trong ${workspaceTitle}`}
-          autoFocus
-          focusTrigger={focusTrigger ?? workspaceId}
-        />
+        <div className="space-y-2.5">
+          {createThreadError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50/90 px-3.5 py-2.5 text-xs text-red-700 flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                <span className="truncate">{createThreadError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateThreadError(null)}
+                aria-label="Đóng thông báo lỗi"
+                className="p-0.5 rounded-md text-red-600 hover:bg-red-100 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          <ChatPromptBox
+            placeholder={`Trò chuyện mới trong ${workspaceTitle}`}
+            autoFocus
+            focusTrigger={focusTrigger ?? workspaceId}
+            isSubmitting={isCreatingThread}
+            onSubmit={handleCreateThread}
+          />
+        </div>
 
         {/* 3. Thanh chuyển đổi 2 Tab (Cuộc trò chuyện | Đánh dấu) */}
         <div className="space-y-3 pt-1">
@@ -203,8 +262,8 @@ export default function WorkspaceDetailPage() {
               aria-selected={activeTab === 'threads'}
               onClick={() => setActiveTab('threads')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${activeTab === 'threads'
-                  ? 'bg-platinum/90 text-heading border-line font-semibold'
-                  : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
+                ? 'bg-platinum/90 text-heading border-line font-semibold'
+                : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
                 }`}
             >
               <span>Cuộc trò chuyện</span>
@@ -219,8 +278,8 @@ export default function WorkspaceDetailPage() {
               aria-selected={activeTab === 'bookmarks'}
               onClick={() => setActiveTab('bookmarks')}
               className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${activeTab === 'bookmarks'
-                  ? 'bg-platinum/90 text-heading border-line font-semibold'
-                  : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
+                ? 'bg-platinum/90 text-heading border-line font-semibold'
+                : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
                 }`}
             >
               <span>Đánh dấu</span>
@@ -251,7 +310,7 @@ export default function WorkspaceDetailPage() {
                         type="button"
                         onClick={() =>
                           navigate(
-                            `/workspaces/${workspaceId}?threadId=${encodeURIComponent(
+                            `/workspaces/${workspaceId}/threads/${encodeURIComponent(
                               thread.thread_id,
                             )}`,
                           )

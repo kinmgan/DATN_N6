@@ -1,16 +1,18 @@
-import { ArrowUp, Lock, Sparkles } from 'lucide-react'
+import { ArrowUp, Loader2, Lock, Sparkles } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 
 export interface ChatPromptBoxProps {
   disabled?: boolean
+  isSubmitting?: boolean
   placeholder: string
   autoFocus?: boolean
   focusTrigger?: unknown
-  onSubmit?: (query: string) => void
+  onSubmit?: (query: string) => void | Promise<void>
 }
 
 export function ChatPromptBox({
   disabled = false,
+  isSubmitting = false,
   placeholder,
   autoFocus = false,
   focusTrigger,
@@ -20,56 +22,64 @@ export function ChatPromptBox({
   const [submittedNotice, setSubmittedNotice] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
 
+  const isInputBlocked = disabled || isSubmitting
+
   useEffect(() => {
-    if (!disabled && autoFocus && textareaRef.current) {
+    if (!isInputBlocked && autoFocus && textareaRef.current) {
       textareaRef.current.focus()
     }
-  }, [disabled, autoFocus, focusTrigger])
+  }, [isInputBlocked, autoFocus, focusTrigger])
 
-  function submitQuery() {
-    if (disabled) return
+  async function submitQuery() {
+    if (isInputBlocked) return
     const trimmed = query.trim()
     if (!trimmed) return
 
     if (onSubmit) {
-      onSubmit(trimmed)
+      try {
+        await onSubmit(trimmed)
+        setQuery('')
+      } catch {
+        // Giữ nguyên nội dung câu hỏi trong ô nhập nếu API lỗi để chuyên viên không mất dữ liệu
+      }
     } else {
       setSubmittedNotice(
         `Đã ghi nhận câu hỏi: "${trimmed}". Luồng hội thoại chi tiết (SSE Streaming) sẽ được kết nối ở pha Conversation tiếp theo.`,
       )
+      setQuery('')
     }
-    setQuery('')
   }
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    submitQuery()
+    void submitQuery()
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      submitQuery()
+      void submitQuery()
     }
   }
 
-  const canSend = !disabled && query.trim().length > 0
+  const canSend = !isInputBlocked && query.trim().length > 0
 
   return (
     <div className="w-full space-y-2.5">
       <form
         onSubmit={handleFormSubmit}
-        className={`w-full rounded-3xl border transition-all ${
-          disabled
+        className={`w-full rounded-3xl border transition-all ${disabled
             ? 'bg-surface/85 border-line/90 cursor-not-allowed shadow-2xs'
-            : 'bg-surface-elevated border-line shadow-xs focus-within:border-brand/60 focus-within:shadow-sm'
-        }`}
+            : isSubmitting
+              ? 'bg-surface-elevated/90 border-line shadow-2xs'
+              : 'bg-surface-elevated border-line shadow-xs focus-within:border-brand/60 focus-within:shadow-sm'
+          }`}
       >
         <div className="px-4 pt-3.5 pb-2.5 flex items-end gap-3">
           <textarea
             ref={textareaRef}
             rows={2}
-            disabled={disabled}
+            disabled={isInputBlocked}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
@@ -78,11 +88,12 @@ export function ChatPromptBox({
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             aria-label={placeholder}
-            className={`w-full resize-none bg-transparent text-sm leading-relaxed focus:outline-none ${
-              disabled
+            className={`w-full resize-none bg-transparent text-sm leading-relaxed focus:outline-none ${disabled
                 ? 'text-muted placeholder:text-muted/80 cursor-not-allowed'
-                : 'text-heading placeholder:text-muted'
-            }`}
+                : isSubmitting
+                  ? 'text-muted placeholder:text-muted/80 cursor-wait'
+                  : 'text-heading placeholder:text-muted'
+              }`}
           />
 
           <button
@@ -91,16 +102,23 @@ export function ChatPromptBox({
             title={
               disabled
                 ? 'Chọn một Workspace để mở khoá trò chuyện'
-                : 'Gửi câu hỏi (Enter)'
+                : isSubmitting
+                  ? 'Đang gửi câu hỏi...'
+                  : 'Gửi câu hỏi (Enter)'
             }
             aria-label="Gửi câu hỏi"
-            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-              canSend
+            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${canSend
                 ? 'bg-brand hover:bg-brand-hover text-brand-foreground cursor-pointer'
                 : 'bg-platinum text-muted cursor-not-allowed'
-            }`}
+              }`}
           >
-            {disabled ? <Lock className="w-4 h-4" /> : <ArrowUp className="w-4 h-4" />}
+            {disabled ? (
+              <Lock className="w-4 h-4" />
+            ) : isSubmitting ? (
+              <Loader2 className="w-4 h-4 animate-spin text-heading" />
+            ) : (
+              <ArrowUp className="w-4 h-4" />
+            )}
           </button>
         </div>
 
@@ -112,6 +130,11 @@ export function ChatPromptBox({
                 <span>
                   Vui lòng chọn một Workspace ở thanh bên trái để bắt đầu trò chuyện...
                 </span>
+              </>
+            ) : isSubmitting ? (
+              <>
+                <Loader2 className="w-3 h-3 animate-spin text-accent" />
+                <span>Đang gửi câu hỏi và khởi tạo phản hồi...</span>
               </>
             ) : (
               <>

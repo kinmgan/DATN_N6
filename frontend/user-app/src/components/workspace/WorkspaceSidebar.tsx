@@ -12,12 +12,16 @@ import {
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { useAuthStore } from '@/stores/auth.store'
+import { useConversationStore } from '@/stores/conversation.store'
 import { useWorkspaceStore } from '@/stores/workspace.store'
 
 export function WorkspaceSidebar() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { workspaceId: activeWorkspaceId } = useParams<{ workspaceId: string }>()
+  const { workspaceId: activeWorkspaceId, threadId: routeThreadId } = useParams<{
+    workspaceId?: string
+    threadId?: string
+  }>()
 
   const { user, logout } = useAuthStore()
   const {
@@ -33,7 +37,7 @@ export function WorkspaceSidebar() {
   } = useWorkspaceStore()
 
   const searchParams = new URLSearchParams(location.search)
-  const activeThreadId = searchParams.get('threadId')
+  const activeThreadId = routeThreadId ?? searchParams.get('threadId')
 
   function handleSelectWorkspace(workspaceId: string) {
     navigate(`/workspaces/${workspaceId}`, {
@@ -42,6 +46,7 @@ export function WorkspaceSidebar() {
   }
 
   function handleLogout() {
+    useConversationStore.getState().resetCurrentThread()
     reset()
     logout()
     navigate('/login', { replace: true })
@@ -187,7 +192,7 @@ export function WorkspaceSidebar() {
                                 type="button"
                                 onClick={() =>
                                   navigate(
-                                    `/workspaces/${ws.workspace_id}?threadId=${encodeURIComponent(
+                                    `/workspaces/${ws.workspace_id}/threads/${encodeURIComponent(
                                       thread.thread_id,
                                     )}`,
                                   )
