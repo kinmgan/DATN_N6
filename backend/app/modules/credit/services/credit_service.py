@@ -39,7 +39,7 @@ class CreditService:
         offset: int = 0,
         limit: int = 20,
     ) -> CreditApplicationListResponse:
-        """Khớp Step 3: getAllCreditApplication() -> gọi Step 4: findAllCreditApplication()."""
+        
         rows, total = await self.applications.find_all_credit_application(
             search=search,
             status=status,
@@ -81,7 +81,7 @@ class CreditService:
     list_applications = get_all_credit_application
 
     async def get_application_details(self, application_id: uuid.UUID) -> CreditApplicationDetailOut:
-        """Khớp Step 11: getApplicationDetails(applicationId) -> gọi Step 12: findById(applicationId)."""
+        
         result = await self.applications.find_by_id(application_id)
         if not result:
             raise NotFoundError("Hồ sơ vay không tồn tại", details={"application_id": str(application_id)})
@@ -118,7 +118,7 @@ class CreditService:
         admin_user: User,
         analyst_id: uuid.UUID | None = None,
     ) -> tuple[Workspace, ApplicationStatus, CreditApplication]:
-        """Khớp Step 19: processApplication(application_id) -> gọi Step 20: WorkspaceService."""
+        
         app = await self.applications.get(application_id)
         if not app:
             raise NotFoundError("Hồ sơ vay không tồn tại")
@@ -130,15 +130,12 @@ class CreditService:
         if not comp:
             raise NotFoundError("Doanh nghiệp liên kết không tồn tại")
 
-        # Step 20: call WorkspaceService -> tạo Workspace (CREATED), gán status IN_PROCESSING, lưu workspace
         saved_workspace, app_status = await self.workspace_service.create_workspace_for_application(
             application=app,
             title=f"Thẩm định {comp.company_name}",
             admin_id=admin_user.user_id,
             analyst_id=analyst_id,
         )
-
-        # Step 26 -> 27: Trả về (savedWorkspace, applicationStatus, application)
         return saved_workspace, app_status, app
 
     async def close_application(

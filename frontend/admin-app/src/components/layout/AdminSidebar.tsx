@@ -1,4 +1,4 @@
-import { Database, FileText, LayoutDashboard, Shield, Users } from 'lucide-react'
+import { Database, FileText, LayoutDashboard, Shield, ShieldCheck } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 
 interface NavItem {
@@ -24,9 +24,9 @@ const NAV_ITEMS: NavItem[] = [
     icon: Database,
   },
   {
-    name: 'Người dùng',
+    name: 'Quản lý người dùng',
     path: '/users',
-    icon: Users,
+    icon: ShieldCheck,
   },
 ]
 
@@ -70,13 +70,8 @@ export function AdminSidebar() {
 
       {/* Footer Info */}
       <div className="p-4 border-t border-line text-xs text-muted space-y-1">
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-brand animate-pulse" />
-          <span className="text-body font-medium">Hệ thống sẵn sàng</span>
-        </div>
-        <p className="text-[11px] text-muted">Gateway: Healthy • Mode: Mock</p>
+        
       </div>
     </aside>
   )
 }
-

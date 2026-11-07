@@ -24,7 +24,7 @@ export default function AdminDashboardPage() {
       desc: 'Theo dõi danh sách hồ sơ vay, phân công chuyên viên và đóng/mở workspace',
     },
     {
-      name: 'Quản lý Định danh & Phân quyền',
+      name: 'Quản lý người dùng',
       path: '/users',
       file: 'src/pages/users/index.tsx',
       icon: Users,

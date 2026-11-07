@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute'
+import { AdminLayout } from '@/components/layout/AdminLayout'
 import ApplicationsManagementPage from '@/pages/applications'
 import AuditLogsPage from '@/pages/audit'
 import AdminDashboardPage from '@/pages/dashboard'
@@ -19,10 +20,30 @@ export function AppRouter() {
           <Route path="/login" element={<AdminLoginPage />} />
         </Route>
         <Route element={<ProtectedRoute />}>
-          <Route path="/dashboard" element={<AdminDashboardPage />} />
+          <Route
+            path="/dashboard"
+            element={
+              <AdminLayout>
+                <AdminDashboardPage />
+              </AdminLayout>
+            }
+          />
           <Route path="/applications" element={<ApplicationsManagementPage />} />
-          <Route path="/users" element={<UsersManagementPage />} />
-          <Route path="/knowledge" element={<KnowledgeOpsPage />} />
+          <Route
+            path="/users"
+            element={
+              <AdminLayout>
+                <UsersManagementPage />
+              </AdminLayout>
+            }
+          />
+          <Route 
+            path="/knowledge" 
+            element={<AdminLayout>
+              <KnowledgeOpsPage />
+              </AdminLayout>
+            } 
+          />
           <Route path="/audit" element={<AuditLogsPage />} />
         </Route>
       </Routes>

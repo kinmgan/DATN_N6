@@ -36,7 +36,7 @@ async def list_users(
     search: str | None = Query(None, description="Tìm theo username hoặc email"),
     offset: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
-    # _admin: User = Depends(require_admin),
+    _admin: User = Depends(require_admin),
     svc: UsersService = Depends(_svc),
 ):
     items, total = await svc.list_users(
@@ -66,7 +66,7 @@ async def get_user(
 @router.post("", response_model=UsersOut, status_code=201)
 async def create_user(
     body: UserCreateRequest,
-    # _admin: User = Depends(require_admin),
+    _admin: User = Depends(require_admin),
     svc: UsersService = Depends(_svc),
 ):
     user = await svc.create_user(
@@ -84,7 +84,7 @@ async def create_user(
 async def update_user(
     user_id: uuid.UUID,
     body: UserUpdateRequest,
-    # admin: User = Depends(require_admin),
+    admin: User = Depends(require_admin),
     svc: UsersService = Depends(_svc),
 ):
     user = await svc.update_user(
@@ -103,7 +103,7 @@ async def update_user(
 async def reset_password(
     user_id: uuid.UUID,
     body: UserResetPasswordRequest,
-    # _admin: User = Depends(require_admin),
+    _admin: User = Depends(require_admin),
     svc: UsersService = Depends(_svc),
 ):
     return await svc.reset_password(user_id, new_password=body.new_password)
@@ -114,7 +114,7 @@ async def reset_password(
 @router.delete("/{user_id}", status_code=204)
 async def delete_user(
     user_id: uuid.UUID,
-    # admin: User = Depends(require_admin),
+    admin: User = Depends(require_admin),
     svc: UsersService = Depends(_svc),
 ):
     await svc.delete_user(user_id, actor=admin)

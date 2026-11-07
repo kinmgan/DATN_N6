@@ -36,11 +36,10 @@ export function ApplicationTable({
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-page shadow-2xs">
       <table className="w-full text-left text-sm border-collapse">
-        {/* Table Header matching sketch */}
+        {/* Table Header */}
         <thead className="bg-surface text-heading font-semibold border-b border-line">
           <tr>
             <th className="py-3.5 px-4 text-center w-16 border-r border-line">STT</th>
-            <th className="py-3.5 px-5 text-center w-36 border-r border-line">App_id</th>
             <th className="py-3.5 px-5 border-r border-line">Tên cty</th>
             <th className="py-3.5 px-5 text-center w-36 border-r border-line">Số tiền vay</th>
             <th className="py-3.5 px-5 text-center w-36 border-r border-line">Trạng thái</th>
@@ -59,21 +58,11 @@ export function ApplicationTable({
                 key={item.application_id}
                 onClick={() => onSelect(item)}
                 className="hover:bg-surface cursor-pointer transition-colors group"
-                title="Nhấn để xem chi tiết hồ sơ (Step 9: Select application)"
+                title="Nhấn để xem chi tiết hồ sơ"
               >
                 {/* STT */}
                 <td className="py-4 px-4 text-center font-medium text-muted border-r border-line">
                   {stt}
-                </td>
-
-                {/* App_id - raw application_id, không prefix app_ */}
-                <td className="py-4 px-5 text-center font-mono font-medium text-heading border-r border-line">
-                  <span
-                    title={item.application_id}
-                    className="inline-block px-2.5 py-1 rounded bg-surface text-brand border border-line text-xs font-semibold group-hover:border-brand transition break-all"
-                  >
-                    {item.application_id}
-                  </span>
                 </td>
 
                 {/* Tên cty */}
@@ -104,29 +93,28 @@ export function ApplicationTable({
                   </div>
                 </td>
 
-                {/* Trạng thái - Bắt buộc hiển thị theo cột status trong bảng credit_applications */}
+                {/* Trạng thái */}
                 <td className="py-4 px-5 text-center border-r border-line">
                   {item.status === 'ONBOARDED' && (
-                    <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-surface text-heading border border-line">
+                    <div className="font-semibold text-heading group-hover:text-brand transition">
                       ONBOARDED
-                    </span>
+                  </div>
                   )}
                   {item.status === 'IN_PROCESSING' && (
-                    <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-brand/10 text-brand border border-brand/30">
+                    <div className="font-semibold text-heading group-hover:text-brand transition">
                       IN_PROCESSING
-                    </span>
+                  </div>
                   )}
                   {item.status === 'CLOSED' && (
-                    <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-surface text-muted border border-line">
+                    <div className="font-semibold text-heading group-hover:text-brand transition">
                       CLOSED
-                    </span>
+                  </div>
                   )}
                 </td>
 
-                {/* Thao tác matching sketch: [Xử lý] [Đóng hs] */}
+                {/* Thao tác */}
                 <td className="py-4 px-5 text-center" onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center justify-center gap-2">
-                    {/* Xử lý (Brand button) -> Mở ApplicationDetailView */}
                     <button
                       type="button"
                       onClick={() => onSelect(item)}
@@ -137,7 +125,6 @@ export function ApplicationTable({
                       Xử lý
                     </button>
 
-                    {/* Đóng hs (Red button) */}
                     <button
                       type="button"
                       onClick={() => onClose(item)}

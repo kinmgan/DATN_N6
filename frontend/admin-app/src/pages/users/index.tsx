@@ -14,8 +14,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, RefreshCw, UserPlus, Users } from 'lucide-react'
-import { Link } from 'react-router'
+import { RefreshCw, ShieldCheck, UserPlus } from 'lucide-react'
 
 import type { ListUsersParams, UsersOut } from '@/services/usersService'
 import { usersService } from '@/services/usersService'
@@ -80,88 +79,78 @@ export default function UsersManagementPage() {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-page text-body">
-      <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
+    <div className="space-y-6">
 
-        {/* ── Header ── */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* ── Header ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 rounded-lg bg-surface border border-line text-brand">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
           <div>
-            <Link
-              to="/dashboard"
-              className="inline-flex items-center gap-1.5 text-xs text-brand hover:underline mb-3"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Về Dashboard
-            </Link>
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-lg bg-surface border border-line text-brand">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold font-heading text-heading leading-none">
-                  Quản lý Định danh &amp; Phân quyền
-                </h1>
-                <p className="text-sm text-muted mt-1">
-                  Tạo, chỉnh sửa và quản lý tài khoản Admin / Analyst
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              variant="outline"
-              onClick={refresh}
-              disabled={loading}
-              title="Làm mới danh sách"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">Làm mới</span>
-            </Button>
-            <Button onClick={() => setDialog({ type: 'create' })}>
-              <UserPlus className="w-4 h-4" />
-              Tạo tài khoản
-            </Button>
+            <h1 className="text-2xl font-bold font-heading text-heading leading-none">
+              Quản lý người dùng
+            </h1>
+            <p className="text-sm text-muted mt-1">
+              Tạo, chỉnh sửa và quản lý tài khoản Admin / Analyst
+            </p>
           </div>
         </div>
 
-        {/* ── Stats summary ── */}
-        <StatsBar users={users} total={total} />
-
-        {/* ── Filter bar ── */}
-        <div className="bg-surface border border-line rounded-xl p-4">
-          <UserFilterBar filters={filters} onChange={setFilters} />
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            onClick={refresh}
+            disabled={loading}
+            title="Làm mới danh sách"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">Làm mới</span>
+          </Button>
+          <Button onClick={() => setDialog({ type: 'create' })}>
+            <UserPlus className="w-4 h-4" />
+            Tạo tài khoản
+          </Button>
         </div>
+      </div>
 
-        {/* ── Error ── */}
-        {fetchError && <ErrorAlert message={fetchError} />}
+      {/* ── Stats summary ── */}
+      <StatsBar users={users} total={total} />
 
-        {/* ── Table ── */}
-        <div className="space-y-4">
-          {loading ? (
-            <div className="flex justify-center py-16">
-              <Spinner className="w-8 h-8" />
-            </div>
-          ) : users.length === 0 ? (
-            <div className="bg-surface border border-line rounded-xl">
-              <EmptyState message="Không tìm thấy tài khoản nào khớp với bộ lọc." />
-            </div>
-          ) : (
-            <UserTable
-              users={users}
-              onEdit={(user) => setDialog({ type: 'edit', user })}
-              onResetPassword={(user) => setDialog({ type: 'reset-password', user })}
-              onDelete={(user) => setDialog({ type: 'delete', user })}
-            />
-          )}
+      {/* ── Filter bar ── */}
+      <div className="bg-surface border border-line rounded-xl p-4">
+        <UserFilterBar filters={filters} onChange={setFilters} />
+      </div>
 
-          <Pagination
-            total={total}
+      {/* ── Error ── */}
+      {fetchError && <ErrorAlert message={fetchError} />}
+
+      {/* ── Table ── */}
+      <div className="space-y-4">
+        {loading ? (
+          <div className="flex justify-center py-16">
+            <Spinner className="w-8 h-8" />
+          </div>
+        ) : users.length === 0 ? (
+          <div className="bg-surface border border-line rounded-xl">
+            <EmptyState message="Không tìm thấy tài khoản nào khớp với bộ lọc." />
+          </div>
+        ) : (
+          <UserTable
+            users={users}
             offset={filters.offset ?? 0}
-            limit={filters.limit ?? 20}
-            onPageChange={(newOffset) => setFilters((f) => ({ ...f, offset: newOffset }))}
+            onEdit={(user) => setDialog({ type: 'edit', user })}
+            onResetPassword={(user) => setDialog({ type: 'reset-password', user })}
+            onDelete={(user) => setDialog({ type: 'delete', user })}
           />
-        </div>
+        )}
+
+        <Pagination
+          total={total}
+          offset={filters.offset ?? 0}
+          limit={filters.limit ?? 20}
+          onPageChange={(newOffset) => setFilters((f) => ({ ...f, offset: newOffset }))}
+        />
       </div>
 
       {/* ── Modals ── */}
