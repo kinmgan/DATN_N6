@@ -1,13 +1,33 @@
 from app.infrastructure.document_processing.chunker import Chunk, chunk_blocks
 from app.infrastructure.document_processing.embedder import Embedder, get_embedder
-from app.infrastructure.document_processing.ocr import OcrBlock, OcrEngine, OcrResult, get_ocr_engine
+from app.infrastructure.document_processing.layout import TextLine
+from app.infrastructure.document_processing.ocr import (
+    RAW_SCHEMA_VERSION,
+    OcrBlock,
+    OcrEngine,
+    OcrModel,
+    OcrOptions,
+    OcrPage,
+    OcrResult,
+    PageImage,
+    get_ocr_engine,
+)
+from app.infrastructure.document_processing.table_parser import TableCell, TableData
 
 __all__ = [
+    "RAW_SCHEMA_VERSION",
     "Chunk",
     "Embedder",
     "OcrBlock",
     "OcrEngine",
+    "OcrModel",
+    "OcrOptions",
+    "OcrPage",
     "OcrResult",
+    "PageImage",
+    "TableCell",
+    "TableData",
+    "TextLine",
     "chunk_blocks",
     "get_embedder",
     "get_ocr_engine",

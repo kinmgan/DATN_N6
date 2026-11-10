@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
 import logging
+import time
 import uuid
+from typing import Any
 
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,8 +28,22 @@ from app.modules.knowledge.repositories.knowledge_repository import (
 logger = logging.getLogger(__name__)
 
 
+def ocr_text_key(content_id: uuid.UUID) -> str:
+    """Bản text thuần (tương thích ngược, lưu ở `document_contents.text_ocr_uri`)."""
+    return f"ocr/{content_id}.txt"
+
+
+def ocr_raw_key(content_id: uuid.UUID) -> str:
+    """Bản raw text chuẩn hóa có tọa độ / bảng (JSON, xem `OcrResult.to_raw_document`)."""
+    return f"ocr/{content_id}.json"
+
+
 class IngestionService:
-    """Pipeline OCR -> chunk -> embed -> lưu `document_chunks`. Idempotent (chạy lại an toàn)."""
+    """Pipeline OCR -> chuẩn hóa raw text (JSON + tọa độ) -> chunk -> embed -> lưu `document_chunks`.
+
+    Dùng chung cho tài liệu tri thức (văn bản pháp lý) và tài liệu hồ sơ doanh nghiệp vì cả hai cùng
+    trỏ tới `document_contents`. Idempotent (chạy lại an toàn).
+    """
 
     def __init__(
         self,
@@ -40,24 +57,48 @@ class IngestionService:
         self.contents = DocumentContentRepository(session)
         self.chunks = DocumentChunkRepository(session)
         self.storage = storage or get_storage()
-        self.ocr = ocr or get_ocr_engine()
+        self._ocr = ocr
         self.embedder = embedder or get_embedder()
 
-    async def ingest(self, content_id: uuid.UUID) -> int:
-        """Trả số chunk đã lập chỉ mục."""
+    @property
+    def ocr(self) -> OcrEngine:
+        if self._ocr is None:  # tạo lười: API/worker chỉ cần engine khi thực sự ingest
+            self._ocr = get_ocr_engine()
+        return self._ocr
+
+    async def ingest(self, content_id: uuid.UUID, *, skip_if_indexed: bool = False) -> int:
+        """Trả số chunk đã lập chỉ mục. `skip_if_indexed=True`: bỏ qua nếu tài liệu đã INDEXED."""
         s = get_settings()
         content = await self.contents.get_or_raise(content_id)
+        if skip_if_indexed and content.status == DocumentProcessingStatus.INDEXED:
+            n = await self.chunks.count_for_content(content_id)
+            logger.info("ingest_skipped_already_indexed", extra={"content_id": str(content_id), "chunks": n})
+            return n
+
+        started = time.perf_counter()
         data = await self.storage.get_object(content.raw_storage_uri)
 
+        # 1. OCR / trích xuất văn bản (CPU-bound -> engine tự chạy trong thread)
         result = await self.ocr.extract(data, content.mime_type)
+
+        # 2. Lưu raw text chuẩn hóa (JSON có tọa độ + bảng) và bản text thuần
+        raw_doc = result.to_raw_document()
+        raw_doc["content_id"] = str(content_id)
+        raw_doc["mime_type"] = content.mime_type
+        await self.storage.put_object(
+            ocr_raw_key(content_id),
+            json.dumps(raw_doc, ensure_ascii=False).encode("utf-8"),
+            "application/json; charset=utf-8",
+        )
         text_uri = await self.storage.put_object(
-            f"ocr/{content_id}.txt", result.full_text.encode("utf-8"), "text/plain; charset=utf-8"
+            ocr_text_key(content_id), result.full_text.encode("utf-8"), "text/plain; charset=utf-8"
         )
         content.page_count = result.page_count
         content.text_ocr_uri = text_uri
         content.status = DocumentProcessingStatus.TEXT_EXTRACTED
         await self.session.flush()
 
+        # 3. Chunk + embed
         pieces = chunk_blocks(result.blocks, max_chars=s.chunk_max_chars, overlap_chars=s.chunk_overlap_chars)
         vectors = await self.embedder.embed([p.text for p in pieces]) if pieces else []
         rows = [
@@ -76,8 +117,25 @@ class IngestionService:
         await self.chunks.replace_for_content(content_id, rows)
         content.status = DocumentProcessingStatus.INDEXED
         await self.session.flush()
-        logger.info("ingest_done", extra={"content_id": str(content_id), "chunks": len(rows)})
+        logger.info(
+            "ingest_done",
+            extra={
+                "content_id": str(content_id),
+                "engine": result.engine,
+                "pages": result.page_count,
+                "chunks": len(rows),
+                **raw_doc["stats"],
+                "elapsed_ms": int((time.perf_counter() - started) * 1000),
+            },
+        )
         return len(rows)
+
+    async def load_raw_document(self, content_id: uuid.UUID) -> dict[str, Any] | None:
+        """Đọc lại raw text chuẩn hóa (phục vụ hiển thị trích dẫn / highlight). None nếu chưa trích xuất."""
+        key = ocr_raw_key(content_id)
+        if not await self.storage.exists(key):
+            return None
+        return json.loads((await self.storage.get_object(key)).decode("utf-8"))
 
     async def mark_failed(self, content_id: uuid.UUID) -> None:
         """Gọi trong session MỚI sau khi ingest lỗi (transaction cũ đã rollback)."""

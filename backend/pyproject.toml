@@ -30,6 +30,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6"]
+# OCR ảnh / PDF scan (chỉ cần cho worker): pip install ".[ocr]"
+ocr = ["paddleocr>=3.0", "paddlepaddle>=3.0", "numpy>=1.26"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]

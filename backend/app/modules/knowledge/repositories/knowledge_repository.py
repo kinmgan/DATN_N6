@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from app.infrastructure.base_repository import BaseRepository
 from app.modules.knowledge.models import (
@@ -37,6 +37,10 @@ class DocumentChunkRepository(BaseRepository[DocumentChunk]):
         await self.session.execute(delete(DocumentChunk).where(DocumentChunk.content_id == content_id))
         self.session.add_all(chunks)
         await self.session.flush()
+
+    async def count_for_content(self, content_id: uuid.UUID) -> int:
+        stmt = select(func.count()).select_from(DocumentChunk).where(DocumentChunk.content_id == content_id)
+        return int(await self.session.scalar(stmt) or 0)
 
     async def search(
         self, embedding: Sequence[float], *, content_ids: Sequence[uuid.UUID] | None = None, top_k: int = 8

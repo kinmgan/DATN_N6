@@ -128,6 +128,16 @@ class Settings(BaseSettings):
     # ---- Xử lý tài liệu ------------------------------------------------
     chunk_max_chars: int = 1200
     chunk_overlap_chars: int = 150
+    # ---- OCR (ảnh / PDF scan) - dùng chung cho kho tri thức và hồ sơ doanh nghiệp
+    ocr_engine: Literal["paddle", "none"] = "paddle"  # "none": chỉ đọc text layer
+    ocr_lang: str = "vi"  # mã ngôn ngữ PaddleOCR (vi, en, ch...)
+    ocr_device: str = "cpu"  # "cpu" | "gpu:0"
+    ocr_render_dpi: int = 200  # DPI khi dựng ảnh trang PDF để OCR
+    ocr_max_image_side: int = 4000  # giới hạn cạnh ảnh (px) để tránh tràn RAM
+    ocr_min_confidence: float = 0.5  # bỏ dòng OCR có độ tin cậy thấp hơn
+    ocr_min_text_chars_per_page: int = 20  # trang PDF ít chữ hơn ngưỡng -> coi là scan, chạy OCR
+    ocr_max_pages: int = 300
+    ocr_detect_tables: bool = True
 
     # ---- Worker (ARQ) --------------------------------------------------
     worker_max_jobs: int = 4
