@@ -14,14 +14,14 @@ CREATE EXTENSION IF NOT EXISTS vector;   -- pgvector, dùng cho DocumentChunk.ve
 CREATE TYPE workspace_status           AS ENUM ('CREATED', 'READY', 'CLOSED');
 CREATE TYPE application_status         AS ENUM ('ONBOARDED', 'IN_PROCESSING', 'CLOSED');
 CREATE TYPE rating_enum                AS ENUM ('GOOD', 'BAD');
-CREATE TYPE turn_status                AS ENUM ('RECEIVED', 'PROCESSING', 'COMPLETED', 'OUT_OF_SCOPE', 'FAILED');
+CREATE TYPE turn_status                AS ENUM ('RECEIVED', 'PROCESSING', 'COMPLETED', 'OUT_OF_SCOPE', 'CANCELED', 'FAILED');
 CREATE TYPE document_processing_status AS ENUM ('PENDING', 'TEXT_EXTRACTED', 'INDEXED', 'FAILED');
 CREATE TYPE user_role                  AS ENUM ('ADMIN', 'ANALYST');
 CREATE TYPE assignment_status          AS ENUM ('ASSIGNED', 'REVOKED', 'SUSPENDED');
 CREATE TYPE source_system_status       AS ENUM ('HEALTHY', 'UNAVAILABLE', 'MAINTENANCE');
 CREATE TYPE run_status                 AS ENUM ('RUNNING', 'COMPLETED', 'FAILED', 'CANCELED');
 CREATE TYPE termination_reason         AS ENUM (
-    'GOAL_REACHED', 'MAX_STEPS_EXCEEDED', 'USER_ABORTED', 'TIMEOUT',
+    'GOAL_REACHED', 'ANSWERED_FROM_CONTEXT', 'MAX_STEPS_EXCEEDED', 'USER_ABORTED', 'TIMEOUT',
     'EXTERNAL_SOURCE_ERROR', 'INSUFFICIENT_EVIDENCE', 'SYSTEM_CRASH'
 );
 CREATE TYPE feedback_reason_enum       AS ENUM (

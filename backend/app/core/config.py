@@ -125,6 +125,11 @@ class Settings(BaseSettings):
     agent_max_steps: int = 8
     agent_timeout_seconds: float = 120.0
 
+    # ---- Intent Gate (Call 1 - Gatekeeper) -----------------------------
+    enable_intent_gate: bool = True
+    intent_confidence_threshold: float = 0.75
+    intent_history_max_turns: int = 6
+
     # ---- Xử lý tài liệu ------------------------------------------------
     chunk_max_chars: int = 1200
     chunk_overlap_chars: int = 150

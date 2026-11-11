@@ -20,10 +20,28 @@ class AgentState:
     messages: list[dict[str, Any]] = field(default_factory=list)
     step: int = 0
     termination: TerminationReason | None = None
+    final_answer: str = ""
+    ttft_ms: float | None = None
 
     @classmethod
-    def new(cls, run_id: uuid.UUID, workspace_id: uuid.UUID, query: str, *, max_steps: int, timeout_s: float):
-        return cls(run_id, workspace_id, query, max_steps, time.monotonic() + timeout_s)
+    def new(
+        cls,
+        run_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        query: str,
+        *,
+        max_steps: int,
+        timeout_s: float,
+        base_messages: list[dict[str, Any]] | None = None,
+    ) -> AgentState:
+        return cls(
+            run_id=run_id,
+            workspace_id=workspace_id,
+            user_query=query,
+            max_steps=max_steps,
+            deadline_monotonic=time.monotonic() + timeout_s,
+            messages=list(base_messages) if base_messages is not None else [],
+        )
 
     def check_limits(self) -> TerminationReason | None:
         if self.step >= self.max_steps:
