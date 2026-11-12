@@ -206,6 +206,8 @@ class InvestigationService:
             max_steps=s.agent_max_steps,
             timeout_s=s.agent_timeout_seconds,
             base_messages=base_messages,
+            trace_id=str(trace.id) if getattr(trace, "id", None) else None,
+            parent_observation_id=str(span.id) if getattr(span, "id", None) else None,
         )
 
         try:
@@ -228,6 +230,18 @@ class InvestigationService:
                     "ttft_ms": state.ttft_ms,
                 },
             )
+            trace.update(
+                output=state.final_answer,
+                metadata={
+                    "intent": "INVESTIGATE",
+                    "run_id": str(run_id),
+                    "workspace_id": str(workspace_id),
+                    "turn_id": str(turn_id),
+                    "termination_reason": termination.value,
+                    "steps": state.step,
+                    "ttft_ms": state.ttft_ms,
+                },
+            )
             yield {
                 "type": "final",
                 "turn": TurnOut.model_validate(updated_turn).model_dump(mode="json"),
@@ -242,6 +256,17 @@ class InvestigationService:
                 steps=state.step,
             )
             span.end(level="WARNING", status_message="USER_ABORTED")
+            trace.update(
+                output=state.final_answer or "CANCELED",
+                metadata={
+                    "intent": "INVESTIGATE",
+                    "status": "CANCELED",
+                    "run_id": str(run_id),
+                    "workspace_id": str(workspace_id),
+                    "turn_id": str(turn_id),
+                    "termination_reason": TerminationReason.USER_ABORTED.value,
+                },
+            )
             raise
         except Exception:
             await self.fail_run_and_turn(
@@ -250,6 +275,17 @@ class InvestigationService:
                 steps=state.step,
             )
             span.end(level="ERROR")
+            trace.update(
+                output="FAILED",
+                metadata={
+                    "intent": "INVESTIGATE",
+                    "status": "FAILED",
+                    "run_id": str(run_id),
+                    "workspace_id": str(workspace_id),
+                    "turn_id": str(turn_id),
+                    "termination_reason": TerminationReason.SYSTEM_CRASH.value,
+                },
+            )
             yield {"type": "error", "message": "Lỗi hệ thống trong quá trình điều tra"}
 
     async def finish_run(

@@ -433,6 +433,9 @@ async def test_stream_turn_branches_and_cancel(monkeypatch: pytest.MonkeyPatch):
     assert "Xin chào chuyên viên" in events_chat[-1]["turn"]["final_answer"]
     assert len(llm_chat.calls) == 2
     assert llm_chat.calls[1]["params"]["enable_thinking"] is False
+    assert llm_chat.calls[0]["params"]["trace_id"] == events_chat[0]["turn_id"]
+    assert llm_chat.calls[1]["params"]["trace_id"] == events_chat[0]["turn_id"]
+    assert llm_chat.calls[1]["params"]["name"] == "chitchat_call_2"
     assert len(runs_db) == 0
 
     # 3. Nhánh INVESTIGATE: Tạo InvestigationRun, chạy Bước 0, đồng bộ COMPLETED cho cả Turn và Run

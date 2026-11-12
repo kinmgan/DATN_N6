@@ -360,24 +360,33 @@ class ConversationService:
                     name="chitchat_response",
                     input={"messages_count": len(base_messages)},
                 )
+                chitchat_kwargs: dict[str, Any] = {
+                    "enable_thinking": False,
+                    "extra_body": {"reasoning": {"enabled": False}},
+                }
+                if getattr(trace, "id", None):
+                    chitchat_kwargs["trace_id"] = str(trace.id)
+                    chitchat_kwargs["name"] = "chitchat_call_2"
+                    if getattr(span, "id", None):
+                        chitchat_kwargs["parent_observation_id"] = str(span.id)
                 try:
                     if hasattr(self.llm, "stream"):
                         try:
                             async for chunk in self.llm.stream(
-                                base_messages, enable_thinking=False
+                                base_messages, **chitchat_kwargs
                             ):
                                 if chunk.delta:
                                     collected_chitchat.append(chunk.delta)
                                     yield {"type": "token", "delta": chunk.delta}
                         except NotImplementedError:
                             res = await self.llm.chat(
-                                base_messages, enable_thinking=False
+                                base_messages, **chitchat_kwargs
                             )
                             if res.content:
                                 collected_chitchat.append(res.content)
                                 yield {"type": "token", "delta": res.content}
                     else:
-                        res = await self.llm.chat(base_messages, enable_thinking=False)
+                        res = await self.llm.chat(base_messages, **chitchat_kwargs)
                         if res.content:
                             collected_chitchat.append(res.content)
                             yield {"type": "token", "delta": res.content}
@@ -403,7 +412,14 @@ class ConversationService:
                         )
                     turn_out_dict = TurnOut.model_validate(turn_obj).model_dump(mode="json")
 
-                trace.update(output=chitchat_answer, metadata={"intent": "CHITCHAT"})
+                trace.update(
+                    output=chitchat_answer,
+                    metadata={
+                        "intent": "CHITCHAT",
+                        "workspace_id": str(workspace_id),
+                        "turn_id": str(turn_id),
+                    },
+                )
                 yield {
                     "type": "final",
                     "turn": turn_out_dict,
@@ -423,7 +439,6 @@ class ConversationService:
                 trace=trace,
             ):
                 yield ev
-            trace.update(metadata={"intent": "INVESTIGATE"})
 
         except asyncio.CancelledError:
             await self.cancel_turn(

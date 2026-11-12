@@ -375,10 +375,17 @@ async def test_investigate_step0_success_lifecycle(monkeypatch: pytest.MonkeyPat
     assert fake_llm.calls[0]["params"]["enable_thinking"] is False
     assert fake_llm.calls[1]["params"]["enable_thinking"] is True
 
-    # 3. Xác nhận trạng thái DB sau khi hoàn tất Bước 0
+    # 3. Xác nhận trạng thái DB và Langfuse trace_id sau khi hoàn tất Bước 0
     final_ev = collected_events[-1]
     turn_id = uuid.UUID(collected_events[0]["turn_id"])
     run_id = uuid.UUID(final_ev["run_id"])
+
+    assert fake_llm.calls[0]["params"]["trace_id"] == str(turn_id)
+    assert fake_llm.calls[0]["params"]["name"] == "intent_gate_call_1"
+    assert fake_llm.calls[0]["params"].get("parent_observation_id") is not None
+    assert fake_llm.calls[1]["params"]["trace_id"] == str(turn_id)
+    assert fake_llm.calls[1]["params"]["name"] == "agent_step_0_call_2"
+    assert fake_llm.calls[1]["params"].get("parent_observation_id") is not None
 
     turn_record = turns_db[turn_id]
     run_record = runs_db[run_id]

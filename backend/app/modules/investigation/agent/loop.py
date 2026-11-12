@@ -48,10 +48,17 @@ class AgentLoop:
         collected_chunks: list[str] = []
         t_start = time.perf_counter()
 
+        llm_kwargs: dict[str, Any] = {"enable_thinking": True}
+        if state.trace_id:
+            llm_kwargs["trace_id"] = state.trace_id
+            llm_kwargs["name"] = "agent_step_0_call_2"
+            if state.parent_observation_id:
+                llm_kwargs["parent_observation_id"] = state.parent_observation_id
+
         try:
             if hasattr(self.llm, "stream"):
                 try:
-                    async for chunk in self.llm.stream(state.messages, enable_thinking=True):
+                    async for chunk in self.llm.stream(state.messages, **llm_kwargs):
                         if chunk.delta:
                             if state.ttft_ms is None:
                                 state.ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
@@ -59,14 +66,14 @@ class AgentLoop:
                             state.final_answer = "".join(collected_chunks).strip()
                             yield {"type": "token", "delta": chunk.delta}
                 except NotImplementedError:
-                    res = await self.llm.chat(state.messages, enable_thinking=True)
+                    res = await self.llm.chat(state.messages, **llm_kwargs)
                     if res.content:
                         state.ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
                         collected_chunks.append(res.content)
                         state.final_answer = "".join(collected_chunks).strip()
                         yield {"type": "token", "delta": res.content}
             else:
-                res = await self.llm.chat(state.messages, enable_thinking=True)
+                res = await self.llm.chat(state.messages, **llm_kwargs)
                 if res.content:
                     state.ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
                     collected_chunks.append(res.content)

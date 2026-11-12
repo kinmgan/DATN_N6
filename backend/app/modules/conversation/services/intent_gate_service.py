@@ -119,6 +119,7 @@ class IntentGateService:
                 "max_tokens": 16,
                 "logprobs": True,
                 "top_logprobs": 3,
+                "extra_body": {"reasoning": {"enabled": False}},
             }
             if trace is not None and getattr(trace, "id", None):
                 call_kwargs["trace_id"] = str(trace.id)
