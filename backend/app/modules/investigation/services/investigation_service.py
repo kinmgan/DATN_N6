@@ -1,19 +1,25 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import Any
 
 from app.core.config import get_settings
-from app.core.enums import RunStatus, TerminationReason
+from app.core.enums import RunStatus, TerminationReason, TurnStatus
 from app.infrastructure.database import session_scope
 from app.infrastructure.llm_gateway import LLMGateway, get_llm_gateway
 from app.infrastructure.observability import get_telemetry
+from app.modules.conversation.dtos.conversation import TurnOut
+from app.modules.conversation.models import InteractionTurn
+from app.modules.conversation.repositories.conversation_repository import InteractionTurnRepository
 from app.modules.investigation.agent.loop import AgentLoop
 from app.modules.investigation.agent.state import AgentState
 from app.modules.investigation.models import InvestigationRun
 from app.modules.investigation.repositories.investigation_repository import InvestigationRunRepository
+
+CANCELED_ANSWER_SUFFIX = "*(Đã dừng phản hồi theo yêu cầu)*"
 
 
 class InvestigationService:
@@ -29,15 +35,226 @@ class InvestigationService:
         s = get_settings()
         async with session_scope() as session:
             run = await InvestigationRunRepository(session).add(
-                InvestigationRun(model_name=s.llm_model, model_params={"temperature": s.llm_temperature, "top_p": s.llm_top_p})
+                InvestigationRun(
+                    status=RunStatus.RUNNING,
+                    model_name=s.llm_model,
+                    model_params={"temperature": s.llm_temperature, "top_p": s.llm_top_p},
+                )
             )
             return run.run_id
+
+    async def start_run_for_turn(self, turn_id: uuid.UUID) -> uuid.UUID:
+        """Tạo `InvestigationRun(RUNNING)` và gán `turn.investigation_run_id = run.run_id` trong 1 transaction."""
+        s = get_settings()
+        async with session_scope() as session:
+            run_repo = InvestigationRunRepository(session)
+            turn_repo = InteractionTurnRepository(session)
+
+            run = await run_repo.add(
+                InvestigationRun(
+                    status=RunStatus.RUNNING,
+                    model_name=s.llm_model,
+                    model_params={"temperature": s.llm_temperature, "top_p": s.llm_top_p},
+                )
+            )
+            turn = await turn_repo.get_or_raise(turn_id)
+            await turn_repo.update(turn, investigation_run_id=run.run_id)
+            return run.run_id
+
+    async def complete_run_and_turn(
+        self,
+        *,
+        run_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        final_answer: str,
+        termination: TerminationReason,
+        steps: int,
+    ) -> InteractionTurn:
+        """Chốt `InvestigationRun(COMPLETED)` và đồng bộ `InteractionTurn(COMPLETED)` trong 1 transaction."""
+        async with session_scope() as session:
+            run_repo = InvestigationRunRepository(session)
+            turn_repo = InteractionTurnRepository(session)
+
+            run = await run_repo.get_or_raise(run_id)
+            await run_repo.update(
+                run,
+                status=RunStatus.COMPLETED,
+                termination_reason=termination,
+                iteration_steps=steps,
+                completed_at=datetime.now(UTC),
+            )
+
+            turn = await turn_repo.get_or_raise(turn_id)
+            if turn.status != TurnStatus.CANCELED:
+                await turn_repo.update(
+                    turn,
+                    final_answer=final_answer,
+                    status=TurnStatus.COMPLETED,
+                )
+            return turn
+
+    async def cancel_run_and_turn(
+        self,
+        *,
+        run_id: uuid.UUID | None,
+        turn_id: uuid.UUID,
+        partial_answer: str = "",
+        steps: int | None = None,
+    ) -> None:
+        """Đồng bộ trạng thái `CANCELED` cho cả `InteractionTurn` và `InvestigationRun`."""
+        async with session_scope() as session:
+            turn_repo = InteractionTurnRepository(session)
+            turn = await turn_repo.get(turn_id)
+            if turn is not None:
+                cleaned = partial_answer.strip()
+                if cleaned:
+                    answer_text = (
+                        cleaned
+                        if CANCELED_ANSWER_SUFFIX in cleaned
+                        else f"{cleaned}\n\n{CANCELED_ANSWER_SUFFIX}"
+                    )
+                else:
+                    answer_text = turn.final_answer or CANCELED_ANSWER_SUFFIX
+                await turn_repo.update(
+                    turn,
+                    status=TurnStatus.CANCELED,
+                    final_answer=answer_text,
+                )
+
+            target_run_id = run_id or (turn.investigation_run_id if turn is not None else None)
+            if target_run_id is not None:
+                run_repo = InvestigationRunRepository(session)
+                run = await run_repo.get(target_run_id)
+                if run is not None:
+                    update_fields: dict[str, Any] = {
+                        "status": RunStatus.CANCELED,
+                        "termination_reason": TerminationReason.USER_ABORTED,
+                        "completed_at": datetime.now(UTC),
+                    }
+                    if steps is not None:
+                        update_fields["iteration_steps"] = steps
+                    await run_repo.update(run, **update_fields)
+
+    async def fail_run_and_turn(
+        self,
+        *,
+        run_id: uuid.UUID | None,
+        turn_id: uuid.UUID,
+        steps: int | None = None,
+    ) -> None:
+        """Đồng bộ trạng thái `FAILED` / `SYSTEM_CRASH` cho `InteractionTurn` và `InvestigationRun`."""
+        async with session_scope() as session:
+            turn_repo = InteractionTurnRepository(session)
+            turn = await turn_repo.get(turn_id)
+            if turn is not None:
+                await turn_repo.update(turn, status=TurnStatus.FAILED)
+
+            target_run_id = run_id or (turn.investigation_run_id if turn is not None else None)
+            if target_run_id is not None:
+                run_repo = InvestigationRunRepository(session)
+                run = await run_repo.get(target_run_id)
+                if run is not None:
+                    update_fields: dict[str, Any] = {
+                        "status": RunStatus.FAILED,
+                        "termination_reason": TerminationReason.SYSTEM_CRASH,
+                        "completed_at": datetime.now(UTC),
+                    }
+                    if steps is not None:
+                        update_fields["iteration_steps"] = steps
+                    await run_repo.update(run, **update_fields)
+
+    async def execute_step0_for_turn(
+        self,
+        *,
+        turn_id: uuid.UUID,
+        workspace_id: uuid.UUID,
+        query: str,
+        base_messages: list[dict[str, Any]],
+        trace: Any = None,
+        thread_id: uuid.UUID | None = None,
+        user_id: uuid.UUID | None = None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Điều phối Bước 0 của `InvestigationRun` cho một `InteractionTurn` đã phân loại `INVESTIGATE`."""
+        s = get_settings()
+        run_id = await self.start_run_for_turn(turn_id)
+        yield {
+            "type": "run_started",
+            "run_id": str(run_id),
+            "message": "Đã khởi tạo phiên điều tra. Đang chuẩn bị ngữ cảnh...",
+        }
+
+        if trace is None:
+            trace = get_telemetry().trace(
+                "interaction_turn",
+                id=str(turn_id),
+                user_id=str(user_id) if user_id else None,
+                session_id=str(thread_id) if thread_id else None,
+                input=query,
+                metadata={"run_id": str(run_id), "workspace_id": str(workspace_id)},
+            )
+
+        span = trace.span(
+            name="agent_loop",
+            input={"query": query, "messages_count": len(base_messages)},
+            metadata={"run_id": str(run_id), "workspace_id": str(workspace_id)},
+        )
+
+        state = AgentState.new(
+            run_id,
+            workspace_id,
+            query,
+            max_steps=s.agent_max_steps,
+            timeout_s=s.agent_timeout_seconds,
+            base_messages=base_messages,
+        )
+
+        try:
+            async for ev in AgentLoop(self.llm).run(state):
+                yield ev
+
+            termination = state.termination or TerminationReason.ANSWERED_FROM_CONTEXT
+            updated_turn = await self.complete_run_and_turn(
+                run_id=run_id,
+                turn_id=turn_id,
+                final_answer=state.final_answer,
+                termination=termination,
+                steps=state.step,
+            )
+            span.end(
+                output=state.final_answer,
+                metadata={
+                    "termination_reason": termination.value,
+                    "steps": state.step,
+                    "ttft_ms": state.ttft_ms,
+                },
+            )
+            yield {
+                "type": "final",
+                "turn": TurnOut.model_validate(updated_turn).model_dump(mode="json"),
+                "run_id": str(run_id),
+                "termination": termination.value,
+            }
+        except asyncio.CancelledError:
+            await self.cancel_run_and_turn(
+                run_id=run_id,
+                turn_id=turn_id,
+                partial_answer=state.final_answer,
+                steps=state.step,
+            )
+            span.end(level="WARNING", status_message="USER_ABORTED")
+            raise
+        except Exception:
+            await self.fail_run_and_turn(
+                run_id=run_id,
+                turn_id=turn_id,
+                steps=state.step,
+            )
+            span.end(level="ERROR")
+            yield {"type": "error", "message": "Lỗi hệ thống trong quá trình điều tra"}
 
     async def finish_run(
         self, run_id: uuid.UUID, status: RunStatus, termination: TerminationReason | None, steps: int
     ) -> None:
-        from datetime import datetime
-
         async with session_scope() as session:
             repo = InvestigationRunRepository(session)
             run = await repo.get_or_raise(run_id)
@@ -52,20 +269,34 @@ class InvestigationService:
     async def stream(
         self, *, workspace_id: uuid.UUID, user_id: uuid.UUID, thread_id: uuid.UUID, query: str
     ) -> AsyncIterator[dict[str, Any]]:
-        """Phát sự kiện cho SSE. TODO(ban): tạo InteractionTurn (conversation service), liên kết run_id,
-        lưu evidence/citation, cập nhật turn.final_answer/status."""
+        """Phát sự kiện cho SSE (giữ tương thích ngược với `/ask` stub)."""
         s = get_settings()
         run_id = await self.start_run()
         trace = get_telemetry().trace(
-            "investigation", user_id=str(user_id), session_id=str(thread_id), input=query,
+            "investigation",
+            user_id=str(user_id),
+            session_id=str(thread_id),
+            input=query,
             metadata={"run_id": str(run_id), "workspace_id": str(workspace_id)},
         )
-        state = AgentState.new(run_id, workspace_id, query, max_steps=s.agent_max_steps, timeout_s=s.agent_timeout_seconds)
+        state = AgentState.new(
+            run_id,
+            workspace_id,
+            query,
+            max_steps=s.agent_max_steps,
+            timeout_s=s.agent_timeout_seconds,
+        )
         yield {"type": "run_started", "run_id": str(run_id)}
         status = RunStatus.COMPLETED
         try:
             async for ev in AgentLoop(self.llm).run(state):
                 yield ev
+            yield {
+                "type": "final",
+                "answer": state.final_answer,
+                "run_id": str(run_id),
+                "termination": state.termination.value if state.termination else None,
+            }
         except Exception:
             status = RunStatus.FAILED
             state.termination = TerminationReason.SYSTEM_CRASH
@@ -74,3 +305,4 @@ class InvestigationService:
         finally:
             await self.finish_run(run_id, status, state.termination, state.step)
             trace.update(output=state.termination.value if state.termination else None)
+

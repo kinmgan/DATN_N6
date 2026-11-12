@@ -48,28 +48,33 @@ class AgentLoop:
         collected_chunks: list[str] = []
         t_start = time.perf_counter()
 
-        if hasattr(self.llm, "stream"):
-            try:
-                async for chunk in self.llm.stream(state.messages, enable_thinking=True):
-                    if chunk.delta:
-                        if state.ttft_ms is None:
-                            state.ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
-                        collected_chunks.append(chunk.delta)
-                        yield {"type": "token", "delta": chunk.delta}
-            except NotImplementedError:
+        try:
+            if hasattr(self.llm, "stream"):
+                try:
+                    async for chunk in self.llm.stream(state.messages, enable_thinking=True):
+                        if chunk.delta:
+                            if state.ttft_ms is None:
+                                state.ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+                            collected_chunks.append(chunk.delta)
+                            state.final_answer = "".join(collected_chunks).strip()
+                            yield {"type": "token", "delta": chunk.delta}
+                except NotImplementedError:
+                    res = await self.llm.chat(state.messages, enable_thinking=True)
+                    if res.content:
+                        state.ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+                        collected_chunks.append(res.content)
+                        state.final_answer = "".join(collected_chunks).strip()
+                        yield {"type": "token", "delta": res.content}
+            else:
                 res = await self.llm.chat(state.messages, enable_thinking=True)
                 if res.content:
                     state.ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
                     collected_chunks.append(res.content)
+                    state.final_answer = "".join(collected_chunks).strip()
                     yield {"type": "token", "delta": res.content}
-        else:
-            res = await self.llm.chat(state.messages, enable_thinking=True)
-            if res.content:
-                state.ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
-                collected_chunks.append(res.content)
-                yield {"type": "token", "delta": res.content}
+        finally:
+            state.final_answer = "".join(collected_chunks).strip()
 
         # Chốt chặn Bước 0 (Week 7 Stop Condition): không gọi Tool, dừng ngay sau Bước 0
         state.step = 1
-        state.final_answer = "".join(collected_chunks).strip()
         state.termination = TerminationReason.ANSWERED_FROM_CONTEXT

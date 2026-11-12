@@ -4,11 +4,19 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.core.enums import AssignmentStatus, TurnStatus, UserRole, WorkspaceStatus
+from app.core.enums import (
+    AssignmentStatus,
+    RunStatus,
+    TerminationReason,
+    TurnStatus,
+    UserRole,
+    WorkspaceStatus,
+)
 from app.core.security import hash_password
 from app.modules.conversation.models import Bookmark, ConversationThread, InteractionTurn
 from app.modules.credit.models import Company, CreditApplication
 from app.modules.identity.models import User
+from app.modules.investigation.models import InvestigationRun
 from app.modules.workspace.models import Workspace, WorkspaceAssignment
 
 pytestmark = pytest.mark.integration
@@ -319,6 +327,149 @@ async def test_sse_stub_streams_and_closes_run(client, session):
     r = await client.post(f"/api/v1/workspaces/{ws.workspace_id}/threads/{uuid.uuid4()}/ask", json={"query": "?"}, headers=h)
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
     assert "event: run_started" in r.text and "event: final" in r.text
+
+
+async def test_investigation_step0_and_cancel_lifecycle(client, session, monkeypatch):
+    import asyncio
+    import uuid
+
+    from app.modules.investigation.services.investigation_service import (
+        InvestigationService,
+    )
+    from tests.fakes.llm import FakeLLMGateway
+
+    step0_chunks = [
+        "Bước 0: ",
+        "Đánh giá dòng tiền hoạt động kinh doanh và lịch sử trả nợ CIC khả quan.",
+    ]
+    fake_llm = FakeLLMGateway(
+        [
+            FakeLLMGateway.intent("INVESTIGATE", logprob=-0.01),
+            FakeLLMGateway.stream_chunks(step0_chunks, cached_tokens=64),
+        ]
+    )
+    monkeypatch.setattr(
+        "app.modules.conversation.services.conversation_service.get_llm_gateway",
+        lambda: fake_llm,
+    )
+
+    ws = await _setup(session)
+    h = await _login(client, "a1")
+    a1 = await session.scalar(select(User).where(User.username == "a1"))
+
+    r_thread = await client.post(
+        f"/api/v1/workspaces/{ws.workspace_id}/threads", json={}, headers=h
+    )
+    assert r_thread.status_code == 201
+    thread_id = uuid.UUID(r_thread.json()["thread_id"])
+
+    # 1. Luồng INVESTIGATE Bước 0 qua endpoint /turns/stream
+    r_stream = await client.post(
+        f"/api/v1/workspaces/{ws.workspace_id}/threads/{thread_id}/turns/stream",
+        json={"query": "Phân tích dòng tiền và lịch sử CIC của doanh nghiệp?"},
+        headers=h,
+    )
+    assert r_stream.status_code == 200
+    assert r_stream.headers["content-type"].startswith("text/event-stream")
+    assert "event: turn_started" in r_stream.text
+    assert "event: intent_decided" in r_stream.text
+    assert "event: run_started" in r_stream.text
+    assert "event: step" in r_stream.text
+    assert "event: token" in r_stream.text
+    assert "event: final" in r_stream.text
+
+    # Xác nhận SharedPrefixPrompt giữa Call 1 và Call 2
+    assert len(fake_llm.calls) == 2
+    call1_msgs = fake_llm.calls[0]["messages"]
+    call2_msgs = fake_llm.calls[1]["messages"]
+    assert call1_msgs[: len(call2_msgs)] == call2_msgs
+
+    # Xác nhận trạng thái trong DB cho cả InteractionTurn và InvestigationRun
+    session.expire_all()
+    db_turn = await session.scalar(
+        select(InteractionTurn).where(InteractionTurn.thread_id == thread_id)
+    )
+    assert db_turn is not None
+    assert db_turn.status == TurnStatus.COMPLETED
+    assert db_turn.final_answer == "".join(step0_chunks).strip()
+    assert db_turn.investigation_run_id is not None
+
+    db_run = await session.get(InvestigationRun, db_turn.investigation_run_id)
+    assert db_run is not None
+    assert db_run.status == RunStatus.COMPLETED
+    assert db_run.iteration_steps == 1
+    assert db_run.termination_reason in {
+        TerminationReason.GOAL_REACHED,
+        TerminationReason.ANSWERED_FROM_CONTEXT,
+    }
+    assert db_run.completed_at is not None
+
+    # 2. Kiểm thử Hủy (Cancel) khi InvestigationRun đang RUNNING qua endpoint /cancel
+    running_turn = InteractionTurn(
+        thread_id=thread_id,
+        user_id=a1.user_id,
+        user_query="Đang phân tích báo cáo tài chính...",
+        status=TurnStatus.PROCESSING,
+    )
+    session.add(running_turn)
+    await session.commit()
+
+    running_run_id = await InvestigationService(llm=fake_llm).start_run_for_turn(
+        running_turn.turn_id
+    )
+
+    r_cancel = await client.post(
+        f"/api/v1/workspaces/{ws.workspace_id}/threads/{thread_id}/turns/{running_turn.turn_id}/cancel",
+        headers=h,
+    )
+    assert r_cancel.status_code == 200
+    assert r_cancel.json()["status"] == "CANCELED"
+
+    session.expire_all()
+    canceled_turn = await session.get(InteractionTurn, running_turn.turn_id)
+    canceled_run = await session.get(InvestigationRun, running_run_id)
+    assert canceled_turn is not None and canceled_turn.status == TurnStatus.CANCELED
+    assert canceled_run is not None and canceled_run.status == RunStatus.CANCELED
+    assert canceled_run.termination_reason == TerminationReason.USER_ABORTED
+    assert canceled_run.completed_at is not None
+
+    # 3. Kiểm thử Hủy giữa chừng khi đang stream Bước 0 (asyncio.CancelledError)
+    mid_stream_turn = InteractionTurn(
+        thread_id=thread_id,
+        user_id=a1.user_id,
+        user_query="Đang chạy Bước 0 thì bị ngắt...",
+        status=TurnStatus.PROCESSING,
+    )
+    session.add(mid_stream_turn)
+    await session.commit()
+
+    fake_llm_abort = FakeLLMGateway(
+        [
+            FakeLLMGateway.stream_chunks(
+                ["Đoạn 1 đã stream...", "Đoạn 2 bị hủy"],
+                cancel_after_chunk=1,
+            )
+        ]
+    )
+    with pytest.raises(asyncio.CancelledError):
+        async for _ in InvestigationService(llm=fake_llm_abort).execute_step0_for_turn(
+            turn_id=mid_stream_turn.turn_id,
+            workspace_id=ws.workspace_id,
+            query=mid_stream_turn.user_query,
+            base_messages=call2_msgs,
+        ):
+            pass
+
+    session.expire_all()
+    aborted_turn = await session.get(InteractionTurn, mid_stream_turn.turn_id)
+    assert aborted_turn is not None
+    assert aborted_turn.status == TurnStatus.CANCELED
+    assert aborted_turn.investigation_run_id is not None
+    aborted_run = await session.get(InvestigationRun, aborted_turn.investigation_run_id)
+    assert aborted_run is not None
+    assert aborted_run.status == RunStatus.CANCELED
+    assert aborted_run.termination_reason == TerminationReason.USER_ABORTED
+    assert aborted_run.completed_at is not None
 
 
 async def test_health(client):

@@ -3,51 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
-from app.infrastructure.llm_gateway.types import ChatChunk, ChatResult, ToolCall
+from tests.fakes.llm import FakeLLMGateway, ScriptedStream
 
-
-class FakeLLMGateway:
-    """Trả lần lượt các `ChatResult` đã định sẵn (script). Hết kịch bản -> trả câu rỗng."""
-
-    def __init__(self, script: list[ChatResult] | None = None):
-        self.script = list(script or [])
-        self.calls: list[dict[str, Any]] = []
-
-    @staticmethod
-    def answer(
-        text: str,
-        *,
-        logprobs: dict[str, Any] | None = None,
-        cached_tokens: int = 0,
-    ) -> ChatResult:
-        from app.infrastructure.llm_gateway.types import Usage
-
-        return ChatResult(
-            content=text,
-            finish_reason="stop",
-            usage=Usage(prompt_tokens=10, completion_tokens=1, cached_tokens=cached_tokens),
-            logprobs=logprobs,
-        )
-
-    @staticmethod
-    def tool_call(name: str, **arguments: Any) -> ChatResult:
-        return ChatResult(content="", tool_calls=[ToolCall(id="call_1", name=name, arguments=arguments)], finish_reason="tool_calls")
-
-    async def chat(self, messages: Sequence[dict[str, Any]], *, tools=None, **params: Any) -> ChatResult:
-        self.calls.append({"messages": list(messages), "tools": tools, "params": params})
-        return self.script.pop(0) if self.script else ChatResult(content="")
-
-    async def stream(self, messages: Sequence[dict[str, Any]], **params: Any) -> AsyncIterator[ChatChunk]:
-        res = await self.chat(messages, **params)
-        for word in res.content.split():
-            yield ChatChunk(delta=word + " ")
-        yield ChatChunk(finish_reason="stop")
-
-    async def ping(self) -> bool:
-        return True
+__all__ = ["FakeEmbedder", "FakeLLMGateway", "InMemoryStorage", "ScriptedStream"]
 
 
 class FakeEmbedder:
