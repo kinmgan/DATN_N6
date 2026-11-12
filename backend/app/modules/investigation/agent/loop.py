@@ -1,17 +1,22 @@
-"""Vòng lặp agent (ReAct / tool-calling). GIỮ KHUNG - thiết kế sau.
+"""Vòng lặp agent (ReAct / tool-calling) — Bước 0 (Thinking 0) cho Tuần 7.
 
 Hợp đồng với service: `AgentLoop.run(state)` là async generator phát các sự kiện dict
-(`{"type": "step"|"token"|"evidence"|"final", ...}`); service chuyển chúng thành SSE và lưu DB.
-Khung bên dưới chỉ để nối dây end-to-end (SSE chạy được); thay bằng logic thật.
+(`{"type": "step"|"token", ...}`); `InvestigationService` chuyển chúng thành SSE,
+đồng bộ trạng thái DB (`InvestigationRun` + `InteractionTurn`) và phát sự kiện `final`.
 """
 
 from __future__ import annotations
 
+import time
 from collections.abc import AsyncIterator
 from typing import Any
 
 from app.core.enums import TerminationReason
 from app.infrastructure.llm_gateway import LLMGateway
+from app.modules.investigation.agent.prompts import (
+    SYSTEM_PROMPT,
+    build_shared_prefix_messages,
+)
 from app.modules.investigation.agent.state import AgentState
 from app.modules.investigation.tools.base_tool import BaseTool
 
@@ -22,7 +27,49 @@ class AgentLoop:
         self.tools = {t.name: t for t in (tools or [])}
 
     async def run(self, state: AgentState) -> AsyncIterator[dict[str, Any]]:
-        # TODO(ban): while True: check_limits -> llm.chat(tools=...) -> chạy tool -> ghi evidence/citation.
-        yield {"type": "step", "step": 0, "message": "Agent chưa được cài đặt (stub)"}
-        state.termination = TerminationReason.INSUFFICIENT_EVIDENCE
-        yield {"type": "final", "answer": "Agent chưa được cài đặt.", "termination": state.termination.value}
+        """Thực thi Bước 0 (Call 2) với SharedPrefixPrompt và chủ động dừng sau Bước 0 (Tuần 7)."""
+        limit_reason = state.check_limits()
+        if limit_reason is not None:
+            state.termination = limit_reason
+            return
+
+        if not state.messages:
+            state.messages = build_shared_prefix_messages(
+                SYSTEM_PROMPT, [], state.user_query
+            )
+
+        yield {
+            "type": "step",
+            "step": 0,
+            "phase": "thinking_step_0",
+            "message": "Bước 0: Đang suy luận và phân tích yêu cầu với mô hình AI...",
+        }
+
+        collected_chunks: list[str] = []
+        t_start = time.perf_counter()
+
+        if hasattr(self.llm, "stream"):
+            try:
+                async for chunk in self.llm.stream(state.messages, enable_thinking=True):
+                    if chunk.delta:
+                        if state.ttft_ms is None:
+                            state.ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+                        collected_chunks.append(chunk.delta)
+                        yield {"type": "token", "delta": chunk.delta}
+            except NotImplementedError:
+                res = await self.llm.chat(state.messages, enable_thinking=True)
+                if res.content:
+                    state.ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+                    collected_chunks.append(res.content)
+                    yield {"type": "token", "delta": res.content}
+        else:
+            res = await self.llm.chat(state.messages, enable_thinking=True)
+            if res.content:
+                state.ttft_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+                collected_chunks.append(res.content)
+                yield {"type": "token", "delta": res.content}
+
+        # Chốt chặn Bước 0 (Week 7 Stop Condition): không gọi Tool, dừng ngay sau Bước 0
+        state.step = 1
+        state.final_answer = "".join(collected_chunks).strip()
+        state.termination = TerminationReason.ANSWERED_FROM_CONTEXT
