@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
+from app.core.enums import TurnStatus
 from app.infrastructure.base_repository import BaseRepository
 from app.modules.conversation.models import Bookmark, ConversationThread, Feedback, InteractionTurn
 
@@ -45,6 +46,31 @@ class InteractionTurnRepository(BaseRepository[InteractionTurn]):
         return await self.list(
             where=[InteractionTurn.thread_id == thread_id], order_by=[InteractionTurn.created_at], limit=limit
         )
+
+    async def get_by_id_and_thread(
+        self, turn_id: uuid.UUID, thread_id: uuid.UUID
+    ) -> InteractionTurn | None:
+        return await self.session.scalar(
+            select(InteractionTurn).where(
+                InteractionTurn.turn_id == turn_id,
+                InteractionTurn.thread_id == thread_id,
+            )
+        )
+
+    async def list_recent_completed_by_thread(
+        self, thread_id: uuid.UUID, limit: int = 6
+    ) -> list[InteractionTurn]:
+        if limit <= 0:
+            return []
+        rows = await self.list(
+            where=[
+                InteractionTurn.thread_id == thread_id,
+                InteractionTurn.status == TurnStatus.COMPLETED,
+            ],
+            order_by=[InteractionTurn.created_at.desc()],
+            limit=limit,
+        )
+        return list(reversed(rows))
 
 
 class BookmarkRepository(BaseRepository[Bookmark]):

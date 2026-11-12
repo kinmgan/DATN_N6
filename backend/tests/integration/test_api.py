@@ -319,13 +319,35 @@ async def test_audit_is_admin_only(client, session):
     assert (await client.get("/api/v1/audit/external-queries", headers=await _login(client, "adm"))).status_code == 200
 
 
-async def test_sse_stub_streams_and_closes_run(client, session):
-    import uuid
+async def test_sse_stub_streams_and_closes_run(client, session, monkeypatch):
+    from tests.fakes import FakeLLMGateway
+
+    fake_llm = FakeLLMGateway(
+        [
+            FakeLLMGateway.answer("INVESTIGATE"),
+            FakeLLMGateway.answer("Phân tích bước 0 hoàn tất."),
+        ]
+    )
+    monkeypatch.setattr(
+        "app.modules.conversation.services.conversation_service.get_llm_gateway",
+        lambda: fake_llm,
+    )
 
     ws = await _setup(session)
     h = await _login(client, "a1")
-    r = await client.post(f"/api/v1/workspaces/{ws.workspace_id}/threads/{uuid.uuid4()}/ask", json={"query": "?"}, headers=h)
+    r_thread = await client.post(
+        f"/api/v1/workspaces/{ws.workspace_id}/threads", json={}, headers=h
+    )
+    assert r_thread.status_code == 201
+    thread_id = r_thread.json()["thread_id"]
+
+    r = await client.post(
+        f"/api/v1/workspaces/{ws.workspace_id}/threads/{thread_id}/ask",
+        json={"query": "Phân tích dòng tiền?"},
+        headers=h,
+    )
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    assert "event: turn_started" in r.text
     assert "event: run_started" in r.text and "event: final" in r.text
 
 

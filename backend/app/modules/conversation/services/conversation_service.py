@@ -1,11 +1,19 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import TurnStatus
+from app.core.config import get_settings
+from app.core.enums import RunStatus, TerminationReason, TurnStatus
 from app.core.exceptions import BadRequestError, NotFoundError
+from app.infrastructure.database import session_scope
+from app.infrastructure.llm_gateway import LLMGateway, get_llm_gateway
+from app.infrastructure.observability import get_telemetry
 from app.modules.conversation.dtos.conversation import (
     ThreadCreate,
     ThreadDetailOut,
@@ -20,6 +28,22 @@ from app.modules.conversation.repositories.conversation_repository import (
     FeedbackRepository,
     InteractionTurnRepository,
 )
+from app.modules.conversation.services.intent_gate_service import (
+    OUT_OF_SCOPE_DETERMINISTIC_MESSAGE,
+    IntentGateService,
+)
+from app.modules.investigation.agent.prompts import (
+    SYSTEM_PROMPT,
+    build_shared_prefix_messages,
+)
+from app.modules.investigation.repositories.investigation_repository import (
+    InvestigationRunRepository,
+)
+from app.modules.investigation.services.investigation_service import (
+    InvestigationService,
+)
+
+CANCELED_TURN_MESSAGE = "*(Đã dừng phản hồi theo yêu cầu của chuyên viên)*"
 
 
 def generate_mock_turn_answer(query: str) -> str:
@@ -32,12 +56,41 @@ def generate_mock_turn_answer(query: str) -> str:
 
 
 class ConversationService:
-    def __init__(self, session: AsyncSession):
+    def __init__(
+        self,
+        session: AsyncSession | None = None,
+        *,
+        llm: LLMGateway | None = None,
+        intent_gate: IntentGateService | None = None,
+        investigation_service: InvestigationService | None = None,
+    ):
         self.session = session
-        self.threads = ConversationThreadRepository(session)
-        self.turns = InteractionTurnRepository(session)
-        self.bookmarks = BookmarkRepository(session)
-        self.feedbacks = FeedbackRepository(session)
+        if session is not None:
+            self.threads = ConversationThreadRepository(session)
+            self.turns = InteractionTurnRepository(session)
+            self.bookmarks = BookmarkRepository(session)
+            self.feedbacks = FeedbackRepository(session)
+        self._llm = llm
+        self._intent_gate = intent_gate
+        self._investigation_service = investigation_service
+
+    @property
+    def llm(self) -> LLMGateway:
+        if self._llm is None:
+            self._llm = get_llm_gateway()
+        return self._llm
+
+    @property
+    def intent_gate(self) -> IntentGateService:
+        if self._intent_gate is None:
+            self._intent_gate = IntentGateService(llm=self.llm)
+        return self._intent_gate
+
+    @property
+    def investigation_service(self) -> InvestigationService:
+        if self._investigation_service is None:
+            self._investigation_service = InvestigationService(llm=self.llm)
+        return self._investigation_service
 
     async def list_threads(
         self, workspace_id: uuid.UUID, *, offset: int = 0, limit: int = 50
@@ -125,6 +178,270 @@ class ConversationService:
         )
         await self.threads.touch(thread.thread_id)
         return turn
+
+    async def cancel_turn(
+        self,
+        workspace_id: uuid.UUID,
+        thread_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        *,
+        partial_answer: str = "",
+    ) -> TurnOut:
+        """Chuyển trạng thái `InteractionTurn` sang `CANCELED` (và `InvestigationRun` nếu đã tạo)."""
+        async with session_scope() as session:
+            thread_repo = ConversationThreadRepository(session)
+            turn_repo = InteractionTurnRepository(session)
+
+            thread = await thread_repo.get_by_id_and_workspace(thread_id, workspace_id)
+            if thread is None:
+                raise NotFoundError(
+                    "Luồng hội thoại không tồn tại",
+                    details={"thread_id": str(thread_id), "workspace_id": str(workspace_id)},
+                )
+
+            turn = await turn_repo.get_by_id_and_thread(turn_id, thread_id)
+            if turn is None:
+                raise NotFoundError(
+                    "Lượt hỏi đáp không tồn tại",
+                    details={"turn_id": str(turn_id), "thread_id": str(thread_id)},
+                )
+
+            if turn.status == TurnStatus.PROCESSING:
+                cleaned_partial = partial_answer.strip()
+                if cleaned_partial:
+                    answer_text = (
+                        cleaned_partial
+                        if CANCELED_TURN_MESSAGE in cleaned_partial
+                        else f"{cleaned_partial}\n\n{CANCELED_TURN_MESSAGE}"
+                    )
+                else:
+                    answer_text = turn.final_answer or CANCELED_TURN_MESSAGE
+
+                await turn_repo.update(
+                    turn,
+                    status=TurnStatus.CANCELED,
+                    final_answer=answer_text,
+                )
+
+                if turn.investigation_run_id is not None:
+                    run_repo = InvestigationRunRepository(session)
+                    run = await run_repo.get(turn.investigation_run_id)
+                    if run is not None and run.status == RunStatus.RUNNING:
+                        await run_repo.update(
+                            run,
+                            status=RunStatus.CANCELED,
+                            termination_reason=TerminationReason.USER_ABORTED,
+                            completed_at=datetime.now(UTC),
+                        )
+
+            return TurnOut.model_validate(turn)
+
+    async def stream_turn(
+        self,
+        workspace_id: uuid.UUID,
+        thread_id: uuid.UUID,
+        user_id: uuid.UUID,
+        query: str,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Điều phối vòng đời `InteractionTurn` qua SSE:
+        Chặng 1: Tạo `InteractionTurn(PROCESSING)` & Langfuse Trace (`trace_id = str(turn_id)`).
+        Chặng 2: Phân loại Intent (`IntentGateService` - Call 1).
+        Chặng 3A (`OUT_OF_SCOPE`): Phản hồi Deterministic (không gọi thêm LLM, không tạo Run).
+        Chặng 3B (`CHITCHAT`): Gọi LLM Call 2 trực tiếp trên `InteractionTurn` (không tạo Run).
+        Chặng 3C (`INVESTIGATE`): Ủy quyền sang `InvestigationService.execute_step0_for_turn`.
+        Chặng 4: Bắt `asyncio.CancelledError` để đồng bộ trạng thái `CANCELED`.
+        """
+        query_text = (query or "").strip()
+        if not query_text:
+            raise BadRequestError("Nội dung câu hỏi không được để trống")
+
+        s = get_settings()
+
+        # ---- Chặng 1: Khởi tạo Turn & Lịch sử hội thoại --------------------
+        async with session_scope() as session:
+            thread_repo = ConversationThreadRepository(session)
+            turn_repo = InteractionTurnRepository(session)
+
+            thread = await thread_repo.get_by_id_and_workspace(thread_id, workspace_id)
+            if thread is None:
+                raise NotFoundError(
+                    "Luồng hội thoại không tồn tại",
+                    details={"thread_id": str(thread_id), "workspace_id": str(workspace_id)},
+                )
+
+            history_turns = await turn_repo.list_recent_completed_by_thread(
+                thread_id, limit=s.intent_history_max_turns
+            )
+            turn = await turn_repo.create(
+                thread_id=thread_id,
+                user_id=user_id,
+                user_query=query_text,
+                status=TurnStatus.PROCESSING,
+            )
+            await thread_repo.touch(thread_id)
+            turn_id = turn.turn_id
+            turn_created_at_iso = turn.created_at.isoformat()
+
+        trace = get_telemetry().trace(
+            "interaction_turn",
+            id=str(turn_id),
+            user_id=str(user_id),
+            session_id=str(thread_id),
+            input=query_text,
+            metadata={"workspace_id": str(workspace_id), "turn_id": str(turn_id)},
+        )
+
+        collected_chitchat: list[str] = []
+
+        try:
+            yield {
+                "type": "turn_started",
+                "turn_id": str(turn_id),
+                "thread_id": str(thread_id),
+                "user_query": query_text,
+                "created_at": turn_created_at_iso,
+            }
+
+            # ---- Chặng 2: Phân loại Intent (Call 1 - Gatekeeper) ------------
+            yield {
+                "type": "status",
+                "phase": "intent_routing",
+                "message": "Đang phân tích ý định câu hỏi và điều hướng...",
+            }
+
+            base_messages = build_shared_prefix_messages(
+                SYSTEM_PROMPT, history_turns, query_text
+            )
+            decision = await self.intent_gate.classify(
+                base_messages=base_messages,
+                tools=None,
+                trace=trace,
+            )
+            yield {
+                "type": "intent_decided",
+                "intent": decision.intent,
+                "confidence": round(decision.confidence, 4),
+            }
+
+            # ---- Chặng 3A: Nhánh OUT_OF_SCOPE (Deterministic, Run = NULL) ---
+            if decision.intent == "OUT_OF_SCOPE":
+                reply_text = OUT_OF_SCOPE_DETERMINISTIC_MESSAGE
+                yield {"type": "token", "delta": reply_text}
+
+                async with session_scope() as session:
+                    turn_repo = InteractionTurnRepository(session)
+                    turn_obj = await turn_repo.get_or_raise(turn_id)
+                    if turn_obj.status != TurnStatus.CANCELED:
+                        turn_obj = await turn_repo.update(
+                            turn_obj,
+                            status=TurnStatus.OUT_OF_SCOPE,
+                            final_answer=reply_text,
+                            investigation_run_id=None,
+                        )
+                    turn_out_dict = TurnOut.model_validate(turn_obj).model_dump(mode="json")
+
+                trace.update(output=reply_text, metadata={"intent": "OUT_OF_SCOPE"})
+                yield {
+                    "type": "final",
+                    "turn": turn_out_dict,
+                    "run_id": None,
+                    "termination": None,
+                }
+                return
+
+            # ---- Chặng 3B: Nhánh CHITCHAT (Call 2 trực tiếp, Run = NULL) ----
+            if decision.intent == "CHITCHAT":
+                yield {
+                    "type": "status",
+                    "phase": "streaming_answer",
+                    "message": "Đang phản hồi trao đổi...",
+                }
+                span = trace.span(
+                    name="chitchat_response",
+                    input={"messages_count": len(base_messages)},
+                )
+                try:
+                    if hasattr(self.llm, "stream"):
+                        try:
+                            async for chunk in self.llm.stream(
+                                base_messages, enable_thinking=False
+                            ):
+                                if chunk.delta:
+                                    collected_chitchat.append(chunk.delta)
+                                    yield {"type": "token", "delta": chunk.delta}
+                        except NotImplementedError:
+                            res = await self.llm.chat(
+                                base_messages, enable_thinking=False
+                            )
+                            if res.content:
+                                collected_chitchat.append(res.content)
+                                yield {"type": "token", "delta": res.content}
+                    else:
+                        res = await self.llm.chat(base_messages, enable_thinking=False)
+                        if res.content:
+                            collected_chitchat.append(res.content)
+                            yield {"type": "token", "delta": res.content}
+
+                    chitchat_answer = "".join(collected_chitchat).strip()
+                    span.end(output=chitchat_answer)
+                except asyncio.CancelledError:
+                    span.end(level="WARNING", status_message="USER_ABORTED")
+                    raise
+                except Exception:
+                    span.end(level="ERROR")
+                    raise
+
+                async with session_scope() as session:
+                    turn_repo = InteractionTurnRepository(session)
+                    turn_obj = await turn_repo.get_or_raise(turn_id)
+                    if turn_obj.status != TurnStatus.CANCELED:
+                        turn_obj = await turn_repo.update(
+                            turn_obj,
+                            status=TurnStatus.COMPLETED,
+                            final_answer=chitchat_answer,
+                            investigation_run_id=None,
+                        )
+                    turn_out_dict = TurnOut.model_validate(turn_obj).model_dump(mode="json")
+
+                trace.update(output=chitchat_answer, metadata={"intent": "CHITCHAT"})
+                yield {
+                    "type": "final",
+                    "turn": turn_out_dict,
+                    "run_id": None,
+                    "termination": None,
+                }
+                return
+
+            # ---- Chặng 3C: Nhánh INVESTIGATE (Ủy quyền InvestigationService) -
+            async for ev in self.investigation_service.execute_step0_for_turn(
+                turn_id=turn_id,
+                workspace_id=workspace_id,
+                thread_id=thread_id,
+                user_id=user_id,
+                query=query_text,
+                base_messages=base_messages,
+                trace=trace,
+            ):
+                yield ev
+            trace.update(metadata={"intent": "INVESTIGATE"})
+
+        except asyncio.CancelledError:
+            await self.cancel_turn(
+                workspace_id,
+                thread_id,
+                turn_id,
+                partial_answer="".join(collected_chitchat).strip(),
+            )
+            trace.update(output="CANCELED", metadata={"status": "CANCELED"})
+            raise
+        except Exception:
+            async with session_scope() as session:
+                turn_repo = InteractionTurnRepository(session)
+                turn_obj = await turn_repo.get(turn_id)
+                if turn_obj is not None and turn_obj.status == TurnStatus.PROCESSING:
+                    await turn_repo.update(turn_obj, status=TurnStatus.FAILED)
+            trace.update(metadata={"status": "FAILED"})
+            yield {"type": "error", "message": "Lỗi hệ thống trong quá trình xử lý câu hỏi"}
 
     async def list_workspace_bookmarks(
         self, workspace_id: uuid.UUID, user_id: uuid.UUID, *, offset: int = 0, limit: int = 50

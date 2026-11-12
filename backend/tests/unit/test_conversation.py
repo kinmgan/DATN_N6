@@ -234,3 +234,221 @@ async def test_intent_gate_service_classifications(monkeypatch: pytest.MonkeyPat
     assert dec_bypass.raw_output == "BYPASSED"
     assert dec_bypass.confidence == 1.0
     assert len(llm_bypass.calls) == 0
+
+
+@pytest.mark.asyncio
+async def test_stream_turn_branches_and_cancel(monkeypatch: pytest.MonkeyPatch):
+    from contextlib import asynccontextmanager
+
+    from app.core.enums import RunStatus, TerminationReason
+    from app.modules.conversation.repositories.conversation_repository import (
+        ConversationThreadRepository,
+        InteractionTurnRepository,
+    )
+    from app.modules.investigation.models import InvestigationRun
+    from app.modules.investigation.repositories.investigation_repository import (
+        InvestigationRunRepository,
+    )
+
+    ws_id = uuid.uuid4()
+    thread_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    now = datetime.now(UTC)
+
+    thread_store = ConversationThread(
+        thread_id=thread_id,
+        workspace_id=ws_id,
+        title="Thẩm định",
+        created_at=now,
+        updated_at=now,
+    )
+    turns_db: dict[uuid.UUID, InteractionTurn] = {}
+    runs_db: dict[uuid.UUID, InvestigationRun] = {}
+
+    @asynccontextmanager
+    async def fake_session_scope():
+        yield AsyncMock()
+
+    monkeypatch.setattr(
+        "app.modules.conversation.services.conversation_service.session_scope",
+        fake_session_scope,
+    )
+    monkeypatch.setattr(
+        "app.modules.investigation.services.investigation_service.session_scope",
+        fake_session_scope,
+    )
+
+    async def fake_get_thread(self, tid: uuid.UUID, wid: uuid.UUID):
+        if tid == thread_id and wid == ws_id:
+            return thread_store
+        return None
+
+    async def fake_touch_thread(self, tid: uuid.UUID):
+        thread_store.updated_at = datetime.now(UTC)
+
+    async def fake_list_recent(self, tid: uuid.UUID, limit: int = 6):
+        completed = [
+            t
+            for t in turns_db.values()
+            if t.thread_id == tid and t.status == TurnStatus.COMPLETED
+        ]
+        return completed[-limit:]
+
+    async def fake_create_turn(self, **kwargs):
+        t = InteractionTurn(
+            turn_id=uuid.uuid4(),
+            thread_id=kwargs["thread_id"],
+            user_id=kwargs["user_id"],
+            investigation_run_id=kwargs.get("investigation_run_id"),
+            user_query=kwargs["user_query"],
+            final_answer=kwargs.get("final_answer"),
+            status=kwargs.get("status", TurnStatus.PROCESSING),
+            created_at=datetime.now(UTC),
+        )
+        turns_db[t.turn_id] = t
+        return t
+
+    async def fake_get_turn(self, tid: uuid.UUID):
+        return turns_db.get(tid)
+
+    async def fake_get_turn_or_raise(self, tid: uuid.UUID):
+        if tid not in turns_db:
+            raise NotFoundError("Turn not found")
+        return turns_db[tid]
+
+    async def fake_get_by_id_and_thread(self, tid: uuid.UUID, th_id: uuid.UUID):
+        t = turns_db.get(tid)
+        return t if t and t.thread_id == th_id else None
+
+    async def fake_update_turn(self, obj: InteractionTurn, **values):
+        for k, v in values.items():
+            setattr(obj, k, v)
+        return obj
+
+    async def fake_add_run(self, obj: InvestigationRun, *, flush: bool = True):
+        if obj.run_id is None:
+            obj.run_id = uuid.uuid4()
+        obj.created_at = datetime.now(UTC)
+        runs_db[obj.run_id] = obj
+        return obj
+
+    async def fake_get_run(self, rid: uuid.UUID):
+        return runs_db.get(rid)
+
+    async def fake_get_run_or_raise(self, rid: uuid.UUID):
+        return runs_db[rid]
+
+    async def fake_update_run(self, obj: InvestigationRun, **values):
+        for k, v in values.items():
+            setattr(obj, k, v)
+        return obj
+
+    monkeypatch.setattr(
+        ConversationThreadRepository, "get_by_id_and_workspace", fake_get_thread
+    )
+    monkeypatch.setattr(ConversationThreadRepository, "touch", fake_touch_thread)
+    monkeypatch.setattr(
+        InteractionTurnRepository, "list_recent_completed_by_thread", fake_list_recent
+    )
+    monkeypatch.setattr(InteractionTurnRepository, "create", fake_create_turn)
+    monkeypatch.setattr(InteractionTurnRepository, "get", fake_get_turn)
+    monkeypatch.setattr(
+        InteractionTurnRepository, "get_or_raise", fake_get_turn_or_raise
+    )
+    monkeypatch.setattr(
+        InteractionTurnRepository, "get_by_id_and_thread", fake_get_by_id_and_thread
+    )
+    monkeypatch.setattr(InteractionTurnRepository, "update", fake_update_turn)
+    monkeypatch.setattr(InvestigationRunRepository, "add", fake_add_run)
+    monkeypatch.setattr(InvestigationRunRepository, "get", fake_get_run)
+    monkeypatch.setattr(
+        InvestigationRunRepository, "get_or_raise", fake_get_run_or_raise
+    )
+    monkeypatch.setattr(InvestigationRunRepository, "update", fake_update_run)
+
+    # 1. Nhánh OUT_OF_SCOPE: chỉ 1 LLM call, không tạo InvestigationRun, status = OUT_OF_SCOPE
+    llm_oos = FakeLLMGateway([FakeLLMGateway.answer("OUT_OF_SCOPE")])
+    svc_oos = ConversationService(llm=llm_oos)
+    events_oos = [
+        ev async for ev in svc_oos.stream_turn(ws_id, thread_id, user_id, "Hôm nay trời mưa không?")
+    ]
+    assert [e["type"] for e in events_oos] == [
+        "turn_started",
+        "status",
+        "intent_decided",
+        "token",
+        "final",
+    ]
+    assert events_oos[2]["intent"] == "OUT_OF_SCOPE"
+    assert events_oos[-1]["run_id"] is None
+    assert events_oos[-1]["turn"]["status"] == "OUT_OF_SCOPE"
+    assert events_oos[-1]["turn"]["investigation_run_id"] is None
+    assert len(llm_oos.calls) == 1
+    assert len(runs_db) == 0
+
+    # 2. Nhánh CHITCHAT: 2 LLM calls (Call 1 Gate + Call 2 Chitchat stream), không tạo Run, status = COMPLETED
+    llm_chat = FakeLLMGateway(
+        [
+            FakeLLMGateway.answer("CHITCHAT"),
+            FakeLLMGateway.answer("Xin chào chuyên viên, tôi có thể giúp gì?"),
+        ]
+    )
+    svc_chat = ConversationService(llm=llm_chat)
+    events_chat = [
+        ev async for ev in svc_chat.stream_turn(ws_id, thread_id, user_id, "Xin chào bạn!")
+    ]
+    assert events_chat[2]["intent"] == "CHITCHAT"
+    assert events_chat[-1]["run_id"] is None
+    assert events_chat[-1]["turn"]["status"] == "COMPLETED"
+    assert events_chat[-1]["turn"]["investigation_run_id"] is None
+    assert "Xin chào chuyên viên" in events_chat[-1]["turn"]["final_answer"]
+    assert len(llm_chat.calls) == 2
+    assert llm_chat.calls[1]["params"]["enable_thinking"] is False
+    assert len(runs_db) == 0
+
+    # 3. Nhánh INVESTIGATE: Tạo InvestigationRun, chạy Bước 0, đồng bộ COMPLETED cho cả Turn và Run
+    llm_inv = FakeLLMGateway(
+        [
+            FakeLLMGateway.answer("INVESTIGATE"),
+            FakeLLMGateway.answer("Doanh thu và dòng tiền khả quan."),
+        ]
+    )
+    svc_inv = ConversationService(llm=llm_inv)
+    events_inv = [
+        ev
+        async for ev in svc_inv.stream_turn(
+            ws_id, thread_id, user_id, "Phân tích dòng tiền khách hàng?"
+        )
+    ]
+    event_types_inv = [e["type"] for e in events_inv]
+    assert "run_started" in event_types_inv
+    assert "step" in event_types_inv
+    assert event_types_inv[-1] == "final"
+    run_id_str = events_inv[-1]["run_id"]
+    assert run_id_str is not None
+    assert events_inv[-1]["turn"]["status"] == "COMPLETED"
+    assert events_inv[-1]["turn"]["investigation_run_id"] == run_id_str
+    run_obj = runs_db[uuid.UUID(run_id_str)]
+    assert run_obj.status == RunStatus.COMPLETED
+    assert run_obj.iteration_steps == 1
+    assert run_obj.termination_reason == TerminationReason.ANSWERED_FROM_CONTEXT
+
+    # 4. Kiểm thử cancel_turn chủ động khi Turn đang PROCESSING và đã có Run RUNNING
+    active_turn = await fake_create_turn(
+        None,
+        thread_id=thread_id,
+        user_id=user_id,
+        user_query="Đang phân tích dở...",
+        status=TurnStatus.PROCESSING,
+    )
+    active_run = await fake_add_run(
+        None, InvestigationRun(status=RunStatus.RUNNING, model_name="qwen3")
+    )
+    active_turn.investigation_run_id = active_run.run_id
+
+    canceled_out = await svc_inv.cancel_turn(ws_id, thread_id, active_turn.turn_id)
+    assert canceled_out.status == TurnStatus.CANCELED
+    assert "Đã dừng phản hồi" in (canceled_out.final_answer or "")
+    assert active_run.status == RunStatus.CANCELED
+    assert active_run.termination_reason == TerminationReason.USER_ABORTED
+    assert active_run.completed_at is not None
