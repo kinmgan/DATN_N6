@@ -73,10 +73,10 @@ export function ChatPromptBox({
       <form
         onSubmit={handleFormSubmit}
         className={`w-full rounded-3xl border transition-all ${disabled
-            ? 'bg-surface/85 border-line/90 cursor-not-allowed shadow-2xs'
-            : isSubmitting
-              ? 'bg-surface-elevated/90 border-line shadow-2xs'
-              : 'bg-surface-elevated border-line shadow-xs focus-within:border-brand/60 focus-within:shadow-sm'
+          ? 'bg-surface/85 border-line/90 cursor-not-allowed shadow-2xs'
+          : isSubmitting
+            ? 'bg-surface-elevated/90 border-line shadow-2xs'
+            : 'bg-surface-elevated border-line shadow-xs focus-within:border-brand/60 focus-within:shadow-sm'
           }`}
       >
         <div className="px-4 pt-3.5 pb-2.5 flex items-end gap-3">
@@ -93,10 +93,10 @@ export function ChatPromptBox({
             placeholder={placeholder}
             aria-label={placeholder}
             className={`w-full resize-none bg-transparent text-sm leading-relaxed focus:outline-none ${disabled
-                ? 'text-muted placeholder:text-muted/80 cursor-not-allowed'
-                : isSubmitting
-                  ? 'text-muted placeholder:text-muted/80 cursor-wait'
-                  : 'text-heading placeholder:text-muted'
+              ? 'text-muted placeholder:text-muted/80 cursor-not-allowed'
+              : isSubmitting
+                ? 'text-muted placeholder:text-muted/80 cursor-wait'
+                : 'text-heading placeholder:text-muted'
               }`}
           />
 
@@ -123,8 +123,8 @@ export function ChatPromptBox({
               }
               aria-label="Gửi câu hỏi"
               className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${canSend
-                  ? 'bg-brand hover:bg-brand-hover text-brand-foreground cursor-pointer'
-                  : 'bg-platinum text-muted cursor-not-allowed'
+                ? 'bg-brand hover:bg-brand-hover text-brand-foreground cursor-pointer'
+                : 'bg-platinum text-muted cursor-not-allowed'
                 }`}
             >
               {disabled ? (
@@ -157,9 +157,6 @@ export function ChatPromptBox({
             ) : (
               <>
                 <Sparkles className="w-3 h-3 text-accent shrink-0" />
-                <span className="truncate">
-                  Nhấn Enter để gửi, Shift + Enter để xuống dòng
-                </span>
               </>
             )}
           </span>

@@ -6,6 +6,8 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
+import anyio
+
 from app.core.config import get_settings
 from app.core.enums import RunStatus, TerminationReason, TurnStatus
 from app.infrastructure.database import session_scope
@@ -248,13 +250,14 @@ class InvestigationService:
                 "run_id": str(run_id),
                 "termination": termination.value,
             }
-        except asyncio.CancelledError:
-            await self.cancel_run_and_turn(
-                run_id=run_id,
-                turn_id=turn_id,
-                partial_answer=state.final_answer,
-                steps=state.step,
-            )
+        except (asyncio.CancelledError, GeneratorExit):
+            with anyio.CancelScope(shield=True):
+                await self.cancel_run_and_turn(
+                    run_id=run_id,
+                    turn_id=turn_id,
+                    partial_answer=state.final_answer,
+                    steps=state.step,
+                )
             span.end(level="WARNING", status_message="USER_ABORTED")
             trace.update(
                 output=state.final_answer or "CANCELED",
@@ -269,11 +272,12 @@ class InvestigationService:
             )
             raise
         except Exception:
-            await self.fail_run_and_turn(
-                run_id=run_id,
-                turn_id=turn_id,
-                steps=state.step,
-            )
+            with anyio.CancelScope(shield=True):
+                await self.fail_run_and_turn(
+                    run_id=run_id,
+                    turn_id=turn_id,
+                    steps=state.step,
+                )
             span.end(level="ERROR")
             trace.update(
                 output="FAILED",

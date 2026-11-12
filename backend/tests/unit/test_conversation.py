@@ -511,3 +511,24 @@ async def test_stream_turn_branches_and_cancel(monkeypatch: pytest.MonkeyPatch):
     assert aborted_turn_obj.investigation_run_id is None
     assert "Xin chào," in (aborted_turn_obj.final_answer or "")
     assert "Đã dừng phản hồi" in (aborted_turn_obj.final_answer or "")
+
+    # 6. Kiểm thử đóng generator (aclose -> GeneratorExit) ngay sau first_event (turn_started)
+    # để mô phỏng trường hợp client ngắt kết nối sớm hoặc StrictMode/Uvicorn hủy CancelScope.
+    import anyio
+
+    llm_early_close = FakeLLMGateway([FakeLLMGateway.answer("INVESTIGATE")])
+    svc_early_close = ConversationService(llm=llm_early_close)
+    gen = svc_early_close.stream_turn(
+        ws_id, thread_id, user_id, "Công ty đang nợ bao nhiêu?"
+    )
+    first_ev = await anext(gen)
+    early_tid = uuid.UUID(first_ev["turn_id"])
+    assert turns_db[early_tid].status == TurnStatus.PROCESSING
+
+    with anyio.CancelScope() as scope:
+        scope.cancel()
+        with anyio.CancelScope(shield=True):
+            await gen.aclose()
+
+    assert turns_db[early_tid].status == TurnStatus.CANCELED
+    assert "Đã dừng phản hồi" in (turns_db[early_tid].final_answer or "")

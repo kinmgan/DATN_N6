@@ -1,5 +1,5 @@
 import { AlertCircle, Loader2, RefreshCw, X } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ThreadHeader } from '@/components/conversation/ThreadHeader'
 import { TurnMessageList } from '@/components/conversation/TurnMessageList'
@@ -54,10 +54,19 @@ export default function ThreadDetailPage() {
     }
   }, [workspaceId, threadId, loadThread, fetchWorkspaceThreads])
 
-  // Dọn dẹp trạng thái Thread hiện tại khi rời khỏi màn hình hội thoại
+  const isMountedRef = useRef(false)
+
+  // Dọn dẹp trạng thái Thread hiện tại khi thực sự rời khỏi màn hình hội thoại
+  // (Tránh việc React StrictMode chạy mount -> cleanup -> remount làm abort luồng SSE vừa tạo)
   useEffect(() => {
+    isMountedRef.current = true
     return () => {
-      resetCurrentThread()
+      isMountedRef.current = false
+      queueMicrotask(() => {
+        if (!isMountedRef.current) {
+          resetCurrentThread()
+        }
+      })
     }
   }, [resetCurrentThread])
 

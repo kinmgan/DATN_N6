@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from enum import Enum
 from functools import lru_cache
 
+import anyio
 from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import ENUM as PgEnum
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
@@ -50,26 +51,39 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
-    """FastAPI dependency: 1 session / request, commit khi thành công."""
-    async with get_session_factory()() as session:
-        try:
-            yield session
-            await session.commit()
-        except Exception:
+    """FastAPI dependency: 1 session / request, commit khi thành công.
+
+    Bọc `rollback()` và `close()` trong `anyio.CancelScope(shield=True)` để khi
+    client ngắt kết nối giữa chừng (SSE abort / tab close), kết nối `asyncpg`
+    vẫn được hoàn trả sạch sẽ về pool mà không văng `CancelledError` trong `do_terminate`.
+    """
+    session = get_session_factory()()
+    try:
+        yield session
+        await session.commit()
+    except BaseException:
+        with anyio.CancelScope(shield=True):
             await session.rollback()
-            raise
+        raise
+    finally:
+        with anyio.CancelScope(shield=True):
+            await session.close()
 
 
 @asynccontextmanager
 async def session_scope() -> AsyncIterator[AsyncSession]:
     """Dùng ngoài request (worker, script, stream dài): transaction ngắn, tự commit."""
-    async with get_session_factory()() as session:
-        try:
-            yield session
-            await session.commit()
-        except Exception:
+    session = get_session_factory()()
+    try:
+        yield session
+        await session.commit()
+    except BaseException:
+        with anyio.CancelScope(shield=True):
             await session.rollback()
-            raise
+        raise
+    finally:
+        with anyio.CancelScope(shield=True):
+            await session.close()
 
 
 async def ping_database() -> bool:

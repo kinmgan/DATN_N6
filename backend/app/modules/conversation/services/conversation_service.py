@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
+import anyio
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -393,7 +394,7 @@ class ConversationService:
 
                     chitchat_answer = "".join(collected_chitchat).strip()
                     span.end(output=chitchat_answer)
-                except asyncio.CancelledError:
+                except (asyncio.CancelledError, GeneratorExit):
                     span.end(level="WARNING", status_message="USER_ABORTED")
                     raise
                 except Exception:
@@ -440,21 +441,23 @@ class ConversationService:
             ):
                 yield ev
 
-        except asyncio.CancelledError:
-            await self.cancel_turn(
-                workspace_id,
-                thread_id,
-                turn_id,
-                partial_answer="".join(collected_chitchat).strip(),
-            )
+        except (asyncio.CancelledError, GeneratorExit):
+            with anyio.CancelScope(shield=True):
+                await self.cancel_turn(
+                    workspace_id,
+                    thread_id,
+                    turn_id,
+                    partial_answer="".join(collected_chitchat).strip(),
+                )
             trace.update(output="CANCELED", metadata={"status": "CANCELED"})
             raise
         except Exception:
-            async with session_scope() as session:
-                turn_repo = InteractionTurnRepository(session)
-                turn_obj = await turn_repo.get(turn_id)
-                if turn_obj is not None and turn_obj.status == TurnStatus.PROCESSING:
-                    await turn_repo.update(turn_obj, status=TurnStatus.FAILED)
+            with anyio.CancelScope(shield=True):
+                async with session_scope() as session:
+                    turn_repo = InteractionTurnRepository(session)
+                    turn_obj = await turn_repo.get(turn_id)
+                    if turn_obj is not None and turn_obj.status == TurnStatus.PROCESSING:
+                        await turn_repo.update(turn_obj, status=TurnStatus.FAILED)
             trace.update(metadata={"status": "FAILED"})
             yield {"type": "error", "message": "Lỗi hệ thống trong quá trình xử lý câu hỏi"}
 

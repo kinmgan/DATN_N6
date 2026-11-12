@@ -101,22 +101,43 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
       return existing
     }
 
+    if (!isSameHydratedThread) {
+      get().abortController?.abort()
+    }
+
     set({
       currentThread: isSameHydratedThread ? existing : null,
       isLoadingThread: !isSameHydratedThread,
       threadError: null,
       sendTurnError: null,
+      ...(isSameHydratedThread
+        ? {}
+        : {
+            isSendingTurn: false,
+            ...idleStreamingState,
+          }),
     })
 
     try {
       const threadDetail = await conversationService.getThread(workspaceId, threadId)
       const activeId = get().activeTurnId
+      const pendingQ = get().pendingQuery
       const isStillStreaming = get().isSendingTurn
 
-      const sanitizedTurns =
-        isStillStreaming && activeId
-          ? threadDetail.turns.filter((t) => t.turn_id !== activeId)
-          : threadDetail.turns
+      const sanitizedTurns = isStillStreaming
+        ? threadDetail.turns.filter((t) => {
+            if (activeId && t.turn_id === activeId) return false
+            if (
+              !activeId &&
+              pendingQ &&
+              t.status === 'PROCESSING' &&
+              t.user_query === pendingQ
+            ) {
+              return false
+            }
+            return true
+          })
+        : threadDetail.turns
 
       const mergedDetail: ThreadDetailOut = {
         ...threadDetail,
@@ -435,16 +456,19 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
         .getState()
         .upsertWorkspaceThread(workspaceId, toThreadSummary(threadDetail))
 
-      if (navigateCallback) {
-        navigateCallback(threadDetail)
-      }
-
-      // Kích hoạt ngay luồng SSE cho câu hỏi đầu tiên sau khi đã tạo Thread và điều hướng
-      void get()
+      // Khởi tạo trạng thái stream SSE (đặt isSendingTurn = true đồng bộ) TRƯỚC khi điều hướng
+      // để khi ThreadDetailPage mount vào, loadThread() nhận diện ngay luồng đang chạy.
+      const sendPromise = get()
         .sendMessage(workspaceId, threadDetail.thread_id, initialQuery)
         .catch(() => {
           // Lỗi gửi câu hỏi đã được ghi nhận vào sendTurnError trong store
         })
+
+      if (navigateCallback) {
+        navigateCallback(threadDetail)
+      }
+
+      void sendPromise
 
       return threadDetail
     } catch (error) {

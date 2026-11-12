@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 
+import anyio
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -85,9 +86,13 @@ async def stream_thread_turn(
     first_event = await anext(gen)
 
     async def events() -> AsyncIterator[str]:
-        yield sse_event(first_event["type"], first_event)
-        async for ev in gen:
-            yield sse_event(ev["type"], ev)
+        try:
+            yield sse_event(first_event["type"], first_event)
+            async for ev in gen:
+                yield sse_event(ev["type"], ev)
+        finally:
+            with anyio.CancelScope(shield=True):
+                await gen.aclose()
 
     return sse_response(events())
 
