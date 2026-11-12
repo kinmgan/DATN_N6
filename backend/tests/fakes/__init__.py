@@ -17,8 +17,20 @@ class FakeLLMGateway:
         self.calls: list[dict[str, Any]] = []
 
     @staticmethod
-    def answer(text: str) -> ChatResult:
-        return ChatResult(content=text, finish_reason="stop")
+    def answer(
+        text: str,
+        *,
+        logprobs: dict[str, Any] | None = None,
+        cached_tokens: int = 0,
+    ) -> ChatResult:
+        from app.infrastructure.llm_gateway.types import Usage
+
+        return ChatResult(
+            content=text,
+            finish_reason="stop",
+            usage=Usage(prompt_tokens=10, completion_tokens=1, cached_tokens=cached_tokens),
+            logprobs=logprobs,
+        )
 
     @staticmethod
     def tool_call(name: str, **arguments: Any) -> ChatResult:

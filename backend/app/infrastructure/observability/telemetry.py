@@ -25,12 +25,15 @@ logger = logging.getLogger(__name__)
 class _Noop:
     """Đối tượng nuốt mọi lời gọi (thay trace/span/generation khi tắt Langfuse)."""
 
-    id = None
+    def __init__(self, *, id: str | None = None) -> None:
+        self.id = id
 
     def __getattr__(self, _name: str) -> _Noop:
         return self
 
     def __call__(self, *a: Any, **k: Any) -> _Noop:
+        if "id" in k and k["id"] is not None:
+            return _Noop(id=str(k["id"]))
         return self
 
     def __enter__(self) -> _Noop:
@@ -61,8 +64,16 @@ class Telemetry:
             logger.exception("langfuse_init_failed")
             self.enabled = False
 
-    def trace(self, name: str, **kwargs: Any):
-        return self._client.trace(name=name, **kwargs) if self.enabled else _Noop()
+    def trace(self, name: str, *, id: str | None = None, **kwargs: Any) -> Any:
+        if id is not None:
+            kwargs["id"] = id
+        if not self.enabled:
+            return _Noop(id=id)
+        try:
+            return self._client.trace(name=name, **kwargs)
+        except Exception:  # pragma: no cover
+            logger.exception("langfuse_trace_failed")
+            return _Noop(id=id)
 
     def score(self, trace_id: str, name: str, value: float, comment: str | None = None) -> None:
         """Ghi điểm (vd. feedback GOOD/BAD) lên trace."""

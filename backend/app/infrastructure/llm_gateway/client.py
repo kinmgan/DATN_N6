@@ -57,17 +57,84 @@ class OpenAICompatLLMGateway:
 
     def _params(self, params: dict[str, Any]) -> dict[str, Any]:
         s = self._s
+        params = dict(params)
+        enable_thinking = params.pop("enable_thinking", s.llm_enable_thinking)
+        caller_extra_body = params.pop("extra_body", None)
+
         out: dict[str, Any] = {
             "model": params.pop("model", s.llm_model),
             "temperature": params.pop("temperature", s.llm_temperature),
             "top_p": params.pop("top_p", s.llm_top_p),
             "max_tokens": params.pop("max_tokens", s.llm_max_tokens),
         }
-        if s.llm_enable_thinking is not None:
-            # Qwen3: bật/tắt chế độ thinking qua chat template của vLLM
-            out["extra_body"] = {"chat_template_kwargs": {"enable_thinking": s.llm_enable_thinking}}
-        out.update(params)  # name=..., metadata=... (langfuse) và tham số khác
+
+        extra_body: dict[str, Any] = dict(caller_extra_body) if isinstance(caller_extra_body, dict) else {}
+        if enable_thinking is not None:
+            # Qwen3: bật/tắt chế độ thinking qua chat template của vLLM / OpenRouter
+            ct_kwargs = dict(extra_body.get("chat_template_kwargs") or {})
+            ct_kwargs["enable_thinking"] = enable_thinking
+            extra_body["chat_template_kwargs"] = ct_kwargs
+
+        if extra_body:
+            out["extra_body"] = extra_body
+
+        out.update(params)  # name=..., metadata=... (langfuse), logprobs=..., top_logprobs=... và tham số khác
         return out
+
+    @staticmethod
+    def _extract_cached_tokens(usage: Any) -> int:
+        if usage is None:
+            return 0
+        details = getattr(usage, "prompt_tokens_details", None)
+        if details is not None:
+            if isinstance(details, dict):
+                return int(details.get("cached_tokens", 0) or 0)
+            cached = getattr(details, "cached_tokens", 0)
+            if cached:
+                return int(cached)
+        return int(getattr(usage, "cached_tokens", 0) or 0)
+
+    @staticmethod
+    def _extract_logprobs(choice: Any) -> dict[str, Any] | None:
+        raw_lp = getattr(choice, "logprobs", None)
+        if raw_lp is None:
+            return None
+        if isinstance(raw_lp, dict):
+            return raw_lp
+        if hasattr(raw_lp, "model_dump"):
+            try:
+                dumped = raw_lp.model_dump()
+                if isinstance(dumped, dict):
+                    return dumped
+            except Exception:  # pragma: no cover
+                pass
+        content_items = getattr(raw_lp, "content", None)
+        if content_items is None:
+            return None
+        parsed_content: list[dict[str, Any]] = []
+        for item in content_items:
+            if isinstance(item, dict):
+                parsed_content.append(item)
+                continue
+            top_list: list[dict[str, Any]] = []
+            for top in getattr(item, "top_logprobs", None) or []:
+                if isinstance(top, dict):
+                    top_list.append(top)
+                else:
+                    top_list.append(
+                        {
+                            "token": getattr(top, "token", ""),
+                            "logprob": getattr(top, "logprob", None),
+                        }
+                    )
+            parsed_content.append(
+                {
+                    "token": getattr(item, "token", ""),
+                    "logprob": getattr(item, "logprob", None),
+                    "top_logprobs": top_list,
+                }
+            )
+        return {"content": parsed_content}
 
     async def chat(
         self,
@@ -96,8 +163,10 @@ class OpenAICompatLLMGateway:
             usage=Usage(
                 prompt_tokens=getattr(usage, "prompt_tokens", 0) or 0,
                 completion_tokens=getattr(usage, "completion_tokens", 0) or 0,
+                cached_tokens=self._extract_cached_tokens(usage),
             ),
             model=resp.model,
+            logprobs=self._extract_logprobs(choice),
         )
 
     async def stream(

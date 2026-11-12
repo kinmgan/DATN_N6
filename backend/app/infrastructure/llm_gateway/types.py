@@ -17,6 +17,7 @@ class ToolCall:
 class Usage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    cached_tokens: int = 0
 
 
 @dataclass(slots=True)
@@ -26,6 +27,7 @@ class ChatResult:
     finish_reason: str | None = None
     usage: Usage = field(default_factory=Usage)
     model: str | None = None
+    logprobs: dict[str, Any] | None = None
 
 
 @dataclass(slots=True)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock
@@ -9,8 +10,11 @@ from unittest.mock import AsyncMock
 import pytest
 from pydantic import ValidationError
 
+from app.core.config import get_settings
 from app.core.enums import TurnStatus
 from app.core.exceptions import BadRequestError, NotFoundError
+from app.infrastructure.llm_gateway.client import OpenAICompatLLMGateway
+from app.infrastructure.observability.telemetry import get_telemetry
 from app.modules.conversation.dtos.conversation import (
     ThreadCreate,
     ThreadDetailOut,
@@ -21,6 +25,15 @@ from app.modules.conversation.services.conversation_service import (
     ConversationService,
     generate_mock_turn_answer,
 )
+from app.modules.conversation.services.intent_gate_service import (
+    OUT_OF_SCOPE_DETERMINISTIC_MESSAGE,
+    IntentGateService,
+)
+from app.modules.investigation.agent.prompts import (
+    SYSTEM_PROMPT,
+    build_shared_prefix_messages,
+)
+from tests.fakes import FakeLLMGateway
 
 
 def test_dto_validations():
@@ -117,3 +130,107 @@ async def test_service_get_and_create_turn_errors():
     )
     with pytest.raises(BadRequestError):
         await svc.create_turn(ws_id, t_id, u_id, TurnCreate(query="   "))
+
+
+def test_llm_gateway_params_and_telemetry_noop():
+    gw = OpenAICompatLLMGateway()
+
+    # 1. Truyền enable_thinking=False + extra_body giữ nguyên khoá khác
+    params = gw._params(
+        {
+            "enable_thinking": False,
+            "temperature": 0.0,
+            "max_tokens": 16,
+            "extra_body": {"custom_flag": True},
+        }
+    )
+    assert params["temperature"] == 0.0
+    assert params["max_tokens"] == 16
+    assert params["extra_body"] == {
+        "custom_flag": True,
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+
+    # 2. Telemetry trace nhận id=str(turn_id) và hoạt động an toàn ở chế độ _Noop
+    turn_id = str(uuid.uuid4())
+    trace = get_telemetry().trace("interaction_turn", id=turn_id, user_id="u1")
+    if not get_telemetry().enabled:
+        assert trace.id == turn_id
+    span = trace.span(name="intent_gate", input={"messages_count": 2})
+    span.end(output={"intent": "INVESTIGATE"})
+
+
+@pytest.mark.asyncio
+async def test_intent_gate_service_classifications(monkeypatch: pytest.MonkeyPatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "enable_intent_gate", True)
+    monkeypatch.setattr(settings, "intent_confidence_threshold", 0.75)
+
+    base_msgs = build_shared_prefix_messages(
+        SYSTEM_PROMPT, [], "Thời tiết Hà Nội hôm nay thế nào?"
+    )
+    trace = get_telemetry().trace("interaction_turn", id=str(uuid.uuid4()))
+
+    # 1. Nhánh OUT_OF_SCOPE đủ ngưỡng tin cậy (logprob = -0.05 -> p ~ 0.9512 >= 0.75)
+    llm_oos_high = FakeLLMGateway(
+        [
+            FakeLLMGateway.answer(
+                "OUT_OF_SCOPE",
+                logprobs={"content": [{"token": "OUT_OF_SCOPE", "logprob": -0.05}]},
+                cached_tokens=120,
+            )
+        ]
+    )
+    gate = IntentGateService(llm=llm_oos_high)
+    dec_oos = await gate.classify(base_messages=base_msgs, tools=None, trace=trace)
+    assert dec_oos.intent == "OUT_OF_SCOPE"
+    assert dec_oos.fallback_applied is False
+    assert math.isclose(dec_oos.confidence, math.exp(-0.05), rel_tol=1e-4)
+    assert len(base_msgs) == 2  # Không mutate base_messages gốc
+    assert len(llm_oos_high.calls[0]["messages"]) == 3  # Có nối hậu tố phân loại
+    assert llm_oos_high.calls[0]["params"]["enable_thinking"] is False
+    assert "ngoài phạm vi" in OUT_OF_SCOPE_DETERMINISTIC_MESSAGE
+
+    # 2. Nhánh OUT_OF_SCOPE nhưng xác suất thấp hơn ngưỡng (logprob = -0.60 -> p ~ 0.5488 < 0.75) -> Fail-open về INVESTIGATE
+    llm_oos_low = FakeLLMGateway(
+        [
+            FakeLLMGateway.answer(
+                "OUT_OF_SCOPE",
+                logprobs={"content": [{"token": "OUT_OF_SCOPE", "logprob": -0.60}]},
+            )
+        ]
+    )
+    dec_failopen = await IntentGateService(llm=llm_oos_low).classify(
+        base_messages=base_msgs, tools=None, trace=trace
+    )
+    assert dec_failopen.intent == "INVESTIGATE"
+    assert dec_failopen.fallback_applied is True
+    assert dec_failopen.confidence < 0.75
+
+    # 3. Nhánh CHITCHAT khi provider không trả logprobs (logprobs=None) -> Mặc định confidence = 1.0 -> giữ CHITCHAT
+    llm_chitchat = FakeLLMGateway([FakeLLMGateway.answer("CHITCHAT", logprobs=None)])
+    dec_chat = await IntentGateService(llm=llm_chitchat).classify(
+        base_messages=base_msgs, tools=None, trace=trace
+    )
+    assert dec_chat.intent == "CHITCHAT"
+    assert dec_chat.confidence == 1.0
+    assert dec_chat.fallback_applied is False
+
+    # 4. Nhãn rác / không hợp lệ -> Fail-open về INVESTIGATE
+    llm_invalid = FakeLLMGateway([FakeLLMGateway.answer("UNKNOWN_LABEL")])
+    dec_invalid = await IntentGateService(llm=llm_invalid).classify(
+        base_messages=base_msgs, tools=None, trace=trace
+    )
+    assert dec_invalid.intent == "INVESTIGATE"
+    assert dec_invalid.fallback_applied is True
+
+    # 5. Khi enable_intent_gate = False -> Bypass Call 1, trả thẳng INVESTIGATE
+    monkeypatch.setattr(settings, "enable_intent_gate", False)
+    llm_bypass = FakeLLMGateway([FakeLLMGateway.answer("OUT_OF_SCOPE")])
+    dec_bypass = await IntentGateService(llm=llm_bypass).classify(
+        base_messages=base_msgs, tools=None, trace=trace
+    )
+    assert dec_bypass.intent == "INVESTIGATE"
+    assert dec_bypass.raw_output == "BYPASSED"
+    assert dec_bypass.confidence == 1.0
+    assert len(llm_bypass.calls) == 0
