@@ -207,7 +207,36 @@ async def test_intent_gate_service_classifications(monkeypatch: pytest.MonkeyPat
     assert dec_failopen.fallback_applied is True
     assert dec_failopen.confidence < 0.75
 
-    # 3. Nhánh CHITCHAT khi provider không trả logprobs (logprobs=None) -> Mặc định confidence = 1.0 -> giữ CHITCHAT
+    # 3. Nhánh CHITCHAT đủ ngưỡng tin cậy (cả khi có logprobs >= 0.75 và khi logprobs=None) -> giữ CHITCHAT
+    llm_chitchat_high = FakeLLMGateway(
+        [
+            FakeLLMGateway.answer(
+                "CHITCHAT",
+                logprobs={"content": [{"token": "CHITCHAT", "logprob": -0.04}]},
+            )
+        ]
+    )
+    dec_chat_high = await IntentGateService(llm=llm_chitchat_high).classify(
+        base_messages=base_msgs, tools=None, trace=trace
+    )
+    assert dec_chat_high.intent == "CHITCHAT"
+    assert dec_chat_high.fallback_applied is False
+    assert math.isclose(dec_chat_high.confidence, math.exp(-0.04), rel_tol=1e-4)
+
+    llm_chitchat_low = FakeLLMGateway(
+        [
+            FakeLLMGateway.answer(
+                "CHITCHAT",
+                logprobs={"content": [{"token": "CHITCHAT", "logprob": -0.50}]},
+            )
+        ]
+    )
+    dec_chat_low = await IntentGateService(llm=llm_chitchat_low).classify(
+        base_messages=base_msgs, tools=None, trace=trace
+    )
+    assert dec_chat_low.intent == "INVESTIGATE"
+    assert dec_chat_low.fallback_applied is True
+
     llm_chitchat = FakeLLMGateway([FakeLLMGateway.answer("CHITCHAT", logprobs=None)])
     dec_chat = await IntentGateService(llm=llm_chitchat).classify(
         base_messages=base_msgs, tools=None, trace=trace
@@ -452,3 +481,30 @@ async def test_stream_turn_branches_and_cancel(monkeypatch: pytest.MonkeyPatch):
     assert active_run.status == RunStatus.CANCELED
     assert active_run.termination_reason == TerminationReason.USER_ABORTED
     assert active_run.completed_at is not None
+
+    # 5. Kiểm thử hủy giữa chừng (asyncio.CancelledError) khi đang stream CHITCHAT (Run = None)
+    import asyncio
+
+    llm_chat_abort = FakeLLMGateway(
+        [
+            FakeLLMGateway.intent("CHITCHAT", logprob=-0.02),
+            FakeLLMGateway.stream_chunks(
+                ["Xin chào, ", "tôi đang hướng dẫn..."],
+                cancel_after_chunk=1,
+            ),
+        ]
+    )
+    svc_chat_abort = ConversationService(llm=llm_chat_abort)
+    aborted_events: list[dict] = []
+    with pytest.raises(asyncio.CancelledError):
+        async for ev in svc_chat_abort.stream_turn(
+            ws_id, thread_id, user_id, "Hướng dẫn tôi cách dùng?"
+        ):
+            aborted_events.append(ev)
+
+    started_tid = uuid.UUID(aborted_events[0]["turn_id"])
+    aborted_turn_obj = turns_db[started_tid]
+    assert aborted_turn_obj.status == TurnStatus.CANCELED
+    assert aborted_turn_obj.investigation_run_id is None
+    assert "Xin chào," in (aborted_turn_obj.final_answer or "")
+    assert "Đã dừng phản hồi" in (aborted_turn_obj.final_answer or "")

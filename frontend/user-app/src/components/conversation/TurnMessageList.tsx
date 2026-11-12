@@ -1,10 +1,35 @@
-import type { TurnOut, TurnStatus } from '@shared/index'
-import { Bot, CheckCircle2, Clock, Loader2, Sparkles, XCircle } from 'lucide-react'
+import type {
+  IntentLabel,
+  TurnOut,
+  TurnStatus,
+  TurnStreamingPhase,
+} from '@shared/index'
+import {
+  Ban,
+  Bot,
+  Brain,
+  CheckCircle2,
+  Clock,
+  Compass,
+  Loader2,
+  MessageCircle,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  XCircle,
+} from 'lucide-react'
 import { type ReactNode, useEffect, useRef } from 'react'
 
 export interface TurnMessageListProps {
   turns: TurnOut[]
   pendingQuery?: string | null
+  streamingPhase?: TurnStreamingPhase
+  statusMessage?: string | null
+  streamingContent?: string
+  activeIntent?: IntentLabel | null
+  activeRunId?: string | null
+  onCancelTurn?: () => void
   userDisplayName?: string
   userInitial?: string
 }
@@ -155,6 +180,12 @@ function getTurnStatusMeta(status: TurnStatus): {
         icon: <Clock className="w-3 h-3 text-muted" />,
         className: 'text-muted',
       }
+    case 'CANCELED':
+      return {
+        label: 'Đã hủy',
+        icon: <Ban className="w-3 h-3 text-amber-600" />,
+        className: 'text-amber-700 font-medium',
+      }
     case 'FAILED':
       return {
         label: 'Lỗi xử lý',
@@ -164,9 +195,137 @@ function getTurnStatusMeta(status: TurnStatus): {
   }
 }
 
+function getTurnModeBadge(turn: TurnOut): {
+  label: string
+  icon: ReactNode
+  className: string
+} {
+  if (turn.investigation_run_id !== null) {
+    return {
+      label: 'Điều tra AI (Bước 0)',
+      icon: <Brain className="w-2.5 h-2.5 text-accent" />,
+      className: 'bg-champagne-light text-heading border-accent/40',
+    }
+  }
+  if (turn.status === 'OUT_OF_SCOPE') {
+    return {
+      label: 'Ngoài phạm vi',
+      icon: <ShieldAlert className="w-2.5 h-2.5 text-muted" />,
+      className: 'bg-surface text-muted border-line',
+    }
+  }
+  return {
+    label: 'Phản hồi nhanh',
+    icon: <MessageCircle className="w-2.5 h-2.5 text-accent" />,
+    className: 'bg-champagne-light/70 text-heading border-line',
+  }
+}
+
+function getStreamingModeBadge(
+  activeIntent: IntentLabel | null,
+  activeRunId: string | null,
+): {
+  label: string
+  icon: ReactNode
+  className: string
+} {
+  if (activeRunId || activeIntent === 'INVESTIGATE') {
+    return {
+      label: 'Điều tra AI (Bước 0)',
+      icon: <Brain className="w-2.5 h-2.5 text-accent" />,
+      className: 'bg-champagne-light text-heading border-accent/40',
+    }
+  }
+  if (activeIntent === 'OUT_OF_SCOPE') {
+    return {
+      label: 'Ngoài phạm vi',
+      icon: <ShieldAlert className="w-2.5 h-2.5 text-muted" />,
+      className: 'bg-surface text-muted border-line',
+    }
+  }
+  if (activeIntent === 'CHITCHAT') {
+    return {
+      label: 'Phản hồi nhanh',
+      icon: <MessageCircle className="w-2.5 h-2.5 text-accent" />,
+      className: 'bg-champagne-light/70 text-heading border-line',
+    }
+  }
+  return {
+    label: 'Đang điều hướng',
+    icon: <Compass className="w-2.5 h-2.5 text-accent" />,
+    className: 'bg-surface text-heading border-line',
+  }
+}
+
+function getStreamingPhaseMeta(
+  phase: TurnStreamingPhase,
+  statusMessage: string | null,
+): {
+  stepLabel: string
+  message: string
+  icon: ReactNode
+} {
+  switch (phase) {
+    case 'receiving':
+      return {
+        stepLabel: 'Tiếp nhận',
+        message: statusMessage || 'Đang tiếp nhận câu hỏi...',
+        icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-accent shrink-0" />,
+      }
+    case 'intent_routing':
+      return {
+        stepLabel: 'Điều hướng Intent',
+        message:
+          statusMessage || 'Đang phân tích ý định câu hỏi và điều hướng...',
+        icon: <Compass className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
+      }
+    case 'run_starting':
+      return {
+        stepLabel: 'Khởi tạo điều tra',
+        message:
+          statusMessage ||
+          'Đã khởi tạo phiên điều tra. Đang chuẩn bị ngữ cảnh...',
+        icon: <Search className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
+      }
+    case 'thinking_step_0':
+      return {
+        stepLabel: 'Bước 0 · Suy luận AI',
+        message:
+          statusMessage ||
+          'Bước 0: Đang suy luận và phân tích yêu cầu với mô hình AI...',
+        icon: <Brain className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
+      }
+    case 'streaming_answer':
+      return {
+        stepLabel: 'Đang trả lời',
+        message: statusMessage || 'Đang xuất phản hồi từ mô hình...',
+        icon: <Sparkles className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
+      }
+    case 'canceling':
+      return {
+        stepLabel: 'Đang hủy',
+        message: statusMessage || 'Đang dừng phản hồi theo yêu cầu...',
+        icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-red-600 shrink-0" />,
+      }
+    case 'idle':
+    default:
+      return {
+        stepLabel: 'Đang xử lý',
+        message: statusMessage || 'Đang xử lý yêu cầu...',
+        icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-accent shrink-0" />,
+      }
+  }
+}
+
 export function TurnMessageList({
   turns,
   pendingQuery = null,
+  streamingPhase = 'idle',
+  statusMessage = null,
+  streamingContent = '',
+  activeIntent = null,
+  activeRunId = null,
+  onCancelTurn,
   userDisplayName = 'Chuyên viên',
   userInitial = 'A',
 }: TurnMessageListProps) {
@@ -174,7 +333,7 @@ export function TurnMessageList({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [turns.length, pendingQuery])
+  }, [turns.length, pendingQuery, streamingPhase, streamingContent])
 
   if (turns.length === 0 && !pendingQuery) {
     return (
@@ -192,11 +351,15 @@ export function TurnMessageList({
     )
   }
 
+  const streamingBadge = getStreamingModeBadge(activeIntent, activeRunId)
+  const phaseMeta = getStreamingPhaseMeta(streamingPhase, statusMessage)
+
   return (
     <div className="space-y-6">
       {turns.map((turn) => {
         const timeStr = formatTurnTime(turn.created_at)
         const statusMeta = getTurnStatusMeta(turn.status)
+        const modeBadge = getTurnModeBadge(turn)
 
         return (
           <div key={turn.turn_id} className="space-y-4">
@@ -238,9 +401,11 @@ export function TurnMessageList({
               <div className="max-w-[88%] sm:max-w-[78%] space-y-1">
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted px-1">
                   <span className="font-semibold text-heading">Trợ lý Thẩm định AI</span>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-champagne-light text-heading border border-accent/40">
-                    <Sparkles className="w-2.5 h-2.5 text-accent" />
-                    <span>Mô phỏng</span>
+                  <span
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${modeBadge.className}`}
+                  >
+                    {modeBadge.icon}
+                    <span>{modeBadge.label}</span>
                   </span>
                   <span className={`inline-flex items-center gap-1 ${statusMeta.className}`}>
                     {statusMeta.icon}
@@ -269,7 +434,7 @@ export function TurnMessageList({
         )
       })}
 
-      {/* Optimistic UI khi đang gửi câu hỏi tiếp theo */}
+      {/* Luồng SSE thời gian thực khi đang xử lý câu hỏi */}
       {pendingQuery && (
         <div className="space-y-4">
           <div className="flex items-start justify-end gap-3">
@@ -277,7 +442,7 @@ export function TurnMessageList({
               <div className="flex items-center justify-end gap-2 text-[11px] text-muted px-1">
                 <span className="font-medium text-body">{userDisplayName}</span>
                 <span aria-hidden="true">·</span>
-                <span>Đang gửi...</span>
+                <span>Vừa xong</span>
               </div>
 
               <div className="rounded-2xl rounded-tr-xs bg-brand/90 text-brand-foreground px-4 py-3 text-sm leading-relaxed shadow-2xs whitespace-pre-wrap break-words">
@@ -301,18 +466,50 @@ export function TurnMessageList({
               <Bot className="w-4 h-4 text-accent" />
             </div>
 
-            <div className="max-w-[88%] sm:max-w-[78%] space-y-1">
-              <div className="flex items-center gap-2 text-[11px] text-muted px-1">
+            <div className="max-w-[88%] sm:max-w-[78%] w-full space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted px-1">
                 <span className="font-semibold text-heading">Trợ lý Thẩm định AI</span>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-champagne-light text-heading border border-accent/40">
-                  <Sparkles className="w-2.5 h-2.5 text-accent" />
-                  <span>Mô phỏng</span>
+                <span
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${streamingBadge.className}`}
+                >
+                  {streamingBadge.icon}
+                  <span>{streamingBadge.label}</span>
                 </span>
               </div>
 
-              <div className="rounded-2xl rounded-tl-xs bg-surface-elevated border border-line px-4 py-3.5 shadow-2xs flex items-center gap-2.5 text-sm text-muted">
-                <Loader2 className="w-4 h-4 animate-spin text-accent shrink-0" />
-                <span>Đang suy nghĩ và tổng hợp phản hồi mô phỏng...</span>
+              <div className="rounded-2xl rounded-tl-xs bg-surface-elevated border border-line px-4 py-3.5 shadow-2xs space-y-3">
+                {/* Thanh Trạng thái Tiến trình Động (Dynamic Progress Pill) */}
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center justify-between gap-3 rounded-xl bg-champagne-light/60 border border-accent/30 px-3 py-2 text-xs text-heading"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {phaseMeta.icon}
+                    <span className="font-semibold shrink-0">
+                      [{phaseMeta.stepLabel}]
+                    </span>
+                    <span className="text-body truncate">{phaseMeta.message}</span>
+                  </div>
+
+                  {onCancelTurn && streamingPhase !== 'canceling' && (
+                    <button
+                      type="button"
+                      onClick={onCancelTurn}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-white/90 border border-red-200 text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
+                    >
+                      <Square className="w-2.5 h-2.5 fill-current" />
+                      <span>Dừng</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Nội dung token đang stream theo thời gian thực */}
+                {streamingContent && (
+                  <div className="pt-0.5">
+                    {renderMarkdownContent(streamingContent)}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -323,3 +520,4 @@ export function TurnMessageList({
     </div>
   )
 }
+

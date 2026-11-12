@@ -1,5 +1,5 @@
 import { AlertCircle, Loader2, RefreshCw, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ThreadHeader } from '@/components/conversation/ThreadHeader'
 import { TurnMessageList } from '@/components/conversation/TurnMessageList'
@@ -23,13 +23,18 @@ export default function ThreadDetailPage() {
     isSendingTurn,
     threadError,
     sendTurnError,
+    pendingQuery,
+    streamingPhase,
+    statusMessage,
+    streamingContent,
+    activeIntent,
+    activeRunId,
     loadThread,
     sendMessage,
+    cancelActiveTurn,
     clearSendTurnError,
     resetCurrentThread,
   } = useConversationStore()
-
-  const [pendingQuery, setPendingQuery] = useState<string | null>(null)
 
   // Tải chi tiết Thread và đồng bộ danh sách Threads ở Sidebar khi vào thẳng bằng URL (F5 / Deep-link)
   useEffect(() => {
@@ -75,9 +80,9 @@ export default function ThreadDetailPage() {
     activeThread ??
     (fallbackSidebarThread
       ? {
-          ...fallbackSidebarThread,
-          turns: [],
-        }
+        ...fallbackSidebarThread,
+        turns: [],
+      }
       : null)
 
   const userDisplayName = user?.username ?? 'Chuyên viên'
@@ -85,12 +90,12 @@ export default function ThreadDetailPage() {
 
   async function handleSendTurn(query: string) {
     if (!workspaceId || !threadId) return
-    setPendingQuery(query)
-    try {
-      await sendMessage(workspaceId, threadId, query)
-    } finally {
-      setPendingQuery(null)
-    }
+    await sendMessage(workspaceId, threadId, query)
+  }
+
+  function handleCancelTurn() {
+    if (!workspaceId || !threadId) return
+    void cancelActiveTurn(workspaceId, threadId)
   }
 
   return (
@@ -121,7 +126,7 @@ export default function ThreadDetailPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    void loadThread(workspaceId, threadId).catch(() => {})
+                    void loadThread(workspaceId, threadId).catch(() => { })
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
                 >
@@ -141,6 +146,12 @@ export default function ThreadDetailPage() {
             <TurnMessageList
               turns={activeThread?.turns ?? []}
               pendingQuery={pendingQuery}
+              streamingPhase={streamingPhase}
+              statusMessage={statusMessage}
+              streamingContent={streamingContent}
+              activeIntent={activeIntent}
+              activeRunId={activeRunId}
+              onCancelTurn={handleCancelTurn}
               userDisplayName={userDisplayName}
               userInitial={userInitial}
             />
@@ -176,12 +187,15 @@ export default function ThreadDetailPage() {
             autoFocus
             focusTrigger={threadId}
             isSubmitting={isSendingTurn}
+            statusText={statusMessage}
             disabled={Boolean(threadError && !activeThread)}
             onSubmit={handleSendTurn}
+            onCancel={handleCancelTurn}
           />
         </div>
       </div>
     </div>
   )
 }
+
 

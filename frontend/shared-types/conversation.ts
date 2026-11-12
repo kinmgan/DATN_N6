@@ -1,5 +1,16 @@
-import type { TurnStatus } from './enums'
+import type { TerminationReason, TurnStatus } from './enums'
 import type { ThreadOut } from './workspace'
+
+export type IntentLabel = 'INVESTIGATE' | 'CHITCHAT' | 'OUT_OF_SCOPE'
+
+export type TurnStreamingPhase =
+  | 'idle'
+  | 'receiving'
+  | 'intent_routing'
+  | 'run_starting'
+  | 'thinking_step_0'
+  | 'streaming_answer'
+  | 'canceling'
 
 export interface TurnOut {
   turn_id: string
@@ -24,4 +35,55 @@ export interface ThreadCreate {
 export interface TurnCreate {
   query: string
 }
+
+export type TurnSseEvent =
+  | {
+    type: 'turn_started'
+    turn_id: string
+    thread_id: string
+    user_query: string
+    created_at: string
+  }
+  | {
+    type: 'status'
+    phase: string
+    message: string
+  }
+  | {
+    type: 'intent_decided'
+    intent: IntentLabel
+    confidence: number
+  }
+  | {
+    type: 'run_started'
+    run_id: string
+    message?: string
+  }
+  | {
+    type: 'step'
+    step: number
+    phase?: string
+    message?: string
+  }
+  | {
+    type: 'token'
+    delta: string
+  }
+  | {
+    type: 'final'
+    turn: TurnOut
+    run_id: string | null
+    termination: TerminationReason | null
+  }
+  | {
+    type: 'canceled'
+    turn_id: string
+    run_id: string | null
+    message: string
+  }
+  | {
+    type: 'error'
+    message: string
+  }
+
 

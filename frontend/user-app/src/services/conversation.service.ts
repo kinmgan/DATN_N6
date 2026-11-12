@@ -3,8 +3,30 @@ import type {
   ThreadDetailOut,
   TurnCreate,
   TurnOut,
+  TurnSseEvent,
 } from '@shared/index'
-import { apiClient } from '@/lib/api-client'
+import { ACCESS_TOKEN_KEY, apiClient } from '@/lib/api-client'
+
+function parseSseBlock(block: string): TurnSseEvent | null {
+  const lines = block.split('\n')
+  const dataLines: string[] = []
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith(':')) continue
+    if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trim())
+    }
+  }
+
+  if (dataLines.length === 0) return null
+  const jsonPayload = dataLines.join('\n')
+  try {
+    return JSON.parse(jsonPayload) as TurnSseEvent
+  } catch {
+    return null
+  }
+}
 
 export const conversationService = {
   async createThread(
@@ -39,5 +61,101 @@ export const conversationService = {
     )
     return data
   },
+
+  async streamTurn(
+    workspaceId: string,
+    threadId: string,
+    payload: TurnCreate,
+    callbacks: { onEvent: (ev: TurnSseEvent) => void },
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const token = localStorage.getItem(ACCESS_TOKEN_KEY)
+    const headers: Record<string, string> = {
+      Accept: 'text/event-stream',
+      'Content-Type': 'application/json',
+    }
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
+    }
+
+    const response = await fetch(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}/turns/stream`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+        signal,
+      },
+    )
+
+    if (!response.ok) {
+      if (response.status === 401) {
+        localStorage.removeItem(ACCESS_TOKEN_KEY)
+      }
+      let errorMessage = `Không thể kết nối luồng phản hồi (HTTP ${response.status})`
+      try {
+        const errorBody = (await response.json()) as {
+          error?: { message?: string }
+          detail?: string
+        }
+        if (errorBody?.error?.message) {
+          errorMessage = errorBody.error.message
+        } else if (typeof errorBody?.detail === 'string') {
+          errorMessage = errorBody.detail
+        }
+      } catch {
+        // Giữ nguyên thông báo mặc định nếu response không phải JSON
+      }
+      throw new Error(errorMessage)
+    }
+
+    if (!response.body) {
+      throw new Error('Trình duyệt không hỗ trợ luồng dữ liệu (ReadableStream)')
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder('utf-8')
+    let buffer = ''
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+        const blocks = buffer.split('\n\n')
+        buffer = blocks.pop() ?? ''
+
+        for (const block of blocks) {
+          const parsed = parseSseBlock(block)
+          if (parsed) {
+            callbacks.onEvent(parsed)
+          }
+        }
+      }
+
+      buffer += decoder.decode().replace(/\r\n/g, '\n')
+      if (buffer.trim()) {
+        const parsed = parseSseBlock(buffer)
+        if (parsed) {
+          callbacks.onEvent(parsed)
+        }
+      }
+    } finally {
+      reader.releaseLock()
+    }
+  },
+
+  async cancelTurn(
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+  ): Promise<TurnOut> {
+    const { data } = await apiClient.post<TurnOut>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/cancel`,
+    )
+    return data
+  },
 }
+
 

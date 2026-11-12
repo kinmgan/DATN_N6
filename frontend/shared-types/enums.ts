@@ -24,12 +24,14 @@ export type TurnStatus =
   | 'PROCESSING'
   | 'COMPLETED'
   | 'OUT_OF_SCOPE'
+  | 'CANCELED'
   | 'FAILED'
 
 export type RunStatus = 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELED'
 
 export type TerminationReason =
   | 'GOAL_REACHED'
+  | 'ANSWERED_FROM_CONTEXT'
   | 'MAX_STEPS_EXCEEDED'
   | 'USER_ABORTED'
   | 'TIMEOUT'
