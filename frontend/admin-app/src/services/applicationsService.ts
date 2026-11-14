@@ -4,7 +4,15 @@
  */
 
 import type { ApplicationStatus, WorkspaceStatus } from '@shared/index'
-import { apiClient } from '@/lib/api-client'
+import { ADMIN_ACCESS_TOKEN_KEY, apiClient } from '@/lib/api-client'
+
+export interface WorkspaceRealtimeEvent {
+  type: 'workspace_ready' | 'connected'
+  workspace_id?: string
+  application_id?: string | null
+  workspace_status?: WorkspaceStatus
+  title?: string
+}
 
 export interface CreditApplicationListItem {
   application_id: string
@@ -122,5 +130,71 @@ export const applicationsService = {
   syncLos: async (): Promise<{ synced: number; message: string }> => {
     const { data } = await apiClient.post<{ synced: number; message: string }>('/credit/applications/sync-los')
     return data
+  },
+
+  subscribeApplicationEvents: (
+    onEvent: (event: WorkspaceRealtimeEvent) => void
+  ): (() => void) => {
+    const controller = new AbortController()
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+
+    const connect = async () => {
+      if (controller.signal.aborted) return
+      const token = localStorage.getItem(ADMIN_ACCESS_TOKEN_KEY)
+      if (!token) return
+
+      try {
+        const response = await fetch('/api/v1/credit/applications/events', {
+          method: 'GET',
+          headers: {
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${token}`,
+          },
+          signal: controller.signal,
+        })
+
+        if (!response.ok || !response.body) {
+          throw new Error(`SSE status ${response.status}`)
+        }
+
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+
+        while (!controller.signal.aborted) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          const parts = buffer.split('\n\n')
+          buffer = parts.pop() ?? ''
+
+          for (const block of parts) {
+            for (const line of block.split('\n')) {
+              if (line.startsWith('data: ')) {
+                try {
+                  const parsed = JSON.parse(line.slice(6).trim()) as WorkspaceRealtimeEvent
+                  onEvent(parsed)
+                } catch {
+                  // Ignore malformed SSE payload
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Reconnect if not intentionally aborted
+      }
+
+      if (!controller.signal.aborted) {
+        reconnectTimer = setTimeout(connect, 3000)
+      }
+    }
+
+    void connect()
+
+    return () => {
+      controller.abort()
+      if (reconnectTimer) clearTimeout(reconnectTimer)
+    }
   },
 }

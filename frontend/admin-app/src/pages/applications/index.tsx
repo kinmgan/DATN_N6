@@ -52,6 +52,54 @@ export default function ApplicationsManagementPage() {
     })
   }, [search, status, offset, fetchApplications])
 
+  // Lắng nghe sự kiện realtime từ Worker qua SSE khi xử lý xong hồ sơ (CREATED -> READY)
+  useEffect(() => {
+    const unsubscribe = applicationsService.subscribeApplicationEvents((event) => {
+      if (event.type !== 'workspace_ready') return
+
+      let matchedCompany = ''
+      setItems((prevItems) =>
+        prevItems.map((item) => {
+          const isMatch =
+            (event.application_id && item.application_id === event.application_id) ||
+            (event.workspace_id && item.workspace_id === event.workspace_id)
+          if (isMatch) {
+            matchedCompany = item.company_name
+            return {
+              ...item,
+              workspace_id: event.workspace_id ?? item.workspace_id,
+              workspace_status: 'READY',
+            }
+          }
+          return item
+        })
+      )
+
+      setSelectedApp((prevSelected) => {
+        if (!prevSelected) return prevSelected
+        const isMatch =
+          (event.application_id && prevSelected.application_id === event.application_id) ||
+          (event.workspace_id && prevSelected.workspace_id === event.workspace_id)
+        if (!isMatch) return prevSelected
+        matchedCompany = matchedCompany || prevSelected.company_name
+        return {
+          ...prevSelected,
+          workspace_id: event.workspace_id ?? prevSelected.workspace_id,
+          workspace_status: 'READY',
+        }
+      })
+
+      const label = matchedCompany || event.title || event.application_id || 'hồ sơ vay'
+      setSuccessMessage(
+        `Cập nhật realtime: Worker đã xử lý xong hồ sơ (${label}) — Workspace đã sẵn sàng (READY)!`
+      )
+    })
+
+    return () => {
+      unsubscribe()
+    }
+  }, [])
+
   const handleRefresh = () => {
     fetchApplications({ search, status, offset, limit })
   }

@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import json
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, require_admin
+from app.api.deps import require_admin
 from app.core.enums import ApplicationStatus
 from app.infrastructure.database import get_session
+from app.infrastructure.redis import subscribe_workspace_events
 from app.modules.credit.dtos.credit import (
     CloseApplicationRequest,
     CreditApplicationDetailOut,
@@ -41,6 +44,35 @@ async def get_all_credit_application(
         offset=offset,
         limit=limit,
     )
+
+
+@router.get("/applications/events")
+async def stream_application_events(
+    request: Request,
+    _admin: User = Depends(require_admin),
+) -> StreamingResponse:
+    """Stream sự kiện realtime (SSE) cho Admin khi worker xử lý xong hồ sơ (CREATED -> READY)."""
+
+    async def event_generator():
+        yield f"data: {json.dumps({'type': 'connected'})}\n\n"
+        async for event in subscribe_workspace_events(poll_timeout=15.0):
+            if await request.is_disconnected():
+                break
+            if event is not None:
+                yield f"data: {json.dumps(event)}\n\n"
+            else:
+                yield ": keep-alive\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
 
 @router.get("/applications/{application_id}", response_model=CreditApplicationDetailOut)
 async def get_application_details(

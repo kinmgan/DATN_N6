@@ -46,6 +46,17 @@ export function ApplicationDetailView({
   // Step 30 & 31: processResult
   const [processResult, setProcessResult] = useState<ProcessResult | null>(null)
 
+  const effectiveWorkspaceStatus =
+    initialItem?.workspace_status === 'READY'
+      ? 'READY'
+      : (processResult?.workspace_status ?? detail?.workspace_status ?? null)
+  const effectiveWorkspaceId =
+    initialItem?.workspace_id ?? processResult?.workspace_id ?? detail?.workspace_id ?? null
+  const isRealtimeReady =
+    initialItem?.workspace_status === 'READY' &&
+    ((detail != null && detail.workspace_status !== 'READY') ||
+      (processResult != null && processResult.workspace_status !== 'READY'))
+
   // 1. Tải chi tiết hồ sơ (Step 10: getApplicationDetails)
   useEffect(() => {
     let mounted = true
@@ -121,8 +132,6 @@ export function ApplicationDetailView({
     }
   }
 
-  const item = detail || initialItem
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
       <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-page border border-line shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
@@ -153,6 +162,15 @@ export function ApplicationDetailView({
           {error && <ErrorAlert message={error} />}
           {processError && <ErrorAlert message={processError} />}
 
+          {isRealtimeReady && (
+            <div className="p-3.5 rounded-xl bg-brand/10 border border-brand/30 text-xs text-heading flex items-center gap-2 animate-in fade-in duration-200">
+              <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
+              <span>
+                <strong>Cập nhật realtime:</strong> Worker đã hoàn tất xử lý tài liệu. Workspace đã chuyển sang trạng thái <strong>READY</strong>!
+              </span>
+            </div>
+          )}
+
           {/* Step 31: Display process result banner if processed */}
           {processResult && (
             <div className="p-4 rounded-xl bg-brand/10 border border-brand/30 text-body text-xs space-y-2 animate-in fade-in duration-200">
@@ -160,7 +178,11 @@ export function ApplicationDetailView({
                 <CheckCircle2 className="w-5 h-5" />
                 <span>Khởi tạo Workspace thành công!</span>
               </div>
-              <p className="text-body leading-relaxed">{processResult.message}</p>
+              <p className="text-body leading-relaxed">
+                {effectiveWorkspaceStatus === 'READY'
+                  ? 'Worker đã xử lý xong toàn bộ tài liệu! Workspace đã sẵn sàng (READY).'
+                  : processResult.message}
+              </p>
               <div className="pt-2 border-t border-brand/20 grid grid-cols-2 gap-2 font-mono text-[11px]">
                 <div>
                   <span className="text-muted">Trạng thái hồ sơ: </span>
@@ -168,11 +190,11 @@ export function ApplicationDetailView({
                 </div>
                 <div>
                   <span className="text-muted">Trạng thái Workspace: </span>
-                  <span className="text-heading font-bold">{processResult.workspace_status}</span>
+                  <span className="text-heading font-bold">{effectiveWorkspaceStatus ?? processResult.workspace_status}</span>
                 </div>
                 <div>
                   <span className="text-muted">Workspace ID: </span>
-                  <span className="text-body">{processResult.workspace_id}</span>
+                  <span className="text-body">{effectiveWorkspaceId ?? processResult.workspace_id}</span>
                 </div>
                 {processResult.assigned_analyst_name && (
                   <div>
@@ -299,9 +321,9 @@ export function ApplicationDetailView({
                   <div className="flex justify-between items-center py-1 border-b border-line">
                     <span className="text-muted">Trạng thái:</span>
                     <span className="font-mono text-body">
-                      {detail.workspace_id ? (
+                      {effectiveWorkspaceId ? (
                         <span className="text-brand font-semibold">
-                          {detail.workspace_status}
+                          {effectiveWorkspaceStatus}
                         </span>
                       ) : (
                         <span className="text-muted italic">Chưa khởi tạo</span>

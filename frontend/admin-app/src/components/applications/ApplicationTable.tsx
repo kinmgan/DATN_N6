@@ -98,17 +98,31 @@ export function ApplicationTable({
                   {item.status === 'ONBOARDED' && (
                     <div className="font-semibold text-heading group-hover:text-brand transition">
                       ONBOARDED
-                  </div>
+                    </div>
                   )}
                   {item.status === 'IN_PROCESSING' && (
-                    <div className="font-semibold text-heading group-hover:text-brand transition">
-                      IN_PROCESSING
-                  </div>
+                    <div className="space-y-1">
+                      <div className="font-semibold text-heading group-hover:text-brand transition">
+                        IN_PROCESSING
+                      </div>
+                      {item.workspace_status === 'CREATED' && (
+                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/10 text-amber-600 border border-amber-500/30">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                          WS: CREATED
+                        </div>
+                      )}
+                      {item.workspace_status === 'READY' && (
+                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono bg-brand/10 text-brand border border-brand/30">
+                          <span className="w-1.5 h-1.5 rounded-full bg-brand" />
+                          WS: READY
+                        </div>
+                      )}
+                    </div>
                   )}
                   {item.status === 'CLOSED' && (
                     <div className="font-semibold text-heading group-hover:text-brand transition">
                       CLOSED
-                  </div>
+                    </div>
                   )}
                 </td>
 

@@ -79,8 +79,8 @@ class Settings(BaseSettings):
 
     # ---- Embedding (OpenAI-compatible; đầu ra PHẢI 1024 chiều khớp vector(1024))
     embedding_base_url: str = "https://openrouter.ai/api/v1"
-    embedding_api_key: str = "EMPTY"
-    embedding_model: str = "qwen/qwen3-embedding-0.6b"
+    embedding_api_key: str = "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"
+    embedding_model: str = "nvidia/nemotron-3.5-embed-1b:free"
     embedding_dim: int = 1024  # PHẢI khớp document_chunks.embedding = vector(1024)
     embedding_batch_size: int = 32
 

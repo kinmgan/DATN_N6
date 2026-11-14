@@ -21,7 +21,7 @@ from sqlalchemy import select
 from app.core.enums import DocumentProcessingStatus, WorkspaceStatus
 from app.infrastructure.database import session_scope
 from app.infrastructure.external import get_external_gateway
-from app.infrastructure.redis import enqueue_job_payload
+from app.infrastructure.redis import enqueue_job_payload, publish_workspace_event
 from app.modules.knowledge.models import DocumentContent
 from app.modules.knowledge.services.content_service import ContentService
 from app.modules.workspace.models import SourceDocument, Workspace
@@ -44,6 +44,7 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
     ws_id = job.workspace_id
     app_id = job.application_id
     to_ingest: list[uuid.UUID] = []
+    ready_event: dict[str, Any] | None = None
 
     try:
         async with session_scope() as session:
@@ -128,6 +129,13 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
                 if await workspace_documents_processed(session, ws.workspace_id):
                     ws.status = WorkspaceStatus.READY
                     await session.flush()
+                    ready_event = {
+                        "type": "workspace_ready",
+                        "workspace_id": str(ws.workspace_id),
+                        "application_id": str(ws.credit_application_id) if ws.credit_application_id else None,
+                        "workspace_status": WorkspaceStatus.READY.value,
+                        "title": ws.title,
+                    }
                     logger.info(
                         "workspace_marked_ready_by_worker",
                         extra={"workspace_id": str(ws.workspace_id)},
@@ -138,6 +146,9 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
             extra={"error": str(e), "payload": job.to_transport_dict()},
         )
         return
+
+    if ready_event is not None:
+        await publish_workspace_event(ready_event)
 
     # 5. Sau COMMIT mới enqueue (worker ingest phải thấy bản ghi). job_id cố định chống trùng.
     for cid in to_ingest:

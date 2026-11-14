@@ -18,6 +18,7 @@ from sqlalchemy import select
 from app.core.enums import DocumentProcessingStatus, WorkspaceStatus
 from app.core.exceptions import NotFoundError, UnsupportedDocumentError
 from app.infrastructure.database import session_scope
+from app.infrastructure.redis import publish_workspace_event
 from app.modules.knowledge.models import DocumentContent
 from app.modules.knowledge.services.ingestion_service import IngestionService
 from app.modules.workspace.models import SourceDocument, Workspace
@@ -71,6 +72,7 @@ async def _refresh_workspace_readiness(cid: uuid.UUID) -> None:
 
     Tài liệu tri thức không gắn workspace -> không có gì để làm. Lỗi ở bước này không làm hỏng job ingest.
     """
+    ready_events: list[dict[str, Any]] = []
     try:
         async with session_scope() as session:
             ws_ids = (
@@ -86,7 +88,20 @@ async def _refresh_workspace_readiness(cid: uuid.UUID) -> None:
                     continue
                 if await workspace_documents_processed(session, ws_id):
                     ws.status = WorkspaceStatus.READY
+                    ready_events.append(
+                        {
+                            "type": "workspace_ready",
+                            "workspace_id": str(ws.workspace_id),
+                            "application_id": str(ws.credit_application_id)
+                            if ws.credit_application_id
+                            else None,
+                            "workspace_status": WorkspaceStatus.READY.value,
+                            "title": ws.title,
+                        }
+                    )
                     logger.info("workspace_marked_ready_by_ingest", extra={"workspace_id": str(ws_id)})
+        for event in ready_events:
+            await publish_workspace_event(event)
     except Exception:  # noqa: BLE001
         logger.exception("workspace_readiness_refresh_failed", extra={"content_id": str(cid)})
 
