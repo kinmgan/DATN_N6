@@ -122,7 +122,8 @@ class Settings(BaseSettings):
     dms_r2_region: str = "auto"
 
     # ---- Giới hạn Agent (NFR-001: dừng an toàn) ------------------------
-    agent_max_steps: int = 8
+    agent_max_steps: int = 6  # Tối đa 6 vòng suy luận LLM
+    agent_max_tool_calls: int = 7  # Ngân sách tối đa 7 lần gọi tool trong 1 Run
     agent_timeout_seconds: float = 120.0
 
     # ---- Intent Gate (Call 1 - Gatekeeper) -----------------------------

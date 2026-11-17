@@ -1,4 +1,4 @@
-"""Trạng thái một lượt điều tra. GIỮ KHUNG - thiết kế agent sau (xem docs/ N6)."""
+"""Trạng thái một lượt điều tra (AgentState) và bộ nhớ tạm (Working Memory) cho Phase 1 ReAct Agent."""
 
 from __future__ import annotations
 
@@ -10,6 +10,51 @@ from typing import Any
 from app.core.enums import TerminationReason
 
 
+@dataclass(slots=True)
+class ChunkMemoryItem:
+    """Bằng chứng văn bản thu thập được từ tool `search_documents` trong phiên điều tra."""
+
+    chunk_id: uuid.UUID
+    content_id: uuid.UUID
+    doc_id: uuid.UUID
+    doc_title: str
+    document_type: str | None
+    source_scope: str  # "workspace" (hồ sơ vay) hoặc "knowledge" (quy định nội bộ)
+    page_number: int | None
+    quote: str  # Nội dung chunk_text nguyên văn
+    distance: float | None = None
+
+
+@dataclass(slots=True)
+class CalculationMemoryItem:
+    """Bằng chứng tính toán thu thập được từ tool `calculate` trong phiên điều tra."""
+
+    formula_name: str
+    expression: str
+    variables: dict[str, float]
+    result: float
+    unit: str | None = None
+    period: str | None = None
+
+
+@dataclass(slots=True)
+class ParsedCitation:
+    """Trích dẫn đã qua bước kiểm tra đối chiếu với `working_memory`."""
+
+    chunk_id: uuid.UUID
+    quote_snippet: str
+
+
+@dataclass(slots=True)
+class ParsedEvidence:
+    """Bằng chứng đã qua bước parse & guardrail, sẵn sàng lưu xuống CSDL."""
+
+    extracted_content: str
+    reasoning_notes: str | None
+    confidence_score: float | None
+    citations: list[ParsedCitation] = field(default_factory=list)
+
+
 @dataclass
 class AgentState:
     run_id: uuid.UUID
@@ -17,8 +62,13 @@ class AgentState:
     user_query: str
     max_steps: int
     deadline_monotonic: float  # NFR-001: giới hạn thời gian, dừng an toàn
+    max_tool_calls: int = 7
     messages: list[dict[str, Any]] = field(default_factory=list)
     step: int = 0
+    tool_calls_count: int = 0
+    working_memory: dict[str, ChunkMemoryItem] = field(default_factory=dict)
+    calculations: list[CalculationMemoryItem] = field(default_factory=list)
+    parsed_evidences: list[ParsedEvidence] = field(default_factory=list)
     termination: TerminationReason | None = None
     final_answer: str = ""
     ttft_ms: float | None = None
@@ -34,6 +84,7 @@ class AgentState:
         *,
         max_steps: int,
         timeout_s: float,
+        max_tool_calls: int = 7,
         base_messages: list[dict[str, Any]] | None = None,
         trace_id: str | None = None,
         parent_observation_id: str | None = None,
@@ -44,13 +95,14 @@ class AgentState:
             user_query=query,
             max_steps=max_steps,
             deadline_monotonic=time.monotonic() + timeout_s,
+            max_tool_calls=max_tool_calls,
             messages=list(base_messages) if base_messages is not None else [],
             trace_id=trace_id,
             parent_observation_id=parent_observation_id,
         )
 
     def check_limits(self) -> TerminationReason | None:
-        if self.step >= self.max_steps:
+        if self.step >= self.max_steps or self.tool_calls_count >= self.max_tool_calls:
             return TerminationReason.MAX_STEPS_EXCEEDED
         if time.monotonic() >= self.deadline_monotonic:
             return TerminationReason.TIMEOUT
