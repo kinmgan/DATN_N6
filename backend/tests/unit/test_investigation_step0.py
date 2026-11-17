@@ -375,7 +375,7 @@ async def test_investigate_step0_success_lifecycle(monkeypatch: pytest.MonkeyPat
     assert fake_llm.calls[0]["params"]["enable_thinking"] is False
     assert fake_llm.calls[1]["params"]["enable_thinking"] is True
     assert fake_llm.calls[1]["method"] == "chat"
-    assert len(fake_llm.calls[1]["tools"]) == 3
+    assert len(fake_llm.calls[1]["tools"]) == 5
 
     # 3. Xác nhận trạng thái DB và Langfuse trace_id sau khi hoàn tất Bước 0
     final_ev = collected_events[-1]

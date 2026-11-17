@@ -1,21 +1,28 @@
-"""Unit tests cho Phase 1 — Agent Harness MVP (ReAct Loop, 3 Core Tools, Parser & Guardrail, DB Persistence)."""
+"""Unit tests cho Phase 1 — Agent Harness MVP & Enhance Tools (5 Tools, Polymorphic Citations, LOS Header, DB Persistence)."""
 
 from __future__ import annotations
 
 import json
 import uuid
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
 
 from app.core.enums import RunStatus, TerminationReason, TurnStatus
+from app.infrastructure.external.schemas import CicReport, T24Account, T24Transaction
 from app.infrastructure.llm_gateway.types import ChatResult, ToolCall
 from app.modules.conversation.models import InteractionTurn
 from app.modules.conversation.repositories.conversation_repository import (
     InteractionTurnRepository,
+)
+from app.modules.credit.models import Company, CreditApplication
+from app.modules.external_query.models import ExternalQueryRecord
+from app.modules.external_query.services.external_query_service import (
+    ExternalQueryService,
 )
 from app.modules.investigation.agent.loop import AgentLoop
 from app.modules.investigation.agent.parser import (
@@ -27,10 +34,13 @@ from app.modules.investigation.agent.prompts import (
     FORCE_FINAL_SYNTHESIS_PROMPT,
     SYSTEM_PROMPT,
     build_shared_prefix_messages,
+    format_workspace_context_header,
 )
 from app.modules.investigation.agent.state import (
     AgentState,
     ChunkMemoryItem,
+    ExternalRecordMemoryItem,
+    ParsedCitation,
 )
 from app.modules.investigation.models import (
     Citation,
@@ -49,7 +59,14 @@ from app.modules.investigation.services.investigation_service import (
 )
 from app.modules.investigation.tools.base_tool import BaseTool, ToolResult
 from app.modules.investigation.tools.calculate import CalculateTool
-from app.modules.investigation.tools.search_documents import SearchDocumentsTool
+from app.modules.investigation.tools.query_cic import QueryCicTool
+from app.modules.investigation.tools.query_t24 import QueryT24Tool
+from app.modules.investigation.tools.search_documents import (
+    SearchDocumentsTool,
+    _extract_search_keywords,
+)
+from app.modules.knowledge.models import DocumentChunk
+from app.modules.workspace.models import Workspace
 from tests.fakes.llm import FakeLLMGateway
 
 # ============================================================================
@@ -823,3 +840,678 @@ async def test_investigation_service_persists_evidences_citations_and_references
     assert ref_row.citation_id == cit_row.citation_id
     assert ref_row.document_chunk_id == chunk_id
     assert ref_row.external_query_record_id is None
+
+
+# ============================================================================
+# 6. Test Phase 1 Enhance Tools (CIC, T24, Polymorphic XOR Citations, Smart Keyword, 5-Tool E2E)
+# ============================================================================
+
+
+@pytest.mark.asyncio
+async def test_query_cic_and_t24_tools_with_audit_recording_and_identity_guardrail(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Kiểm thử QueryCicTool & QueryT24Tool:
+    - Tự động lấy tax_code / cif_code của Workspace khi bỏ trống
+    - Ghi bản ghi kiểm toán vào ExternalQueryService.record_query(run_id=...)
+    - Trả external_query_record_id trong sources
+    - Chặn truy vấn khi truyền tax_code / cif_code của doanh nghiệp khác (Guardrail UC-05a)
+    - Tự động đổi sang cif_code nếu LLM truyền tax_code của chính doanh nghiệp vào QueryT24Tool.
+    """
+    ws_id = uuid.uuid4()
+    run_id = uuid.uuid4()
+    company_id = uuid.uuid4()
+
+    company = Company(
+        company_id=company_id,
+        company_name="Công ty Cổ phần Thép Hoà Bình",
+        tax_code="0101234567",
+        cif_code="CIF000001",
+        charter_capital=Decimal("250000000000"),
+    )
+
+    @asynccontextmanager
+    async def fake_session_factory():
+        session = AsyncMock()
+        session.scalar = AsyncMock(return_value=company)
+        yield session
+
+    recorded_queries: list[dict[str, Any]] = []
+
+    async def fake_record_query(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        system_code: str,
+        lookup_key: str,
+        user_id: uuid.UUID | None = None,
+        run_id: uuid.UUID | None = None,
+        response_result: Any = None,
+        response_status: str = "SUCCESS",
+        start_date: Any = None,
+        end_date: Any = None,
+    ) -> ExternalQueryRecord:
+        rec_id = uuid.uuid4()
+        recorded_queries.append(
+            {
+                "record_id": rec_id,
+                "workspace_id": workspace_id,
+                "system_code": system_code,
+                "lookup_key": lookup_key,
+                "run_id": run_id,
+                "response_status": response_status,
+                "response_result": response_result,
+                "start_date": start_date,
+                "end_date": end_date,
+            }
+        )
+        return ExternalQueryRecord(
+            record_id=rec_id,
+            workspace_id=workspace_id,
+            external_source_system_id=uuid.uuid4(),
+            run_id=run_id,
+            lookup_key=lookup_key,
+            response_result=response_result,
+            response_status=response_status,
+        )
+
+    monkeypatch.setattr(ExternalQueryService, "record_query", fake_record_query)
+
+    fake_gateway = AsyncMock()
+    fake_gateway.cic.get_credit_report = AsyncMock(
+        return_value=CicReport(
+            tax_code="0101234567",
+            credit_score=720,
+            risk_group="1",
+            as_of=date(2026, 1, 15),
+            debts=[{"lender": "Vietcombank", "balance": 90000000000, "group": "1"}],
+            credit_rating="A-",
+            total_outstanding_debt_vnd=210_000_000_000,
+        )
+    )
+    fake_gateway.t24.get_accounts = AsyncMock(
+        return_value=[
+            T24Account(
+                account_no="0011000000001",
+                cif_code="CIF000001",
+                currency="VND",
+                balance=Decimal("12500000000.00"),
+                transactions=[
+                    T24Transaction(
+                        date=date(2025, 12, 10),
+                        amount=Decimal("45000000000.00"),
+                        direction="CREDIT",
+                        description="Thu tiền bán thép",
+                    )
+                ],
+                credit_turnover_12m="130000000000.00",
+                overdue_days=0,
+            )
+        ]
+    )
+
+    cic_tool = QueryCicTool(
+        ws_id,
+        run_id=run_id,
+        gateway=fake_gateway,
+        session_factory=fake_session_factory,
+    )
+    t24_tool = QueryT24Tool(
+        ws_id,
+        run_id=run_id,
+        gateway=fake_gateway,
+        session_factory=fake_session_factory,
+    )
+
+    # 1. QueryCicTool tự động lấy tax_code của Workspace & ghi bản ghi kiểm toán
+    res_cic = await cic_tool.run()
+    assert res_cic.is_error is False
+    assert res_cic.content["tax_code"] == "0101234567"
+    assert res_cic.content["report"]["credit_score"] == 720
+    assert len(res_cic.sources) == 1
+    cic_rec_id = res_cic.sources[0]["external_query_record_id"]
+    assert cic_rec_id == str(recorded_queries[0]["record_id"])
+    assert recorded_queries[0]["system_code"] == "CIC"
+    assert recorded_queries[0]["run_id"] == run_id
+    assert "720" in res_cic.sources[0]["summary_quote"]
+
+    # 2. QueryCicTool chặn truy vấn tax_code của doanh nghiệp khác (Guardrail UC-05a)
+    res_cic_blocked = await cic_tool.run(tax_code="0309876543")
+    assert res_cic_blocked.is_error is True
+    assert "không khớp với doanh nghiệp" in res_cic_blocked.content["error"]
+    assert len(recorded_queries) == 1  # Không được phép gọi ra ngoài hay ghi record
+
+    # 3. QueryT24Tool tự động chuyển tax_code của chính công ty sang cif_code & ghi kiểm toán
+    res_t24 = await t24_tool.run(
+        cif_code="0101234567",
+        start_date="2025-01-01",
+        end_date="2025-12-31",
+    )
+    assert res_t24.is_error is False
+    assert res_t24.content["cif_code"] == "CIF000001"
+    assert res_t24.content["summary"]["account_count"] == 1
+    assert len(res_t24.sources) == 1
+    t24_rec_id = res_t24.sources[0]["external_query_record_id"]
+    assert t24_rec_id == str(recorded_queries[1]["record_id"])
+    assert recorded_queries[1]["system_code"] == "T24"
+    assert recorded_queries[1]["lookup_key"] == "CIF000001"
+
+    # 4. QueryT24Tool chặn cif_code của công ty khác và chặn khoảng ngày ngược
+    res_t24_blocked = await t24_tool.run(cif_code="CIF000002")
+    assert res_t24_blocked.is_error is True
+    assert "không khớp với doanh nghiệp" in res_t24_blocked.content["error"]
+
+    res_t24_bad_dates = await t24_tool.run(
+        start_date="2025-12-31",
+        end_date="2025-01-01",
+    )
+    assert res_t24_bad_dates.is_error is True
+    assert "Khoảng thời gian không hợp lệ" in res_t24_bad_dates.content["error"]
+
+
+def test_parser_polymorphic_citations_chunk_xor_external_record():
+    """Kiểm thử Output Parser & Guardrail đa hình:
+    - Ràng buộc XOR của ParsedCitation (đúng 1 trong chunk_id hoặc external_query_record_id)
+    - Phân giải đồng thời chunk_id (working_memory) và record_id (external_records)
+    - Hỗ trợ alias hệ thống ("CIC", "T24") và cross-check khi LLM điền nhầm record_id vào ô chunk_id
+    - Loại bỏ mọi record_id / chunk_id bịa đặt không có trong bộ nhớ phiên.
+    """
+    # 1. Kiểm tra ràng buộc XOR trực tiếp trên ParsedCitation
+    with pytest.raises(ValueError, match="đúng 1 trong 2 trường"):
+        ParsedCitation(quote_snippet="Lỗi cả 2 đều None", chunk_id=None, external_query_record_id=None)
+
+    with pytest.raises(ValueError, match="đúng 1 trong 2 trường"):
+        ParsedCitation(
+            quote_snippet="Lỗi cả 2 đều khác None",
+            chunk_id=uuid.uuid4(),
+            external_query_record_id=uuid.uuid4(),
+        )
+
+    # 2. Kiểm tra parse_agent_final_output với cả working_memory và external_records
+    bctc_chunk = _make_memory_chunk(
+        doc_title="Báo cáo tài chính 2025",
+        page_number=8,
+        quote="Tổng dư nợ vay ngân hàng khai báo trên BCTC là 150.000.000.000 đồng.",
+    )
+    cic_record_id = uuid.uuid4()
+    t24_record_id = uuid.uuid4()
+    fake_record_id = uuid.uuid4()
+
+    working_memory = {str(bctc_chunk.chunk_id): bctc_chunk}
+    external_records = {
+        str(cic_record_id): ExternalRecordMemoryItem(
+            record_id=cic_record_id,
+            system_code="CIC",
+            lookup_key="0101234567",
+            summary_quote="Báo cáo CIC (MST 0101234567): Điểm tín dụng 720, Nhóm nợ 1, Tổng dư nợ 210,000,000,000 VND.",
+        ),
+        str(t24_record_id): ExternalRecordMemoryItem(
+            record_id=t24_record_id,
+            system_code="T24",
+            lookup_key="CIF000001",
+            summary_quote="Dữ liệu Core Banking T24 (CIF CIF000001): Doanh số ghi Có 12T 130,000,000,000 VND.",
+        ),
+    }
+
+    payload = {
+        "final_answer": "Dư nợ trên CIC là 210 tỷ đồng, cao hơn 60 tỷ đồng so với BCTC (150 tỷ đồng).",
+        "insufficient_evidence": False,
+        "evidences": [
+            {
+                "extracted_content": "Chênh lệch dư nợ vay giữa CIC (210 tỷ) và BCTC 2025 (150 tỷ) là 60 tỷ đồng.",
+                "reasoning_notes": "Đối chiếu chéo BCTC trang 8 và báo cáo CIC/T24.",
+                "confidence_score": 0.97,
+                "citations": [
+                    # Nguồn 1: chunk_id hợp lệ từ tài liệu BCTC
+                    {
+                        "chunk_id": str(bctc_chunk.chunk_id),
+                        "quote_snippet": bctc_chunk.quote,
+                    },
+                    # Nguồn 2: record_id hợp lệ từ CIC (để trống quote_snippet -> tự điền summary_quote)
+                    {
+                        "record_id": str(cic_record_id),
+                        "quote_snippet": "",
+                    },
+                    # Nguồn 3: LLM đặt nhầm alias "T24" vào ô chunk_id -> cross-check tự chuyển sang external_query_record_id
+                    {
+                        "chunk_id": "T24",
+                        "quote_snippet": "",
+                    },
+                    # Nguồn 4: record_id bịa đặt -> bị Guardrail loại bỏ
+                    {
+                        "record_id": str(fake_record_id),
+                        "quote_snippet": "Bản ghi CIC bịa đặt",
+                    },
+                ],
+            }
+        ],
+    }
+
+    parsed = parse_agent_final_output(
+        json.dumps(payload, ensure_ascii=False),
+        working_memory,
+        external_records=external_records,
+    )
+
+    assert parsed.is_valid_json is True
+    assert str(fake_record_id) in parsed.dropped_citation_ids
+    assert len(parsed.evidences) == 1
+    cits = parsed.evidences[0].citations
+    assert len(cits) == 3
+
+    # Citation 0: Tài liệu BCTC (chunk_id != None, external_query_record_id is None)
+    assert cits[0].chunk_id == bctc_chunk.chunk_id
+    assert cits[0].external_query_record_id is None
+
+    # Citation 1: Bản ghi CIC (chunk_id is None, external_query_record_id == cic_record_id)
+    assert cits[1].chunk_id is None
+    assert cits[1].external_query_record_id == cic_record_id
+    assert "210,000,000,000 VND" in cits[1].quote_snippet
+
+    # Citation 2: Bản ghi T24 phân giải từ alias "T24" đặt trong ô chunk_id
+    assert cits[2].chunk_id is None
+    assert cits[2].external_query_record_id == t24_record_id
+    assert "130,000,000,000 VND" in cits[2].quote_snippet
+
+
+@pytest.mark.asyncio
+async def test_search_documents_smart_keyword_fallback_tokenized():
+    """Kiểm thử Smart Keyword Fallback trong SearchDocumentsTool:
+    - Khi câu query dài gồm nhiều từ khóa không khớp nguyên cụm ILIKE và embedding=None,
+      _keyword_fallback_search tự động tách từ khóa (loại bỏ hư từ tiếng Việt) và xếp hạng
+      trả về đúng chunk có nhiều từ khóa khớp nhất.
+    """
+    ws_id = uuid.uuid4()
+    content_id = uuid.uuid4()
+    chunk_best_id = uuid.uuid4()
+    chunk_partial_id = uuid.uuid4()
+
+    # Kiểm tra hàm tách từ khóa loại bỏ hư từ tiếng Việt
+    keywords = _extract_search_keywords(
+        "Kiểm tra vốn điều lệ thực góp của chủ sở hữu trong năm 2025 là bao nhiêu?"
+    )
+    assert "vốn" in keywords
+    assert "điều" in keywords
+    assert "lệ" in keywords
+    assert "thực" in keywords
+    assert "góp" in keywords
+    assert "2025" in keywords
+    assert "của" not in keywords
+    assert "bao" not in keywords
+    assert "nhiêu" not in keywords
+
+    chunk_partial = DocumentChunk(
+        chunk_id=chunk_partial_id,
+        content_id=content_id,
+        page_number=1,
+        paragraph_index=0,
+        chunk_text="Doanh thu thuần năm 2025 đạt 520 tỷ đồng.",
+    )
+    chunk_best = DocumentChunk(
+        chunk_id=chunk_best_id,
+        content_id=content_id,
+        page_number=12,
+        paragraph_index=0,
+        chunk_text=(
+            "Thuyết minh Vốn chủ sở hữu: Vốn điều lệ đăng ký là 250 tỷ VND, tuy nhiên "
+            "Vốn góp thực tế của chủ sở hữu tại ngày 31/12/2025 là 180.000.000.000 đồng (180 tỷ VND)."
+        ),
+    )
+
+    class _FakeScalarsResult:
+        def __init__(self, items: list[DocumentChunk]):
+            self._items = items
+
+        def all(self) -> list[DocumentChunk]:
+            return self._items
+
+    session = AsyncMock()
+    # Lần gọi scalars thứ 1 (khớp nguyên chuỗi dài) trả về rỗng; lần gọi thứ 2 (tách từ khóa) trả về 2 ứng viên
+    session.scalars = AsyncMock(
+        side_effect=[
+            _FakeScalarsResult([]),
+            _FakeScalarsResult([chunk_partial, chunk_best]),
+        ]
+    )
+
+    tool = SearchDocumentsTool(ws_id)
+    ranked = await tool._keyword_fallback_search(
+        session,
+        query="Kiểm tra vốn điều lệ thực góp của chủ sở hữu năm 2025 là bao nhiêu",
+        content_ids=[content_id],
+        exclude_chunk_ids=set(),
+        limit=2,
+    )
+
+    assert len(ranked) == 2
+    # Chunk trang 12 chứa nhiều từ khóa ("vốn", "điều", "lệ", "thực", "góp", "chủ", "sở", "hữu", "2025")
+    # phải được xếp hạng lên vị trí số 1 dù có page_number lớn hơn chunk_partial (trang 1)
+    assert ranked[0].chunk_id == chunk_best_id
+    assert ranked[1].chunk_id == chunk_partial_id
+
+
+class _StubQueryCicTool(BaseTool):
+    name = "query_cic"
+    description = "Stub query_cic"
+    parameters = {"type": "object", "properties": {"tax_code": {"type": "string"}}}
+
+    def __init__(self, record_id: uuid.UUID):
+        self.record_id = record_id
+
+    async def run(self, **kwargs: Any) -> ToolResult:
+        quote = (
+            "Báo cáo CIC (MST 0101234567): Điểm tín dụng 720 (Hạng A-), Nhóm nợ 1, "
+            "Tổng dư nợ 210,000,000,000 VND."
+        )
+        src = {
+            "external_query_record_id": str(self.record_id),
+            "record_id": str(self.record_id),
+            "system_code": "CIC",
+            "lookup_key": "0101234567",
+            "summary_quote": quote,
+            "response_status": "SUCCESS",
+        }
+        return ToolResult(
+            content={
+                "record_id": str(self.record_id),
+                "system_code": "CIC",
+                "tax_code": "0101234567",
+                "report": {
+                    "credit_score": 720,
+                    "risk_group": "1",
+                    "total_outstanding_debt_vnd": 210_000_000_000,
+                },
+            },
+            sources=[src],
+        )
+
+
+class _StubQueryT24Tool(BaseTool):
+    name = "query_t24"
+    description = "Stub query_t24"
+    parameters = {"type": "object", "properties": {"cif_code": {"type": "string"}}}
+
+    def __init__(self, record_id: uuid.UUID):
+        self.record_id = record_id
+
+    async def run(self, **kwargs: Any) -> ToolResult:
+        quote = (
+            "Dữ liệu Core Banking T24 (CIF CIF000001): 1 tài khoản, Tổng số dư 12,500,000,000 VND, "
+            "Doanh số ghi Có 12T 130,000,000,000 VND, Số ngày quá hạn 0."
+        )
+        src = {
+            "external_query_record_id": str(self.record_id),
+            "record_id": str(self.record_id),
+            "system_code": "T24",
+            "lookup_key": "CIF000001",
+            "summary_quote": quote,
+            "response_status": "SUCCESS",
+        }
+        return ToolResult(
+            content={
+                "record_id": str(self.record_id),
+                "system_code": "T24",
+                "cif_code": "CIF000001",
+                "summary": {"account_count": 1, "total_balance": "12500000000.00"},
+            },
+            sources=[src],
+        )
+
+
+@pytest.mark.asyncio
+async def test_agent_loop_and_service_end_to_end_with_5_tools_and_polymorphic_db_persistence(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """Kịch bản đối chiếu chéo đa nguồn (5 Tools + LOS Header + Lưu CitationReference đa hình):
+    - Bơm Workspace Context Header (LOS) vào state.messages[0]['content']
+    - Gọi search_documents (dư nợ BCTC 150 tỷ, sinh chunk_id)
+    - Gọi query_cic (dư nợ CIC 210 tỷ, sinh cic_record_id)
+    - Gọi calculate (210 - 150 = 60 tỷ)
+    - complete_run_and_turn() lưu xuống DB cả 2 dòng CitationReference:
+      + 1 dòng có document_chunk_id != None, external_query_record_id = None
+      + 1 dòng có document_chunk_id = None, external_query_record_id != None.
+    """
+    ws_id = uuid.UUID("e19f2cac-ffeb-4940-b7f4-4927658ba9c7")
+    app_id = uuid.UUID("11111111-1111-4111-8111-111111111111")
+    company_id = uuid.UUID("a9c6d1d4-9e61-4046-a831-53169f3bece1")
+    thread_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    turn_id = uuid.uuid4()
+    doc_id = uuid.uuid4()
+    bctc_chunk_id = uuid.uuid4()
+    cic_record_id = uuid.uuid4()
+    t24_record_id = uuid.uuid4()
+
+    ws_entity = Workspace(
+        workspace_id=ws_id,
+        credit_application_id=app_id,
+    )
+    app_entity = CreditApplication(
+        application_id=app_id,
+        company_id=company_id,
+        requested_amount=Decimal("80000000000"),
+        currency="VND",
+        loan_term_months=36,
+        facility_type="hạn mức",
+        has_collateral=True,
+        loan_purpose="Bổ sung vốn lưu động mua phôi thép",
+    )
+    company_entity = Company(
+        company_id=company_id,
+        company_name="Công ty Cổ phần Thép Hoà Bình",
+        company_type="CP",
+        tax_code="0101234567",
+        cif_code="CIF000001",
+        charter_capital=Decimal("250000000000"),
+        legal_representative="Nguyễn Văn An",
+        industry="Sản xuất kim loại",
+    )
+    expected_los_header = format_workspace_context_header(ws_entity, app_entity, company_entity)
+    assert "Công ty Cổ phần Thép Hoà Bình" in expected_los_header
+    assert "0101234567" in expected_los_header
+    assert "CIF000001" in expected_los_header
+
+    turns_db: dict[uuid.UUID, InteractionTurn] = {
+        turn_id: InteractionTurn(
+            turn_id=turn_id,
+            thread_id=thread_id,
+            user_id=user_id,
+            user_query="Đối chiếu tổng dư nợ vay trên BCTC 2025 với báo cáo CIC của Thép Hoà Bình?",
+            status=TurnStatus.PROCESSING,
+            created_at=datetime.now(UTC),
+        )
+    }
+    runs_db: dict[uuid.UUID, InvestigationRun] = {}
+    evidences_db: list[Evidence] = []
+    citations_db: list[Citation] = []
+    citation_refs_db: list[CitationReference] = []
+
+    @asynccontextmanager
+    async def fake_session_scope():
+        yield AsyncMock()
+
+    monkeypatch.setattr(
+        "app.modules.investigation.services.investigation_service.session_scope",
+        fake_session_scope,
+    )
+    monkeypatch.setattr(
+        InvestigationService,
+        "load_workspace_context_header",
+        AsyncMock(return_value=expected_los_header),
+    )
+
+    async def fake_add_run(self, obj: InvestigationRun, *, flush: bool = True):
+        if obj.run_id is None:
+            obj.run_id = uuid.uuid4()
+        obj.created_at = datetime.now(UTC)
+        runs_db[obj.run_id] = obj
+        return obj
+
+    async def fake_get_run_or_raise(self, rid: uuid.UUID):
+        return runs_db[rid]
+
+    async def fake_update_run(self, obj: InvestigationRun, **values):
+        for k, v in values.items():
+            setattr(obj, k, v)
+        return obj
+
+    async def fake_get_turn_or_raise(self, tid: uuid.UUID):
+        return turns_db[tid]
+
+    async def fake_update_turn(self, obj: InteractionTurn, **values):
+        for k, v in values.items():
+            setattr(obj, k, v)
+        return obj
+
+    async def fake_add_evidence(self, obj: Evidence, *, flush: bool = True):
+        if obj.evidence_id is None:
+            obj.evidence_id = uuid.uuid4()
+        evidences_db.append(obj)
+        return obj
+
+    async def fake_add_citation(self, obj: Citation, *, flush: bool = True):
+        if obj.citation_id is None:
+            obj.citation_id = uuid.uuid4()
+        citations_db.append(obj)
+        return obj
+
+    async def fake_add_citation_ref(self, obj: CitationReference, *, flush: bool = True):
+        if obj.source_id is None:
+            obj.source_id = uuid.uuid4()
+        citation_refs_db.append(obj)
+        return obj
+
+    monkeypatch.setattr(InvestigationRunRepository, "add", fake_add_run)
+    monkeypatch.setattr(InvestigationRunRepository, "get_or_raise", fake_get_run_or_raise)
+    monkeypatch.setattr(InvestigationRunRepository, "update", fake_update_run)
+    monkeypatch.setattr(InteractionTurnRepository, "get_or_raise", fake_get_turn_or_raise)
+    monkeypatch.setattr(InteractionTurnRepository, "update", fake_update_turn)
+    monkeypatch.setattr(EvidenceRepository, "add", fake_add_evidence)
+    monkeypatch.setattr(CitationRepository, "add", fake_add_citation)
+    monkeypatch.setattr(CitationReferenceRepository, "add", fake_add_citation_ref)
+
+    captured_run_ids: list[uuid.UUID | None] = []
+
+    def fake_build_5_tools(wid: uuid.UUID, *, run_id: uuid.UUID | None = None) -> list[BaseTool]:
+        captured_run_ids.append(run_id)
+        return [
+            _StubListDocumentsTool(doc_id),
+            _StubSearchDocumentsTool(bctc_chunk_id, doc_id),
+            _StubQueryCicTool(cic_record_id),
+            _StubQueryT24Tool(t24_record_id),
+            CalculateTool(),
+        ]
+
+    monkeypatch.setattr(
+        "app.modules.investigation.services.investigation_service.build_default_tools",
+        fake_build_5_tools,
+    )
+
+    final_output = {
+        "final_answer": (
+            "Tổng dư nợ vay trên hệ thống CIC của **Công ty Cổ phần Thép Hoà Bình** là **210 tỷ đồng**, "
+            "cao hơn **60 tỷ đồng** so với số liệu tự khai trên BCTC 2025 (**150 tỷ đồng**)."
+        ),
+        "insufficient_evidence": False,
+        "evidences": [
+            {
+                "extracted_content": (
+                    "Chênh lệch dư nợ vay giữa CIC (210 tỷ đồng) và BCTC 2025 (150 tỷ đồng) là 60 tỷ đồng."
+                ),
+                "reasoning_notes": "Đối chiếu BCTC 2025 với báo cáo CIC (MST 0101234567) và tính qua calculate.",
+                "confidence_score": 0.99,
+                "citations": [
+                    {
+                        "chunk_id": str(bctc_chunk_id),
+                        "quote_snippet": "Tổng dư nợ vay ngân hàng khai báo trên BCTC là 150 tỷ đồng.",
+                    },
+                    {
+                        "record_id": str(cic_record_id),
+                        "quote_snippet": "Báo cáo CIC (MST 0101234567): Tổng dư nợ 210,000,000,000 VND.",
+                    },
+                ],
+            }
+        ],
+    }
+
+    fake_llm = FakeLLMGateway(
+        [
+            ChatResult(
+                content="<think>Tra cứu dư nợ trên BCTC 2025 và báo cáo CIC theo MST 0101234567.</think>",
+                tool_calls=[
+                    ToolCall(
+                        id="call_search",
+                        name="search_documents",
+                        arguments={"query": "tổng dư nợ vay ngân hàng BCTC 2025"},
+                    ),
+                    ToolCall(
+                        id="call_cic",
+                        name="query_cic",
+                        arguments={"tax_code": "0101234567"},
+                    ),
+                ],
+                finish_reason="tool_calls",
+            ),
+            ChatResult(
+                content="<think>Tính chênh lệch dư nợ giữa CIC (210 tỷ) và BCTC (150 tỷ).</think>",
+                tool_calls=[
+                    ToolCall(
+                        id="call_calc",
+                        name="calculate",
+                        arguments={
+                            "formula_name": "Chênh lệch dư nợ CIC vs BCTC",
+                            "expression": "du_no_cic - du_no_bctc",
+                            "variables": {"du_no_cic": 210, "du_no_bctc": 150},
+                            "unit": "tỷ VND",
+                        },
+                    )
+                ],
+                finish_reason="tool_calls",
+            ),
+            FakeLLMGateway.answer(json.dumps(final_output, ensure_ascii=False)),
+        ]
+    )
+
+    svc = InvestigationService(llm=fake_llm)
+    base_messages = build_shared_prefix_messages(
+        SYSTEM_PROMPT, [], turns_db[turn_id].user_query
+    )
+
+    events = [
+        ev
+        async for ev in svc.execute_step0_for_turn(
+            turn_id=turn_id,
+            workspace_id=ws_id,
+            query=turns_db[turn_id].user_query,
+            base_messages=base_messages,
+        )
+    ]
+
+    assert events[0]["type"] == "run_started"
+    assert events[-1]["type"] == "final"
+    assert events[-1]["termination"] == TerminationReason.GOAL_REACHED.value
+
+    run_id = uuid.UUID(events[-1]["run_id"])
+    assert captured_run_ids == [run_id]
+
+    # Xác nhận LOS Header đã được gắn vào message system của LLM
+    sys_msg_content = fake_llm.calls[0]["messages"][0]["content"]
+    assert "### [THÔNG TIN HỒ SƠ TÍN DỤNG HIỆN TẠI (HỆ THỐNG LOS)]" in sys_msg_content
+    assert "Công ty Cổ phần Thép Hoà Bình" in sys_msg_content
+    assert "0101234567" in sys_msg_content
+    assert len(fake_llm.calls[0]["tools"]) == 5
+
+    # Xác nhận lưu DB đa hình: 1 Evidence -> 2 Citations -> 2 CitationReferences (1 chunk XOR 1 external record)
+    assert len(evidences_db) == 1
+    assert len(citations_db) == 2
+    assert len(citation_refs_db) == 2
+
+    ref_chunk = next(r for r in citation_refs_db if r.document_chunk_id is not None)
+    ref_ext = next(r for r in citation_refs_db if r.external_query_record_id is not None)
+
+    assert ref_chunk.document_chunk_id == bctc_chunk_id
+    assert ref_chunk.external_query_record_id is None
+
+    assert ref_ext.external_query_record_id == cic_record_id
+    assert ref_ext.document_chunk_id is None
+
