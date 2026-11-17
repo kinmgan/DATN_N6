@@ -14,6 +14,7 @@ from app.core.enums import DocumentProcessingStatus
 from app.infrastructure.document_processing import (
     Embedder,
     OcrEngine,
+    ProgressCallback,
     chunk_blocks,
     get_embedder,
     get_ocr_engine,
@@ -66,7 +67,13 @@ class IngestionService:
             self._ocr = get_ocr_engine()
         return self._ocr
 
-    async def ingest(self, content_id: uuid.UUID, *, skip_if_indexed: bool = False) -> int:
+    async def ingest(
+        self,
+        content_id: uuid.UUID,
+        *,
+        skip_if_indexed: bool = False,
+        on_progress: ProgressCallback | None = None,
+    ) -> int:
         """Trả số chunk đã lập chỉ mục. `skip_if_indexed=True`: bỏ qua nếu tài liệu đã INDEXED."""
         s = get_settings()
         content = await self.contents.get_or_raise(content_id)
@@ -79,7 +86,11 @@ class IngestionService:
         data = await self.storage.get_object(content.raw_storage_uri)
 
         # 1. OCR / trích xuất văn bản (CPU-bound -> engine tự chạy trong thread)
-        result = await self.ocr.extract(data, content.mime_type)
+        try:
+            result = await self.ocr.extract(data, content.mime_type, on_progress=on_progress)
+        except TypeError:
+            # Tương thích với engine giả trong test không nhận tham số on_progress
+            result = await self.ocr.extract(data, content.mime_type)
 
         # 2. Lưu raw text chuẩn hóa (JSON có tọa độ + bảng) và bản text thuần
         raw_doc = result.to_raw_document()

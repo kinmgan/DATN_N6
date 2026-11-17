@@ -45,7 +45,7 @@ export function ApplicationFilterBar({
                 onSearchChange('')
               }
             }}
-            placeholder="Tìm kiếm theo id, tên cty"
+            placeholder="Tìm kiếm theo tên doanh nghiệp, mã số thuế..."
             className="w-full pl-4 pr-10 py-2.5 rounded-lg bg-page border border-line text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition shadow-2xs"
           />
           <button
@@ -80,7 +80,7 @@ export function ApplicationFilterBar({
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold border border-line bg-page text-heading hover:bg-surface transition shadow-2xs disabled:opacity-50 cursor-pointer"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-brand' : 'text-muted'}`} />
-          Refresh
+          Làm mới
         </button>
 
         {onSyncLos && (

@@ -21,7 +21,7 @@ export function UserFilterBar({ filters, onChange }: Props) {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
         <input
           type="text"
-          placeholder="Tìm username hoặc email…"
+          placeholder="Tìm theo tên đăng nhập hoặc email…"
           value={filters.search ?? ''}
           onChange={(e) => onChange({ ...filters, search: e.target.value || undefined, offset: 0 })}
           className="w-full pl-9 pr-3 py-2 rounded-lg bg-page border border-line text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition"
@@ -37,8 +37,8 @@ export function UserFilterBar({ filters, onChange }: Props) {
         className="px-3 py-2 rounded-lg bg-page border border-line text-sm text-heading focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
       >
         <option value="">Tất cả vai trò</option>
-        <option value="ADMIN">ADMIN</option>
-        <option value="ANALYST">ANALYST</option>
+        <option value="ADMIN">Quản trị viên</option>
+        <option value="ANALYST">Chuyên viên thẩm định</option>
       </select>
 
       {/* Status filter */}

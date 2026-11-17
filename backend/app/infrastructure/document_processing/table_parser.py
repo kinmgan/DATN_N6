@@ -108,27 +108,52 @@ def extract_pdf_tables(page: Any, *, min_rows: int = 2, min_cols: int = 2) -> li
         if n_rows < min_rows or n_cols < min_cols:
             continue
         rows_meta = getattr(tab, "rows", None) or []
-        cells: list[TableCell] = []
+        raw_grid: list[list[tuple[str, Box | None]]] = []
         for ri, row in enumerate(matrix):
             row_boxes = getattr(rows_meta[ri], "cells", None) if ri < len(rows_meta) else None
+            row_items: list[tuple[str, Box | None]] = []
             for ci, value in enumerate(row):
+                cbox_raw = row_boxes[ci] if row_boxes and ci < len(row_boxes) else None
+                cbox: Box | None = tuple(float(v) for v in cbox_raw) if cbox_raw else None  # type: ignore[assignment]
                 if value is None:  # ô bị gộp (merged) - phần text nằm ở ô gốc
+                    row_items.append(("", None))
                     continue
-                cbox = row_boxes[ci] if row_boxes and ci < len(row_boxes) else None
-                cells.append(
-                    TableCell(
-                        row=ri,
-                        col=ci,
-                        text=" ".join(str(value).split()),
-                        box=tuple(float(v) for v in cbox) if cbox else None,  # type: ignore[arg-type]
-                    )
-                )
+                cell_text = ""
+                if cbox is not None and hasattr(page, "get_text"):
+                    try:
+                        cell_text = " ".join(str(page.get_text("text", clip=cbox) or "").split())
+                    except Exception:  # noqa: BLE001
+                        cell_text = ""
+                if not cell_text:
+                    cell_text = " ".join(str(value).split())
+                row_items.append((cell_text, cbox))
+            raw_grid.append(row_items)
+
+        # Loại bỏ các cột rỗng hoàn toàn (do PyMuPDF tách nét kẻ dọc dày 1-2pt thành cột ảo)
+        active_cols = [
+            ci
+            for ci in range(n_cols)
+            if any(ci < len(r) and r[ci][0] for r in raw_grid)
+        ]
+        if len(active_cols) < min_cols:
+            continue
+
+        cells: list[TableCell] = []
+        for ri, r_items in enumerate(raw_grid):
+            for new_ci, old_ci in enumerate(active_cols):
+                if old_ci >= len(r_items):
+                    continue
+                txt, cbox = r_items[old_ci]
+                if not txt and cbox is None:
+                    continue
+                cells.append(TableCell(row=ri, col=new_ci, text=txt, box=cbox))
+
         if not any(c.text for c in cells):
             continue
         tables.append(
             TableData(
                 n_rows=n_rows,
-                n_cols=n_cols,
+                n_cols=len(active_cols),
                 box=tuple(float(v) for v in tab.bbox),  # type: ignore[arg-type]
                 cells=cells,
                 source="pdf",

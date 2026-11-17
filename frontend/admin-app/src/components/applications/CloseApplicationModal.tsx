@@ -43,7 +43,6 @@ export function CloseApplicationModal({
             </div>
             <div>
               <h3 className="font-bold font-heading text-heading">Xác nhận đóng hồ sơ vay</h3>
-              <p className="text-xs font-mono text-red-600 break-all">{application.application_id}</p>
             </div>
           </div>
           <button
@@ -64,15 +63,8 @@ export function CloseApplicationModal({
             <strong className="text-heading">{application.company_name}</strong>?
           </p>
 
-          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-1">
-            <p className="font-semibold text-red-800">Lưu ý quan trọng:</p>
-            <p>
-              • Trạng thái hồ sơ sẽ chuyển sang <span className="font-mono font-bold">CLOSED</span>.
-            </p>
-            <p>
-              • Nếu hồ sơ đã có Workspace, Workspace cũng sẽ bị đóng và chuyên viên thẩm định sẽ không
-              thể truy cập hoặc thao tác tiếp.
-            </p>
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+            Sau khi đóng, hồ sơ và không gian thẩm định sẽ ngừng hoạt động, chuyên viên không thể tiếp tục thao tác.
           </div>
 
           <div className="space-y-1.5">

@@ -17,13 +17,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any, Protocol
 
 from app.core.config import get_settings
-from app.core.exceptions import UnsupportedDocumentError
+from app.core.exceptions import OcrEngineUnavailableError, UnsupportedDocumentError
 from app.infrastructure.document_processing.layout import (
     Box,
     TextLine,
@@ -44,6 +46,58 @@ from app.infrastructure.document_processing.table_parser import (
 logger = logging.getLogger(__name__)
 
 RAW_SCHEMA_VERSION = "1.0"
+ProgressCallback = Callable[[int, int], None]
+
+_UNEXPECTED_KWARG_RE = re.compile(r"unexpected keyword argument '(\w+)'")
+_CJK_AND_NOISE_RE = re.compile(
+    r"[\u2e80-\u2fff\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+    r"★☆※●◆■□▲△▼▽]+"
+)
+_CA_SIG_RE = re.compile(
+    r"(?:digitally\s*signed|oid\.0\.9\.2342|\bdn\s*:|\bmst\s*:\s*\d|"
+    r"ký\s+bởi\s*:|ky\s+boi\s*:|chữ\s+ký\s+số|chu\s+ky\s+so|adbe\.pkcs7)",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+class OcrCancelledError(Exception):
+    """Tác vụ OCR bị hủy giữa chừng (cooperative cancellation)."""
+
+
+def _clean_ocr_text(text: str, lang: str = "vi") -> str:
+    """Loại bỏ ký tự CJK/nhiễu con dấu khi OCR văn bản tiếng Việt và chuẩn hóa khoảng trắng."""
+    if not text:
+        return ""
+    cleaned = _CJK_AND_NOISE_RE.sub(" ", text) if lang == "vi" else text
+    return " ".join(cleaned.split())
+
+
+def _is_ca_signature_text(text: str) -> bool:
+    return bool(_CA_SIG_RE.search(text or ""))
+
+
+def _is_companion_seal_box(box: Box, sig_boxes: list[Box]) -> bool:
+    """Khung tên công ty/con dấu nhỏ nằm ngay cạnh khung chữ ký số CA."""
+    bw = box[2] - box[0]
+    bh = box[3] - box[1]
+    if bw <= 0 or bh <= 0 or bw > 160 or bh > 120:
+        return False
+    for sb in sig_boxes:
+        v_overlap = min(box[3], sb[3]) - max(box[1], sb[1])
+        h_gap = max(0.0, max(box[0] - sb[2], sb[0] - box[2]))
+        if v_overlap >= -10.0 and h_gap <= 40.0:
+            return True
+    return False
+
+
+def _is_narrow_seal_block(box: Box, text: str) -> bool:
+    """Khung con dấu/tên đơn vị hẹp nhiều dòng ngắn (예: 'CONG TY\\nCO PHAN\\nNAM VIET')."""
+    bw = box[2] - box[0]
+    bh = box[3] - box[1]
+    if bw <= 0 or bh <= 0 or bw > 100 or bh > 100 or len(text) > 50:
+        return False
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    return len(lines) >= 2 and all(len(ln) <= 18 for ln in lines)
 
 IMAGE_MIME_TYPES: dict[str, str] = {
     "image/png": "png",
@@ -171,31 +225,68 @@ class PaddleOcrModel:
 
     name = "paddleocr"
 
-    def __init__(self, lang: str = "vi", device: str = "cpu"):
+    def __init__(
+        self,
+        lang: str = "vi",
+        device: str = "cpu",
+        *,
+        enable_mkldnn: bool = False,
+        ocr_version: str | None = "PP-OCRv5",
+    ):
         self.lang = lang
         self.device = device
+        self.enable_mkldnn = enable_mkldnn
+        self.ocr_version = ocr_version
         self._ocr: Any = None
+        self._init_error: Exception | None = None
         self._lock = threading.Lock()
+
+    def _build_kwargs(self) -> dict[str, Any]:
+        kw: dict[str, Any] = {
+            "lang": self.lang,
+            "device": self.device,
+            "enable_mkldnn": self.enable_mkldnn,
+            "use_doc_orientation_classify": False,
+            "use_doc_unwarping": False,
+            "use_textline_orientation": True,
+        }
+        if self.ocr_version:
+            kw["ocr_version"] = self.ocr_version
+        return kw
+
+    @staticmethod
+    def _create(paddle_cls: Any, kwargs: dict[str, Any]) -> Any:
+        candidate = dict(kwargs)
+        while True:
+            try:
+                return paddle_cls(**candidate)
+            except TypeError as e:
+                m = _UNEXPECTED_KWARG_RE.search(str(e))
+                if m and m.group(1) in candidate:
+                    bad_kw = m.group(1)
+                    logger.warning("ocr_kwarg_unsupported", extra={"kwarg": bad_kw})
+                    candidate.pop(bad_kw, None)
+                    continue
+                raise
 
     def _load(self) -> Any:
         if self._ocr is not None:
             return self._ocr
+        if self._init_error is not None:
+            raise UnsupportedDocumentError(
+                "Chưa cài PaddleOCR cho OCR ảnh/PDF scan. Cài: pip install '.[ocr]'"
+            ) from self._init_error
         try:
             from paddleocr import PaddleOCR
         except Exception as e:  # ImportError hoặc lỗi khởi tạo paddle
+            self._init_error = e
             raise UnsupportedDocumentError(
                 "Chưa cài PaddleOCR cho OCR ảnh/PDF scan. Cài: pip install '.[ocr]'"
             ) from e
         try:
-            self._ocr = PaddleOCR(
-                lang=self.lang,
-                device=self.device,
-                use_doc_orientation_classify=False,
-                use_doc_unwarping=False,
-                use_textline_orientation=True,
-            )
+            self._ocr = self._create(PaddleOCR, self._build_kwargs())
         except Exception as e:
-            raise UnsupportedDocumentError(f"Không khởi tạo được PaddleOCR: {e}") from e
+            raise OcrEngineUnavailableError(f"Không khởi tạo được PaddleOCR: {e}") from e
         logger.info("ocr_model_loaded", extra={"engine": self.name, "lang": self.lang, "device": self.device})
         return self._ocr
 
@@ -219,9 +310,12 @@ class PaddleOcrModel:
             texts = list(data.get("rec_texts") or [])
             scores = list(data.get("rec_scores") or [])
             boxes = data.get("rec_boxes")
-            polys = data.get("rec_polys") or data.get("dt_polys")
+            polys = data.get("rec_polys")
+            if polys is None:
+                polys = data.get("dt_polys")
             for i, text in enumerate(texts):
-                if not text or not str(text).strip():
+                cleaned = _clean_ocr_text(str(text or ""), self.lang)
+                if not cleaned:
                     continue
                 if boxes is not None and i < len(boxes):
                     box: Box = tuple(float(v) for v in list(boxes[i])[:4])  # type: ignore[assignment]
@@ -230,7 +324,7 @@ class PaddleOcrModel:
                 else:
                     continue
                 conf = float(scores[i]) if i < len(scores) else None
-                lines.append(TextLine(text=str(text).strip(), box=box, confidence=conf))
+                lines.append(TextLine(text=cleaned, box=box, confidence=conf))
         return lines
 
 
@@ -245,14 +339,20 @@ def _paddle_result_dict(res: Any) -> dict[str, Any]:
 
 
 @lru_cache
-def get_paddle_model(lang: str, device: str) -> PaddleOcrModel:
-    return PaddleOcrModel(lang=lang, device=device)
+def get_paddle_model(lang: str, device: str, enable_mkldnn: bool = False) -> PaddleOcrModel:
+    return PaddleOcrModel(lang=lang, device=device, enable_mkldnn=enable_mkldnn)
 
 
 # =========================================================================== engines
 class OcrEngine(Protocol):
     def supports(self, mime_type: str) -> bool: ...
-    async def extract(self, data: bytes, mime_type: str) -> OcrResult: ...
+    async def extract(
+        self,
+        data: bytes,
+        mime_type: str,
+        *,
+        on_progress: ProgressCallback | None = None,
+    ) -> OcrResult: ...
 
 
 @dataclass(slots=True)
@@ -263,6 +363,7 @@ class OcrOptions:
     min_text_chars_per_page: int = 20
     max_ocr_pages: int = 300
     detect_tables: bool = True
+    lang: str = "vi"
 
     @classmethod
     def from_settings(cls) -> OcrOptions:
@@ -274,6 +375,7 @@ class OcrOptions:
             min_text_chars_per_page=s.ocr_min_text_chars_per_page,
             max_ocr_pages=s.ocr_max_pages,
             detect_tables=s.ocr_detect_tables,
+            lang=s.ocr_lang,
         )
 
 
@@ -312,9 +414,16 @@ class _DocumentExtractor:
 
     # ---- text layer -------------------------------------------------------
     def text_layer_blocks(self, page: Any) -> list[_PageBlock]:
-        tables = extract_pdf_tables(page) if self.opts.detect_tables else []
+        raw_tables = extract_pdf_tables(page) if self.opts.detect_tables else []
+        tables: list[TableData] = []
+        sig_boxes: list[Box] = []
+        for t in raw_tables:
+            if _is_ca_signature_text(t.to_markdown()):
+                sig_boxes.append(t.box)
+            else:
+                tables.append(t)
         table_boxes = [t.box for t in tables]
-        text_blocks: list[_PageBlock] = []
+        raw_candidates: list[tuple[Box, str]] = []
         for x0, y0, x1, y1, text, _no, btype in page.get_text("blocks"):
             text = (text or "").strip()
             if btype != 0 or not text:
@@ -322,7 +431,22 @@ class _DocumentExtractor:
             box = (float(x0), float(y0), float(x1), float(y1))
             if any(box_center_inside(box, tb) for tb in table_boxes):
                 continue  # chữ trong bảng đã nằm trong TableData
-            text_blocks.append(_PageBlock(box, text))
+            if _is_ca_signature_text(text):
+                sig_boxes.append(box)
+                continue
+            raw_candidates.append((box, text))
+
+        filtered = [
+            (box, text)
+            for box, text in raw_candidates
+            if not (sig_boxes and _is_companion_seal_box(box, sig_boxes))
+        ]
+        # Nếu trang chỉ toàn khung con dấu nhỏ (không đủ chữ của văn bản thật), bỏ khung con dấu để chạy OCR
+        non_seal_chars = sum(len(text) for box, text in filtered if not _is_narrow_seal_block(box, text))
+        if non_seal_chars < self.opts.min_text_chars_per_page:
+            filtered = [(box, text) for box, text in filtered if not _is_narrow_seal_block(box, text)]
+
+        text_blocks = [_PageBlock(box, text) for box, text in filtered]
         return _merge_tables_into_flow(text_blocks, [_table_block(t) for t in tables])
 
     # ---- OCR ----------------------------------------------------------------
@@ -350,11 +474,15 @@ class _DocumentExtractor:
             raise UnsupportedDocumentError("OCR đang tắt (OCR_ENGINE=none) - không đọc được trang ảnh/scan.")
         image, sx, sy = self.render(page, native=native)
         w, h = page.rect.width, page.rect.height
-        lines = [
-            TextLine(ln.text, clamp_box(scale_box(ln.box, sx, sy), w, h), ln.confidence)
-            for ln in self.model.recognize(image)
-            if ln.text.strip() and (ln.confidence is None or ln.confidence >= self.opts.min_confidence)
-        ]
+        lines: list[TextLine] = []
+        for ln in self.model.recognize(image):
+            cleaned = _clean_ocr_text(ln.text, self.opts.lang)
+            if not cleaned:
+                continue
+            if ln.confidence is not None and ln.confidence < self.opts.min_confidence:
+                continue
+            lines.append(TextLine(cleaned, clamp_box(scale_box(ln.box, sx, sy), w, h), ln.confidence))
+
         if self.opts.detect_tables:
             tables, rest = detect_tables_from_lines(lines)
         else:
@@ -368,11 +496,22 @@ class _DocumentExtractor:
         return sorted(blocks, key=lambda b: (round(b.box[1], 1), b.box[0]))
 
     # ---- document -------------------------------------------------------------
-    def extract(self, doc: Any, *, force_ocr: bool, engine_name: str) -> OcrResult:
+    def extract(
+        self,
+        doc: Any,
+        *,
+        force_ocr: bool,
+        engine_name: str,
+        cancel_event: threading.Event | None = None,
+        on_progress: ProgressCallback | None = None,
+    ) -> OcrResult:
         blocks: list[OcrBlock] = []
         pages: list[OcrPage] = []
         ocr_pages = 0
+        total_pages = doc.page_count
         for page in doc:
+            if cancel_event is not None and cancel_event.is_set():
+                raise OcrCancelledError("Tác vụ OCR đã bị hủy giữa các trang.")
             pno = page.number + 1
             w, h = float(page.rect.width), float(page.rect.height)
             meta = OcrPage(page_number=pno, width=round(w, 2), height=round(h, 2))
@@ -389,9 +528,15 @@ class _DocumentExtractor:
                         ocr_pages += 1
                         if sum(len(b.text) for b in ocr_result) >= n_chars:
                             page_blocks, source = ocr_result, "ocr"
+                    except (OcrEngineUnavailableError, OcrCancelledError, asyncio.CancelledError):
+                        raise
                     except UnsupportedDocumentError as e:
                         meta.warnings.append(str(e))
                         logger.warning("ocr_page_skipped", extra={"page": pno, "reason": str(e)})
+                    except Exception as e:  # noqa: BLE001
+                        reason = f"{type(e).__name__}: {e}"
+                        meta.warnings.append(reason)
+                        logger.warning("ocr_page_failed", extra={"page": pno, "reason": reason})
 
             meta.extraction = source if page_blocks else "skipped"
             for idx, b in enumerate(page_blocks):
@@ -408,6 +553,11 @@ class _DocumentExtractor:
                     )
                 )
             pages.append(meta)
+            if on_progress is not None:
+                try:
+                    on_progress(pno, total_pages)
+                except Exception:  # noqa: BLE001
+                    pass
 
         page_count = doc.page_count
         if page_count and not blocks:
@@ -428,10 +578,26 @@ class PdfEngine:
     def supports(self, mime_type: str) -> bool:
         return mime_type == "application/pdf"
 
-    async def extract(self, data: bytes, mime_type: str) -> OcrResult:
-        return await asyncio.to_thread(self._extract_sync, data)
+    async def extract(
+        self,
+        data: bytes,
+        mime_type: str,
+        *,
+        on_progress: ProgressCallback | None = None,
+    ) -> OcrResult:
+        cancel_event = threading.Event()
+        try:
+            return await asyncio.to_thread(self._extract_sync, data, cancel_event, on_progress)
+        except asyncio.CancelledError:
+            cancel_event.set()
+            raise
 
-    def _extract_sync(self, data: bytes) -> OcrResult:
+    def _extract_sync(
+        self,
+        data: bytes,
+        cancel_event: threading.Event | None = None,
+        on_progress: ProgressCallback | None = None,
+    ) -> OcrResult:
         import pymupdf
 
         try:
@@ -439,7 +605,13 @@ class PdfEngine:
         except Exception as e:
             raise UnsupportedDocumentError(f"PDF hỏng hoặc không đọc được: {e}") from e
         with doc:
-            return self._extractor.extract(doc, force_ocr=False, engine_name="pymupdf")
+            return self._extractor.extract(
+                doc,
+                force_ocr=False,
+                engine_name="pymupdf",
+                cancel_event=cancel_event,
+                on_progress=on_progress,
+            )
 
 
 # Giữ tên cũ cho mã đang import.
@@ -455,27 +627,63 @@ class ImageEngine:
     def supports(self, mime_type: str) -> bool:
         return mime_type in IMAGE_MIME_TYPES
 
-    async def extract(self, data: bytes, mime_type: str) -> OcrResult:
-        return await asyncio.to_thread(self._extract_sync, data, mime_type)
+    async def extract(
+        self,
+        data: bytes,
+        mime_type: str,
+        *,
+        on_progress: ProgressCallback | None = None,
+    ) -> OcrResult:
+        cancel_event = threading.Event()
+        try:
+            return await asyncio.to_thread(self._extract_sync, data, mime_type, cancel_event, on_progress)
+        except asyncio.CancelledError:
+            cancel_event.set()
+            raise
 
-    def _extract_sync(self, data: bytes, mime_type: str) -> OcrResult:
+    def _extract_sync(
+        self,
+        data: bytes,
+        mime_type: str,
+        cancel_event: threading.Event | None = None,
+        on_progress: ProgressCallback | None = None,
+    ) -> OcrResult:
         import pymupdf
 
         try:
             doc = pymupdf.open(stream=data, filetype=IMAGE_MIME_TYPES[mime_type])
+            if doc.page_count:
+                doc.load_page(0)
         except Exception as e:
             raise UnsupportedDocumentError(f"Ảnh hỏng hoặc không đọc được: {e}") from e
         with doc:
-            return self._extractor.extract(doc, force_ocr=True, engine_name="image")
+            return self._extractor.extract(
+                doc,
+                force_ocr=True,
+                engine_name="image",
+                cancel_event=cancel_event,
+                on_progress=on_progress,
+            )
 
 
 class PlainTextEngine:
     def supports(self, mime_type: str) -> bool:
         return mime_type.startswith("text/")
 
-    async def extract(self, data: bytes, mime_type: str) -> OcrResult:
+    async def extract(
+        self,
+        data: bytes,
+        mime_type: str,
+        *,
+        on_progress: ProgressCallback | None = None,
+    ) -> OcrResult:
         text = data.decode("utf-8", errors="replace")
         paras = [p.strip() for p in text.replace("\r\n", "\n").split("\n\n") if p.strip()]
+        if on_progress is not None:
+            try:
+                on_progress(1, 1)
+            except Exception:  # noqa: BLE001
+                pass
         return OcrResult(
             page_count=1,
             blocks=[
@@ -493,11 +701,17 @@ class CompositeOcrEngine:
     def supports(self, mime_type: str) -> bool:
         return any(e.supports(_base_mime(mime_type)) for e in self._engines)
 
-    async def extract(self, data: bytes, mime_type: str) -> OcrResult:
+    async def extract(
+        self,
+        data: bytes,
+        mime_type: str,
+        *,
+        on_progress: ProgressCallback | None = None,
+    ) -> OcrResult:
         mime = _base_mime(mime_type)
         for e in self._engines:
             if e.supports(mime):
-                return await e.extract(data, mime)
+                return await e.extract(data, mime, on_progress=on_progress)
         raise UnsupportedDocumentError(f"Chưa hỗ trợ định dạng {mime_type}")
 
 
@@ -509,7 +723,7 @@ def _base_mime(mime_type: str) -> str:
 def get_ocr_engine(model: OcrModel | None = None, opts: OcrOptions | None = None) -> OcrEngine:
     """Engine tổng hợp theo cấu hình. `model` để tiêm model OCR khác (hoặc model giả trong test)."""
     s = get_settings()
-    if model is None and s.ocr_engine == "paddle":
-        model = get_paddle_model(s.ocr_lang, s.ocr_device)
+    if model is None and s.ocr_engine == "paddle" and s.env != "test":
+        model = get_paddle_model(s.ocr_lang, s.ocr_device, s.ocr_enable_mkldnn)
     opts = opts or OcrOptions.from_settings()
     return CompositeOcrEngine([PdfEngine(model, opts), ImageEngine(model, opts), PlainTextEngine()])

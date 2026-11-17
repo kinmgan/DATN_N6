@@ -3,15 +3,38 @@
  * Ánh xạ 1-1 với backend CreditApplicationController
  */
 
-import type { ApplicationStatus, WorkspaceStatus } from '@shared/index'
+import type {
+  ApplicationStatus,
+  DocumentProcessingStatus,
+  WorkspaceStatus,
+} from '@shared/index'
 import { ADMIN_ACCESS_TOKEN_KEY, apiClient } from '@/lib/api-client'
 
 export interface WorkspaceRealtimeEvent {
-  type: 'workspace_ready' | 'connected'
+  type: 'workspace_ready' | 'workspace_progress' | 'workspace_failed' | 'connected'
   workspace_id?: string
   application_id?: string | null
   workspace_status?: WorkspaceStatus
   title?: string
+  step?: string
+  error_message?: string | null
+  has_failures?: boolean
+  total_documents?: number
+  indexed_documents?: number
+  failed_documents?: number
+  pending_documents?: number
+}
+
+export interface ApplicationDocumentItem {
+  doc_id: string
+  content_id: string | null
+  doc_title: string
+  document_type: string | null
+  source_url: string
+  status: DocumentProcessingStatus
+  page_count: number | null
+  error_message: string | null
+  synced_at: string
 }
 
 export interface CreditApplicationListItem {
@@ -32,6 +55,12 @@ export interface CreditApplicationListItem {
   workspace_status: WorkspaceStatus | null
   assigned_analyst_id: string | null
   assigned_analyst_name: string | null
+  total_documents?: number
+  indexed_documents?: number
+  failed_documents?: number
+  pending_documents?: number
+  processing_step?: string | null
+  processing_error?: string | null
 }
 
 export interface CreditApplicationDetail extends CreditApplicationListItem {
@@ -48,6 +77,14 @@ export interface CreditApplicationDetail extends CreditApplicationListItem {
     established_date: string | null
   }
   source_document_count: number
+  documents?: ApplicationDocumentItem[]
+}
+
+export interface RetryApplicationResult {
+  application_id: string
+  workspace_id: string
+  workspace_status: WorkspaceStatus
+  message: string
 }
 
 export interface ProcessResult {
@@ -117,6 +154,17 @@ export const applicationsService = {
   // Giữ alias tương thích
   process: async (applicationId: string, analystId?: string): Promise<ProcessResult> => {
     return applicationsService.processApplication(applicationId, analystId)
+  },
+
+  retryProcessing: async (
+    applicationId: string,
+    docId?: string
+  ): Promise<RetryApplicationResult> => {
+    const { data } = await apiClient.post<RetryApplicationResult>(
+      `/credit/applications/${applicationId}/retry`,
+      docId ? { doc_id: docId } : {}
+    )
+    return data
   },
 
   close: async (applicationId: string, reason?: string): Promise<CreditApplicationDetail> => {

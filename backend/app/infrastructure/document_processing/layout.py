@@ -10,10 +10,20 @@ Quy ước tọa độ (chuẩn hóa cho toàn hệ thống, phục vụ trích 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from statistics import median
 from typing import Any
+
+_SECTION_START_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:dieu|điều|khoan|khoản|muc|mục|chuong|chương|phan|phần)\s+\d+"
+    r"|(?:[IVXLC]{1,6}|\d{1,3})\s*[\.\)]\s+\S"
+    r"|[a-zđ]\s*\)\s+\S"
+    r")",
+    re.IGNORECASE,
+)
 
 Box = tuple[float, float, float, float]  # (x0, y0, x1, y1)
 
@@ -168,7 +178,12 @@ def group_lines_into_paragraphs(
     for prev, cur in zip(row_lines, row_lines[1:], strict=False):
         gap = cur.y0 - prev.y1
         x_overlap = min(prev.x1, cur.x1) - max(prev.x0, cur.x0)
-        same_para = gap < gap_factor * med_h and x_overlap > -indent_tolerance * med_h
+        starts_new_section = bool(_SECTION_START_RE.match(cur.text))
+        same_para = (
+            not starts_new_section
+            and gap < gap_factor * med_h
+            and x_overlap > -indent_tolerance * med_h
+        )
         if same_para:
             paragraphs[-1].append(cur)
         else:

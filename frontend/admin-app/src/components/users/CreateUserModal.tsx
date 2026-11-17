@@ -113,8 +113,8 @@ export function CreateUserModal({ onClose, onCreated }: Props) {
           value={form.role}
           onChange={(e) => set('role', e.target.value as UserRole)}
         >
-          <option value="ANALYST">ANALYST – Chuyên viên thẩm định</option>
-          <option value="ADMIN">ADMIN – Quản trị viên</option>
+          <option value="ANALYST">Chuyên viên thẩm định</option>
+          <option value="ADMIN">Quản trị viên</option>
         </Select>
 
         <div className="flex justify-end gap-2 pt-2">

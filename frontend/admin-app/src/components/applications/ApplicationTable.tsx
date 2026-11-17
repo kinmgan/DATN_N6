@@ -101,20 +101,55 @@ export function ApplicationTable({
                     </div>
                   )}
                   {item.status === 'IN_PROCESSING' && (
-                    <div className="space-y-1">
+                    <div className="space-y-1 flex flex-col items-center">
                       <div className="font-semibold text-heading group-hover:text-brand transition">
                         IN_PROCESSING
                       </div>
                       {item.workspace_status === 'CREATED' && (
-                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/10 text-amber-600 border border-amber-500/30">
-                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                          WS: CREATED
-                        </div>
+                        <>
+                          {(item.failed_documents ?? 0) > 0 && (item.pending_documents ?? 0) === 0 && (item.indexed_documents ?? 0) === 0 ? (
+                            <div
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono bg-red-500/10 text-red-600 border border-red-500/30"
+                              title={item.processing_error || 'Lỗi xử lý toàn bộ tài liệu'}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                              WS: ERROR ({item.failed_documents}/{item.total_documents || item.failed_documents})
+                            </div>
+                          ) : (
+                            <div
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/10 text-amber-600 border border-amber-500/30"
+                              title={item.processing_step || 'Đang xử lý tài liệu'}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                              WS: CREATED
+                              {(item.total_documents ?? 0) > 0 && (
+                                <span>
+                                  ({(item.indexed_documents ?? 0) + (item.failed_documents ?? 0)}/{item.total_documents})
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </>
                       )}
                       {item.workspace_status === 'READY' && (
-                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono bg-brand/10 text-brand border border-brand/30">
-                          <span className="w-1.5 h-1.5 rounded-full bg-brand" />
-                          WS: READY
+                        <div className="flex flex-col items-center gap-1">
+                          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono bg-brand/10 text-brand border border-brand/30">
+                            <span className="w-1.5 h-1.5 rounded-full bg-brand" />
+                            WS: READY
+                            {(item.total_documents ?? 0) > 0 && (
+                              <span>
+                                ({item.indexed_documents ?? 0}/{item.total_documents})
+                              </span>
+                            )}
+                          </div>
+                          {(item.failed_documents ?? 0) > 0 && (
+                            <span
+                              className="text-[10px] font-medium text-amber-600"
+                              title={item.processing_error || 'Có tài liệu lỗi cần kiểm tra'}
+                            >
+                              ⚠ {item.failed_documents} tệp lỗi
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>
@@ -128,27 +163,35 @@ export function ApplicationTable({
 
                 {/* Thao tác */}
                 <td className="py-4 px-5 text-center" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center justify-center gap-2">
+                  {isClosed ? (
                     <button
                       type="button"
                       onClick={() => onSelect(item)}
-                      disabled={isClosed}
-                      title={isClosed ? 'Hồ sơ đã đóng' : 'Xem chi tiết & Xử lý hồ sơ'}
-                      className="px-3.5 py-1.5 rounded text-xs font-bold bg-brand text-brand-foreground hover:bg-brand-hover transition shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      className="px-3.5 py-1.5 rounded text-xs font-medium border border-line bg-surface text-body hover:text-heading transition cursor-pointer"
                     >
-                      Xử lý
+                      Chi tiết
                     </button>
+                  ) : (
+                    <div className="flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelect(item)}
+                        title="Xem chi tiết & Xử lý hồ sơ"
+                        className="px-3.5 py-1.5 rounded text-xs font-bold bg-brand text-brand-foreground hover:bg-brand-hover transition shadow-2xs cursor-pointer"
+                      >
+                        Xử lý
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => onClose(item)}
-                      disabled={isClosed}
-                      title={isClosed ? 'Hồ sơ đã đóng' : 'Đóng hồ sơ vay'}
-                      className="px-3.5 py-1.5 rounded text-xs font-bold bg-red-600 text-white hover:bg-red-700 transition shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      Đóng hs
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => onClose(item)}
+                        title="Đóng hồ sơ vay"
+                        className="px-3.5 py-1.5 rounded text-xs font-bold bg-red-600 text-white hover:bg-red-700 transition shadow-2xs cursor-pointer"
+                      >
+                        Đóng
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
             )

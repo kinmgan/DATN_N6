@@ -56,8 +56,11 @@ class SyncDmsPayload(BaseJobPayload):
     workspace_id: uuid.UUID | None = None
     application_id: uuid.UUID | None = None
     triggered_by: uuid.UUID | None = None
+    force: bool = False
 
     def build_job_id(self) -> str | None:
+        if self.force:
+            return None
         target = self.workspace_id or self.application_id or "all"
         return f"sync_dms:{target}"
 

@@ -24,11 +24,44 @@ class Chunk:
 def _split_long(text: str, max_chars: int, overlap: int) -> list[str]:
     if len(text) <= max_chars:
         return [text]
-    parts, start = [], 0
-    step = max(1, max_chars - overlap)
-    while start < len(text):
-        parts.append(text[start : start + max_chars])
-        start += step
+    step = max(1, max_chars - max(0, overlap))
+    # Văn bản không có khoảng trắng: cắt trượt cố định theo step
+    if " " not in text and "\n" not in text:
+        parts: list[str] = []
+        start = 0
+        while start < len(text):
+            parts.append(text[start : start + max_chars])
+            start += step
+        return parts
+
+    parts = []
+    start = 0
+    n = len(text)
+    while start < n:
+        while start < n and text[start].isspace():
+            start += 1
+        if start >= n:
+            break
+        if n - start <= max_chars:
+            parts.append(text[start:].strip())
+            break
+        end = start + max_chars
+        # Ưu tiên cắt ở khoảng trắng gần nhất để không làm đứt từ tiếng Việt
+        ws = max(text.rfind(" ", start, end + 1), text.rfind("\n", start, end + 1))
+        if ws > start:
+            end = ws
+        piece = text[start:end].strip()
+        if piece:
+            parts.append(piece)
+        if end >= n:
+            break
+        # Lùi lại khoảng overlap nhưng căn vào đầu từ tiếp theo
+        target_next = max(start + 1, end - max(0, overlap))
+        if target_next < end:
+            next_ws = text.find(" ", target_next, end)
+            start = (next_ws + 1) if next_ws != -1 else end
+        else:
+            start = max(start + step, end)
     return parts
 
 

@@ -17,6 +17,8 @@ from app.modules.credit.dtos.credit import (
     CreditApplicationListResponse,
     ProcessApplicationRequest,
     ProcessResultOut,
+    RetryApplicationRequest,
+    RetryApplicationResultOut,
 )
 from app.modules.credit.services.credit_service import CreditService
 from app.modules.identity.models import User
@@ -116,7 +118,23 @@ async def process_application(
         workspace_status=saved_workspace.status,
         assigned_analyst_id=analyst_id,
         assigned_analyst_name=analyst_name,
-        message="Khởi tạo Workspace thành công (CREATED). Tác vụ đã được đẩy sang Worker để bóc tách và đồng bộ tài liệu sang READY.",
+        message="Đã tiếp nhận hồ sơ và bắt đầu chuẩn bị tài liệu thẩm định.",
+    )
+
+
+@router.post("/applications/{application_id}/retry", response_model=RetryApplicationResultOut)
+async def retry_application_processing(
+    application_id: uuid.UUID,
+    body: RetryApplicationRequest | None = None,
+    admin: User = Depends(require_admin),
+    svc: CreditService = Depends(_svc),
+):
+    """Kích hoạt đồng bộ và bóc tách lại cho Workspace / tài liệu bị lỗi của hồ sơ vay."""
+    doc_id = body.doc_id if body else None
+    return await svc.retry_application_processing(
+        application_id=application_id,
+        admin_user=admin,
+        doc_id=doc_id,
     )
 
 

@@ -67,11 +67,6 @@ export function AdminSidebar() {
           )
         })}
       </nav>
-
-      {/* Footer Info */}
-      <div className="p-4 border-t border-line text-xs text-muted space-y-1">
-        
-      </div>
     </aside>
   )
 }
