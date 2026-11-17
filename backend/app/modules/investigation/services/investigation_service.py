@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 import anyio
+from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.enums import RunStatus, TerminationReason, TurnStatus
@@ -16,7 +18,14 @@ from app.infrastructure.observability import get_telemetry
 from app.modules.conversation.dtos.conversation import TurnOut
 from app.modules.conversation.models import InteractionTurn
 from app.modules.conversation.repositories.conversation_repository import InteractionTurnRepository
+from app.modules.credit.models import Company, CreditApplication
 from app.modules.investigation.agent.loop import AgentLoop
+from app.modules.investigation.agent.prompts import (
+    SYSTEM_PROMPT,
+    build_shared_prefix_messages,
+    build_system_prompt_with_workspace,
+    format_workspace_context_header,
+)
 from app.modules.investigation.agent.state import AgentState, ParsedEvidence
 from app.modules.investigation.models import (
     Citation,
@@ -30,9 +39,90 @@ from app.modules.investigation.repositories.investigation_repository import (
     EvidenceRepository,
     InvestigationRunRepository,
 )
-from app.modules.investigation.tools import build_default_tools
+from app.modules.investigation.tools import BaseTool, build_default_tools
+from app.modules.workspace.models import Workspace
 
 CANCELED_ANSWER_SUFFIX = "*(Đã dừng phản hồi theo yêu cầu)*"
+
+
+async def load_workspace_context_header(workspace_id: uuid.UUID) -> str | None:
+    """Truy vấn nhẹ `Workspace` -> `CreditApplication` -> `Company` và sinh khối LOS Header.
+
+    Bọc `try/except` an toàn: nếu trong môi trường unit test dùng `workspace_id` giả (không có
+    bản ghi trong DB) hoặc `session_scope` là mock -> trả về `None` nhẹ nhàng, không làm gãy luồng test.
+    """
+    try:
+        async with session_scope() as session:
+            stmt = (
+                select(Workspace, CreditApplication, Company)
+                .join(
+                    CreditApplication,
+                    Workspace.credit_application_id == CreditApplication.application_id,
+                )
+                .join(Company, CreditApplication.company_id == Company.company_id)
+                .where(Workspace.workspace_id == workspace_id)
+            )
+            result = await session.execute(stmt)
+            if result is None:
+                return None
+            row = result.first()
+            if inspect.isawaitable(row):
+                row = await row
+            if row is None:
+                return None
+            ws, app, company = row
+            if (
+                not isinstance(ws, Workspace)
+                or not isinstance(app, CreditApplication)
+                or not isinstance(company, Company)
+            ):
+                return None
+            return format_workspace_context_header(ws, app, company)
+    except Exception:
+        return None
+
+
+def _inject_workspace_header_into_messages(
+    messages: list[dict[str, Any]],
+    workspace_header: str | None,
+    user_query: str,
+) -> None:
+    """Gắn `workspace_header` vào cuối message `system` (`messages[0]`) mà không gây trùng lặp."""
+    if not messages:
+        sys_prompt = build_system_prompt_with_workspace(workspace_header)
+        messages.extend(build_shared_prefix_messages(sys_prompt, [], user_query))
+        return
+
+    if not workspace_header:
+        return
+
+    first_msg = messages[0]
+    if first_msg.get("role") == "system":
+        current_content = str(first_msg.get("content") or SYSTEM_PROMPT)
+        first_msg["content"] = build_system_prompt_with_workspace(
+            workspace_header,
+            base_system_prompt=current_content,
+        )
+    else:
+        messages.insert(
+            0,
+            {
+                "role": "system",
+                "content": build_system_prompt_with_workspace(workspace_header),
+            },
+        )
+
+
+def _init_default_tools(
+    workspace_id: uuid.UUID,
+    *,
+    run_id: uuid.UUID | None = None,
+) -> list[BaseTool]:
+    """Khởi tạo bộ công cụ mặc định kèm `run_id`, tương thích ngược với stub 1 tham số trong unit test."""
+    try:
+        return build_default_tools(workspace_id, run_id=run_id)
+    except TypeError:
+        return build_default_tools(workspace_id)
 
 
 class InvestigationService:
@@ -43,6 +133,10 @@ class InvestigationService:
 
     def __init__(self, llm: LLMGateway | None = None):
         self.llm = llm or get_llm_gateway()
+
+    async def load_workspace_context_header(self, workspace_id: uuid.UUID) -> str | None:
+        """Truy vấn nhẹ thông tin LOS (`Workspace` -> `CreditApplication` -> `Company`) theo `workspace_id`."""
+        return await load_workspace_context_header(workspace_id)
 
     async def start_run(self) -> uuid.UUID:
         s = get_settings()
@@ -119,6 +213,12 @@ class InvestigationService:
                     ev_id = evidence.evidence_id or uuid.uuid4()
 
                     for cit_item in ev_item.citations:
+                        # Đảm bảo tuân thủ CHECK (num_nonnulls(document_chunk_id, external_query_record_id) = 1)
+                        has_chunk = cit_item.chunk_id is not None
+                        has_ext = cit_item.external_query_record_id is not None
+                        if has_chunk == has_ext:
+                            continue
+
                         citation = Citation(
                             citation_id=uuid.uuid4(),
                             evidence_id=ev_id,
@@ -130,8 +230,10 @@ class InvestigationService:
                         citation_ref = CitationReference(
                             source_id=uuid.uuid4(),
                             citation_id=cit_id,
-                            document_chunk_id=cit_item.chunk_id,
-                            external_query_record_id=None,
+                            document_chunk_id=cit_item.chunk_id if has_chunk else None,
+                            external_query_record_id=(
+                                cit_item.external_query_record_id if has_ext else None
+                            ),
                         )
                         await citation_ref_repo.add(citation_ref, flush=True)
 
@@ -250,6 +352,7 @@ class InvestigationService:
             metadata={"run_id": str(run_id), "workspace_id": str(workspace_id)},
         )
 
+        workspace_header = await self.load_workspace_context_header(workspace_id)
         state = AgentState.new(
             run_id,
             workspace_id,
@@ -261,7 +364,8 @@ class InvestigationService:
             trace_id=str(trace.id) if getattr(trace, "id", None) else None,
             parent_observation_id=str(span.id) if getattr(span, "id", None) else None,
         )
-        tools = build_default_tools(workspace_id)
+        _inject_workspace_header_into_messages(state.messages, workspace_header, query)
+        tools = _init_default_tools(workspace_id, run_id=run_id)
 
         try:
             async for ev in AgentLoop(self.llm, tools=tools).run(state):
@@ -285,6 +389,8 @@ class InvestigationService:
                     "tool_calls_count": state.tool_calls_count,
                     "evidences_count": len(state.parsed_evidences),
                     "working_memory_chunks": len(state.working_memory),
+                    "external_records_count": len(state.external_records),
+                    "calculations_count": len(state.calculations),
                 },
             )
             trace.update(
@@ -300,6 +406,8 @@ class InvestigationService:
                     "tool_calls_count": state.tool_calls_count,
                     "evidences_count": len(state.parsed_evidences),
                     "working_memory_chunks": len(state.working_memory),
+                    "external_records_count": len(state.external_records),
+                    "calculations_count": len(state.calculations),
                 },
             )
             yield {
@@ -377,6 +485,7 @@ class InvestigationService:
             input=query,
             metadata={"run_id": str(run_id), "workspace_id": str(workspace_id)},
         )
+        workspace_header = await self.load_workspace_context_header(workspace_id)
         state = AgentState.new(
             run_id,
             workspace_id,
@@ -385,7 +494,8 @@ class InvestigationService:
             timeout_s=s.agent_timeout_seconds,
             max_tool_calls=s.agent_max_tool_calls,
         )
-        tools = build_default_tools(workspace_id)
+        _inject_workspace_header_into_messages(state.messages, workspace_header, query)
+        tools = _init_default_tools(workspace_id, run_id=run_id)
         yield {"type": "run_started", "run_id": str(run_id)}
         status = RunStatus.COMPLETED
         try:

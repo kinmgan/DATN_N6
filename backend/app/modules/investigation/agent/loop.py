@@ -47,6 +47,7 @@ from app.modules.investigation.agent.state import (
     AgentState,
     CalculationMemoryItem,
     ChunkMemoryItem,
+    ExternalRecordMemoryItem,
 )
 from app.modules.investigation.tools.base_tool import BaseTool, ToolResult
 
@@ -55,6 +56,8 @@ logger = logging.getLogger(__name__)
 _TOOL_DISPLAY_MESSAGES: dict[str, str] = {
     "list_documents": "Đang tra cứu danh mục tài liệu...",
     "search_documents": "Đang tìm kiếm thông tin trong hồ sơ...",
+    "query_cic": "Đang truy vấn báo cáo tín dụng trên hệ thống CIC...",
+    "query_t24": "Đang tra cứu số dư và dòng tiền trên Core Banking T24...",
     "calculate": "Đang thực hiện phép tính tài chính...",
 }
 
@@ -90,8 +93,9 @@ def _to_uuid(value: Any) -> uuid.UUID | None:
 
 
 def _ingest_tool_sources(state: AgentState, sources: list[dict[str, Any]]) -> None:
-    """Nạp các bằng chứng văn bản (`ChunkMemoryItem`) và kết quả tính toán (`CalculationMemoryItem`)
-    từ `ToolResult.sources` vào `state.working_memory` và `state.calculations`.
+    """Nạp các bằng chứng văn bản (`ChunkMemoryItem`), kết quả tính toán (`CalculationMemoryItem`),
+    và bản ghi truy vấn hệ thống ngoài (`ExternalRecordMemoryItem`) từ `ToolResult.sources`
+    vào `state.working_memory`, `state.calculations`, và `state.external_records`.
     """
     for src in sources:
         if not isinstance(src, dict):
@@ -181,6 +185,20 @@ def _ingest_tool_sources(state: AgentState, sources: list[dict[str, Any]]) -> No
                 )
             except (TypeError, ValueError):
                 logger.warning("agent_loop_skip_invalid_calculation_source", exc_info=True)
+
+        # 3. Bằng chứng truy vấn hệ thống ngoài từ `query_cic` / `query_t24`
+        raw_ext_id = src.get("external_query_record_id") or src.get("record_id")
+        ext_uuid = _to_uuid(raw_ext_id)
+        if ext_uuid is not None and src.get("system_code"):
+            state.external_records[str(ext_uuid)] = ExternalRecordMemoryItem(
+                record_id=ext_uuid,
+                system_code=str(src.get("system_code")).strip().upper(),
+                lookup_key=str(src.get("lookup_key") or "").strip(),
+                summary_quote=str(
+                    src.get("summary_quote") or f"Bản ghi truy vấn {src.get('system_code')}"
+                ).strip(),
+                response_status=str(src.get("response_status") or "SUCCESS").strip(),
+            )
 
 
 def _start_tool_span(
@@ -369,7 +387,11 @@ class AgentLoop:
                 continue
 
             # Trường hợp B: LLM không gọi Tool nữa -> Phản hồi kết luận cuối cùng
-            parsed = parse_agent_final_output(res.content, state.working_memory)
+            parsed = parse_agent_final_output(
+                res.content,
+                state.working_memory,
+                external_records=state.external_records,
+            )
 
             # Nếu đã có gọi tool, còn ngân sách bước, nhưng LLM trả lệch JSON -> nhắc chuẩn hóa 1 nhịp
             if (
@@ -477,7 +499,11 @@ class AgentLoop:
             return initial_parsed
 
         state.messages.append({"role": "assistant", "content": repair_text})
-        repaired = parse_agent_final_output(repair_text, state.working_memory)
+        repaired = parse_agent_final_output(
+            repair_text,
+            state.working_memory,
+            external_records=state.external_records,
+        )
         if repaired.is_valid_json or not initial_parsed.final_answer:
             return repaired
         return initial_parsed
@@ -520,7 +546,11 @@ class AgentLoop:
             {"role": "assistant", "content": synth_res.content or ""}
         )
 
-        parsed = parse_agent_final_output(synth_res.content, state.working_memory)
+        parsed = parse_agent_final_output(
+            synth_res.content,
+            state.working_memory,
+            external_records=state.external_records,
+        )
         state.final_answer = parsed.final_answer
         state.parsed_evidences = parsed.evidences
         state.termination = limit_reason
