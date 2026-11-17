@@ -38,11 +38,29 @@ class CalculationMemoryItem:
 
 
 @dataclass(slots=True)
-class ParsedCitation:
-    """Trích dẫn đã qua bước kiểm tra đối chiếu với `working_memory`."""
+class ExternalRecordMemoryItem:
+    """Bằng chứng truy vấn hệ thống ngoài (CIC / T24) đã ghi nhận vào `external_query_records`."""
 
-    chunk_id: uuid.UUID
+    record_id: uuid.UUID
+    system_code: str  # "CIC" hoặc "T24"
+    lookup_key: str  # tax_code hoặc cif_code
+    summary_quote: str  # Tóm tắt ngắn kết quả để điền quote_snippet mặc định nếu LLM bỏ trống
+    response_status: str = "SUCCESS"
+
+
+@dataclass(slots=True)
+class ParsedCitation:
+    """Trích dẫn đã qua bước kiểm tra đối chiếu với `working_memory` hoặc `external_records`."""
+
     quote_snippet: str
+    chunk_id: uuid.UUID | None = None
+    external_query_record_id: uuid.UUID | None = None
+
+    def __post_init__(self) -> None:
+        if (self.chunk_id is None) == (self.external_query_record_id is None):
+            raise ValueError(
+                "ParsedCitation bắt buộc có đúng 1 trong 2 trường: chunk_id hoặc external_query_record_id."
+            )
 
 
 @dataclass(slots=True)
@@ -67,6 +85,7 @@ class AgentState:
     step: int = 0
     tool_calls_count: int = 0
     working_memory: dict[str, ChunkMemoryItem] = field(default_factory=dict)
+    external_records: dict[str, ExternalRecordMemoryItem] = field(default_factory=dict)
     calculations: list[CalculationMemoryItem] = field(default_factory=list)
     parsed_evidences: list[ParsedEvidence] = field(default_factory=list)
     termination: TerminationReason | None = None

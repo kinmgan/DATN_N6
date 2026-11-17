@@ -1,12 +1,16 @@
-"""Bộ phân tích đầu ra (Output Parser) & Guardrail chống bịa đặt trích dẫn cho ReAct Agent Phase 1.
+"""Bộ phân tích đầu ra (Output Parser) & Guardrail chống bịa đặt trích dẫn đa hình cho ReAct Agent Phase 1.
 
 Nhiệm vụ chính:
 1. Bóc tách linh hoạt JSON kết luận cuối cùng từ phản hồi của LLM (xử lý thẻ `<think>...</think>` của Qwen3,
    khối markdown ```json ... ```, hoặc văn bản thừa bao quanh JSON).
-2. Kiểm tra Guardrail (Strict Citation Grounding):
-   - Đối chiếu từng `chunk_id` trong `evidences[].citations[]` với `state.working_memory`.
-   - Tự động loại bỏ mọi `citation` có `chunk_id` không hợp lệ hoặc không tồn tại trong `working_memory`
-     (chống hallucination / bịa nguồn và đảm bảo khóa ngoại `document_chunks.chunk_id` trong PostgreSQL).
+2. Kiểm tra Guardrail (Strict Polymorphic Citation Grounding):
+   - Hỗ trợ đồng thời 2 nguồn bằng chứng của bảng `citation_references` theo quy tắc XOR
+     (`CHECK (num_nonnulls(document_chunk_id, external_query_record_id) = 1)`):
+     + Nguồn tài liệu (`chunk_id`): đối chiếu với `state.working_memory` (`ChunkMemoryItem`).
+     + Nguồn hệ thống ngoài (`record_id` / `external_query_record_id`): đối chiếu với `state.external_records`
+       (`ExternalRecordMemoryItem`), hỗ trợ phân giải theo UUID hoặc alias mã hệ thống (`CIC`, `T24`) và
+       cross-check khi LLM lỡ điền `record_id` vào ô `chunk_id`.
+   - Tự động loại bỏ mọi `citation` không tồn tại trong bộ nhớ phiên (chống hallucination tuyệt đối).
    - Chỉ giữ lại các `ParsedEvidence` có ít nhất 1 `ParsedCitation` hợp lệ (tuân thủ quan hệ `Evidence 1 : 1..* Citation`).
 3. Cung cấp cơ chế Fallback an toàn khi LLM trả lệch định dạng JSON để không bao giờ làm gãy phiên chat.
 """
@@ -23,6 +27,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.modules.investigation.agent.state import (
     ChunkMemoryItem,
+    ExternalRecordMemoryItem,
     ParsedCitation,
     ParsedEvidence,
 )
@@ -41,9 +46,11 @@ _INSUFFICIENT_HINTS = (
 
 
 class CitationItemSchema(BaseModel):
-    """Schema Pydantic cho 1 trích dẫn do LLM sinh ra."""
+    """Schema Pydantic cho 1 trích dẫn đa hình do LLM sinh ra (`chunk_id` hoặc `record_id`)."""
 
-    chunk_id: str
+    chunk_id: str | None = None
+    record_id: str | None = None
+    external_query_record_id: str | None = None
     quote_snippet: str = ""
 
 
@@ -156,6 +163,54 @@ def _build_memory_lookup(
     return lookup
 
 
+def _build_external_record_lookup(
+    external_records: dict[str, ExternalRecordMemoryItem],
+) -> dict[str, ExternalRecordMemoryItem]:
+    """Chuẩn hóa bảng tra cứu `record_id -> ExternalRecordMemoryItem` (không phân biệt hoa/thường).
+
+    Đồng thời hỗ trợ ánh xạ dự phòng theo mã hệ thống (`"cic"`, `"t24"`) hoặc `lookup_key`
+    nếu trong phiên chỉ có 1 bản ghi của hệ thống đó (ví dụ LLM ghi `"record_id": "CIC"`).
+    """
+    lookup: dict[str, ExternalRecordMemoryItem] = {}
+    by_system: dict[str, list[ExternalRecordMemoryItem]] = {}
+    by_lookup_key: dict[str, list[ExternalRecordMemoryItem]] = {}
+
+    for key, item in external_records.items():
+        if key:
+            lookup[str(key).strip().lower()] = item
+        if item.record_id:
+            lookup[str(item.record_id).strip().lower()] = item
+
+        sys_code = (item.system_code or "").strip().lower()
+        if sys_code:
+            by_system.setdefault(sys_code, []).append(item)
+
+        lkey = (item.lookup_key or "").strip().lower()
+        if lkey:
+            by_lookup_key.setdefault(lkey, []).append(item)
+
+    for sys_code, items in by_system.items():
+        if len(items) == 1 and sys_code not in lookup:
+            lookup[sys_code] = items[0]
+
+    for lkey, items in by_lookup_key.items():
+        if len(items) == 1 and lkey not in lookup:
+            lookup[lkey] = items[0]
+
+    return lookup
+
+
+def _normalize_lookup_key(raw_id: str) -> str:
+    """Chuẩn hóa chuỗi ID (UUID hoặc mã hệ thống) về chữ thường để tra cứu."""
+    cleaned = raw_id.strip()
+    if not cleaned:
+        return ""
+    try:
+        return str(uuid.UUID(cleaned)).lower()
+    except ValueError:
+        return cleaned.lower()
+
+
 def _normalize_confidence(score: float | None) -> float | None:
     """Giới hạn điểm tự tin trong khoảng [0.0, 1.0]."""
     if score is None:
@@ -169,9 +224,11 @@ def _normalize_confidence(score: float | None) -> float | None:
 
 def _filter_and_ground_evidences(
     raw_evidences: list[EvidenceItemSchema],
-    memory_lookup: dict[str, ChunkMemoryItem],
+    chunk_lookup: dict[str, ChunkMemoryItem],
+    record_lookup: dict[str, ExternalRecordMemoryItem] | None = None,
 ) -> tuple[list[ParsedEvidence], list[str]]:
-    """Đối chiếu từng trích dẫn với `working_memory` và lọc bỏ mọi `chunk_id` bịa đặt."""
+    """Đối chiếu từng trích dẫn với `working_memory` và `external_records`, lọc bỏ mọi ID bịa đặt."""
+    ext_lookup = record_lookup or {}
     grounded_evidences: list[ParsedEvidence] = []
     dropped_ids: list[str] = []
 
@@ -182,42 +239,86 @@ def _filter_and_ground_evidences(
 
         valid_citations: list[ParsedCitation] = []
         seen_chunk_ids: set[uuid.UUID] = set()
+        seen_record_ids: set[uuid.UUID] = set()
 
         for cit in ev.citations:
+            raw_rid = (cit.record_id or cit.external_query_record_id or "").strip()
             raw_cid = (cit.chunk_id or "").strip()
-            if not raw_cid:
-                dropped_ids.append(raw_cid)
-                continue
-
-            normalized_key = raw_cid.lower()
-            try:
-                parsed_uuid = uuid.UUID(raw_cid)
-                normalized_key = str(parsed_uuid).lower()
-            except ValueError:
-                pass
-
-            mem_item = memory_lookup.get(normalized_key)
-            if mem_item is None:
-                # Guardrail: chunk_id không nằm trong working_memory -> loại bỏ!
-                dropped_ids.append(raw_cid)
-                continue
-
-            if mem_item.chunk_id in seen_chunk_ids:
-                continue
-            seen_chunk_ids.add(mem_item.chunk_id)
-
             snippet = (cit.quote_snippet or "").strip()
-            if not snippet:
-                snippet = mem_item.quote
 
-            valid_citations.append(
-                ParsedCitation(
-                    chunk_id=mem_item.chunk_id,
-                    quote_snippet=snippet,
-                )
-            )
+            if not raw_rid and not raw_cid:
+                dropped_ids.append("")
+                continue
 
-        # Chỉ giữ lại Evidence nếu có ít nhất 1 Citation hợp lệ trong working_memory
+            # Ưu tiên 1: Tra cứu record_id / external_query_record_id trong record_lookup
+            if raw_rid:
+                norm_rid = _normalize_lookup_key(raw_rid)
+                ext_item = ext_lookup.get(norm_rid)
+                if ext_item is not None:
+                    if ext_item.record_id not in seen_record_ids:
+                        seen_record_ids.add(ext_item.record_id)
+                        valid_citations.append(
+                            ParsedCitation(
+                                chunk_id=None,
+                                external_query_record_id=ext_item.record_id,
+                                quote_snippet=snippet or ext_item.summary_quote,
+                            )
+                        )
+                    continue
+
+                # Cross-check: nếu LLM đặt nhầm chunk_id vào ô record_id và không truyền chunk_id
+                if not raw_cid:
+                    mem_cross = chunk_lookup.get(norm_rid)
+                    if mem_cross is not None:
+                        if mem_cross.chunk_id not in seen_chunk_ids:
+                            seen_chunk_ids.add(mem_cross.chunk_id)
+                            valid_citations.append(
+                                ParsedCitation(
+                                    chunk_id=mem_cross.chunk_id,
+                                    external_query_record_id=None,
+                                    quote_snippet=snippet or mem_cross.quote,
+                                )
+                            )
+                        continue
+                    dropped_ids.append(raw_rid)
+                    continue
+                else:
+                    dropped_ids.append(raw_rid)
+
+            # Ưu tiên 2: Tra cứu chunk_id trong chunk_lookup
+            if raw_cid:
+                norm_cid = _normalize_lookup_key(raw_cid)
+                mem_item = chunk_lookup.get(norm_cid)
+                if mem_item is not None:
+                    if mem_item.chunk_id not in seen_chunk_ids:
+                        seen_chunk_ids.add(mem_item.chunk_id)
+                        valid_citations.append(
+                            ParsedCitation(
+                                chunk_id=mem_item.chunk_id,
+                                external_query_record_id=None,
+                                quote_snippet=snippet or mem_item.quote,
+                            )
+                        )
+                    continue
+
+                # Ưu tiên 3: Cross-check khi LLM đặt nhầm record_id vào ô chunk_id
+                ext_cross = ext_lookup.get(norm_cid)
+                if ext_cross is not None:
+                    if ext_cross.record_id not in seen_record_ids:
+                        seen_record_ids.add(ext_cross.record_id)
+                        valid_citations.append(
+                            ParsedCitation(
+                                chunk_id=None,
+                                external_query_record_id=ext_cross.record_id,
+                                quote_snippet=snippet or ext_cross.summary_quote,
+                            )
+                        )
+                    continue
+
+                # Guardrail: không khớp bất kỳ nguồn nào trong bộ nhớ phiên -> loại bỏ!
+                dropped_ids.append(raw_cid)
+
+        # Chỉ giữ lại Evidence nếu có ít nhất 1 Citation hợp lệ trong working_memory hoặc external_records
         if valid_citations:
             reasoning = (ev.reasoning_notes or "").strip() or None
             grounded_evidences.append(
@@ -235,18 +336,21 @@ def _filter_and_ground_evidences(
 def _build_fallback_evidences_from_answer(
     final_answer: str,
     working_memory: dict[str, ChunkMemoryItem],
+    external_records: dict[str, ExternalRecordMemoryItem] | None = None,
 ) -> list[ParsedEvidence]:
-    """Tạo `ParsedEvidence` dự phòng từ các chunk trong `working_memory` được trích dẫn trong `final_answer`.
+    """Tạo `ParsedEvidence` dự phòng từ `working_memory` và `external_records` được nhắc trong `final_answer`.
 
     Chỉ kích hoạt khi LLM quên điền mảng `evidences` (hoặc trả về văn bản thuần) nhưng trong câu trả lời
-    đã trích dẫn tên tài liệu (`doc_title`) hoặc `chunk_id` có thật trong `working_memory`.
+    đã trích dẫn tên tài liệu (`doc_title`), `chunk_id`, hoặc hệ thống ngoài (`CIC`, `T24`, `lookup_key`, `record_id`).
     """
-    if not final_answer or not working_memory:
+    ext_records = external_records or {}
+    if not final_answer or (not working_memory and not ext_records):
         return []
 
     answer_lower = final_answer.lower()
-    matched_items: list[ChunkMemoryItem] = []
+    citations: list[ParsedCitation] = []
     seen_chunks: set[uuid.UUID] = set()
+    seen_records: set[uuid.UUID] = set()
 
     for item in working_memory.values():
         if item.chunk_id in seen_chunks:
@@ -254,20 +358,42 @@ def _build_fallback_evidences_from_answer(
         title_lower = (item.doc_title or "").strip().lower()
         cid_lower = str(item.chunk_id).lower()
         if (title_lower and title_lower in answer_lower) or (cid_lower in answer_lower):
-            matched_items.append(item)
             seen_chunks.add(item.chunk_id)
+            citations.append(
+                ParsedCitation(
+                    chunk_id=item.chunk_id,
+                    external_query_record_id=None,
+                    quote_snippet=item.quote,
+                )
+            )
 
-    if not matched_items:
+    for ext_item in ext_records.values():
+        if ext_item.record_id in seen_records:
+            continue
+        sys_lower = (ext_item.system_code or "").strip().lower()
+        key_lower = (ext_item.lookup_key or "").strip().lower()
+        rid_lower = str(ext_item.record_id).lower()
+        if (
+            (sys_lower and sys_lower in answer_lower)
+            or (key_lower and key_lower in answer_lower)
+            or (rid_lower in answer_lower)
+        ):
+            seen_records.add(ext_item.record_id)
+            citations.append(
+                ParsedCitation(
+                    chunk_id=None,
+                    external_query_record_id=ext_item.record_id,
+                    quote_snippet=ext_item.summary_quote,
+                )
+            )
+
+    if not citations:
         return []
 
-    citations = [
-        ParsedCitation(chunk_id=item.chunk_id, quote_snippet=item.quote)
-        for item in matched_items
-    ]
     return [
         ParsedEvidence(
-            extracted_content="Bằng chứng trích xuất từ tài liệu đối chiếu trong phiên điều tra.",
-            reasoning_notes="Tự động liên kết từ working_memory dựa trên tài liệu được trích dẫn trong câu trả lời.",
+            extracted_content="Bằng chứng trích xuất từ tài liệu và hệ thống đối chiếu trong phiên điều tra.",
+            reasoning_notes="Tự động liên kết từ bộ nhớ phiên dựa trên nguồn dữ liệu được trích dẫn trong câu trả lời.",
             confidence_score=0.8,
             citations=citations,
         )
@@ -283,19 +409,23 @@ def _detect_insufficient_evidence(text: str) -> bool:
 def parse_agent_final_output(
     raw_text: str,
     working_memory: dict[str, ChunkMemoryItem] | None = None,
+    external_records: dict[str, ExternalRecordMemoryItem] | None = None,
 ) -> ParsedAgentOutput:
-    """Phân tích phản hồi cuối cùng của Agent và thực thi Guardrail chống bịa nguồn trích dẫn.
+    """Phân tích phản hồi cuối cùng của Agent và thực thi Guardrail chống bịa nguồn trích dẫn đa hình.
 
     Args:
         raw_text: Chuỗi phản hồi thô từ LLM ở bước kết luận cuối cùng.
         working_memory: Tập các `ChunkMemoryItem` thu thập được từ `search_documents` trong phiên.
+        external_records: Tập các `ExternalRecordMemoryItem` thu thập được từ `query_cic` / `query_t24` trong phiên.
 
     Returns:
         `ParsedAgentOutput` chứa `final_answer` sạch, cờ `insufficient_evidence`,
-        danh sách `evidences` đã đối chiếu `working_memory`, và cờ `is_valid_json`.
+        danh sách `evidences` đã đối chiếu `working_memory` & `external_records`, và cờ `is_valid_json`.
     """
     memory = working_memory or {}
-    memory_lookup = _build_memory_lookup(memory)
+    ext_memory = external_records or {}
+    chunk_lookup = _build_memory_lookup(memory)
+    record_lookup = _build_external_record_lookup(ext_memory)
     cleaned_text = strip_thinking_tags(raw_text or "")
 
     extracted_dict = extract_json_object(raw_text or "")
@@ -307,19 +437,19 @@ def parse_agent_final_output(
                 final_answer = cleaned_text
 
             grounded_evidences, dropped_ids = _filter_and_ground_evidences(
-                schema.evidences, memory_lookup
+                schema.evidences, chunk_lookup, record_lookup
             )
 
             # Nếu LLM không khai báo phần tử nào trong evidences nhưng đã trích dẫn tài liệu
-            # có trong working_memory vào final_answer, hỗ trợ liên kết dự phòng.
+            # hoặc hệ thống ngoài có trong bộ nhớ vào final_answer, hỗ trợ liên kết dự phòng.
             if (
                 not schema.evidences
                 and not schema.insufficient_evidence
                 and not grounded_evidences
-                and memory
+                and (memory or ext_memory)
             ):
                 grounded_evidences = _build_fallback_evidences_from_answer(
-                    final_answer, memory
+                    final_answer, memory, ext_memory
                 )
 
             return ParsedAgentOutput(
@@ -336,9 +466,9 @@ def parse_agent_final_output(
     fallback_answer = cleaned_text
     insufficient = _detect_insufficient_evidence(fallback_answer)
     fallback_evidences: list[ParsedEvidence] = []
-    if not insufficient and memory:
+    if not insufficient and (memory or ext_memory):
         fallback_evidences = _build_fallback_evidences_from_answer(
-            fallback_answer, memory
+            fallback_answer, memory, ext_memory
         )
 
     return ParsedAgentOutput(
