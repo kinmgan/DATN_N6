@@ -6,6 +6,7 @@ trước khi truy vấn `document_chunks` (vector search qua `KnowledgeService.s
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
@@ -32,6 +33,67 @@ SessionScopeFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 DEFAULT_TOP_K = 5
 MAX_TOP_K = 10
+
+_TOKEN_RE = re.compile(r"[0-9a-zA-ZÀ-ỹ]+")
+
+_VI_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "của",
+        "trong",
+        "là",
+        "và",
+        "các",
+        "những",
+        "với",
+        "cho",
+        "về",
+        "tại",
+        "theo",
+        "từ",
+        "đến",
+        "khi",
+        "này",
+        "đó",
+        "bao",
+        "nhiêu",
+        "kiểm",
+        "tra",
+        "biết",
+        "hãy",
+        "tìm",
+        "xem",
+        "có",
+        "không",
+        "được",
+        "trên",
+        "dưới",
+        "so",
+        "vào",
+        "ra",
+        "để",
+        "một",
+        "như",
+        "thế",
+        "nào",
+    }
+)
+
+
+def _extract_search_keywords(query: str) -> list[str]:
+    """Tách câu truy vấn thành danh sách từ khóa có nghĩa (bỏ hư từ tiếng Việt, giữ từ >= 2 ký tự hoặc số)."""
+    if not query:
+        return []
+    raw_tokens = _TOKEN_RE.findall(query.lower())
+    seen: set[str] = set()
+    keywords: list[str] = []
+    for tok in raw_tokens:
+        if tok in _VI_STOPWORDS:
+            continue
+        if len(tok) >= 2 or tok.isdigit():
+            if tok not in seen:
+                seen.add(tok)
+                keywords.append(tok)
+    return keywords
 
 
 @dataclass(slots=True)
@@ -330,6 +392,7 @@ class SearchDocumentsTool(BaseTool):
         if not content_ids or limit <= 0:
             return []
 
+        # 1. Ưu tiên khớp nguyên cụm từ truy vấn
         stmt = (
             select(DocumentChunk)
             .where(
@@ -342,4 +405,37 @@ class SearchDocumentsTool(BaseTool):
         if exclude_chunk_ids:
             stmt = stmt.where(DocumentChunk.chunk_id.not_in(list(exclude_chunk_ids)))
 
-        return list((await session.scalars(stmt)).all())
+        exact_matches = list((await session.scalars(stmt)).all())
+        if len(exact_matches) >= limit:
+            return exact_matches[:limit]
+
+        # 2. Smart Keyword Fallback: Tách từ khóa có nghĩa và xếp hạng theo số từ khóa khớp
+        keywords = _extract_search_keywords(query)
+        if not keywords:
+            return exact_matches
+
+        excluded = set(exclude_chunk_ids) | {ch.chunk_id for ch in exact_matches}
+        kw_stmt = select(DocumentChunk).where(
+            DocumentChunk.content_id.in_(content_ids),
+            or_(*[DocumentChunk.chunk_text.ilike(f"%{kw}%") for kw in keywords]),
+        )
+        if excluded:
+            kw_stmt = kw_stmt.where(DocumentChunk.chunk_id.not_in(list(excluded)))
+
+        candidates = list((await session.scalars(kw_stmt)).all())
+        if not candidates:
+            return exact_matches
+
+        bigrams = [f"{keywords[i]} {keywords[i + 1]}" for i in range(len(keywords) - 1)]
+
+        def _rank_key(ch: DocumentChunk) -> tuple[int, int, int, int]:
+            text_lower = (ch.chunk_text or "").lower()
+            kw_score = sum(1 for kw in keywords if kw in text_lower)
+            bigram_score = sum(1 for bg in bigrams if bg in text_lower)
+            page_num = ch.page_number if ch.page_number is not None else 10**9
+            para_idx = ch.paragraph_index if ch.paragraph_index is not None else 10**9
+            return (-kw_score, -bigram_score, page_num, para_idx)
+
+        candidates.sort(key=_rank_key)
+        remaining = limit - len(exact_matches)
+        return exact_matches + candidates[:remaining]
