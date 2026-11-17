@@ -52,6 +52,66 @@ export default function ApplicationsManagementPage() {
     })
   }, [search, status, offset, fetchApplications])
 
+  // Lắng nghe sự kiện realtime từ Worker qua SSE (progress, ready, failed)
+  useEffect(() => {
+    const unsubscribe = applicationsService.subscribeApplicationEvents((event) => {
+      if (event.type === 'connected') return
+
+      let matchedCompany = ''
+      const applyEventToItem = (item: CreditApplicationListItem): CreditApplicationListItem => {
+        const isMatch =
+          (event.application_id && item.application_id === event.application_id) ||
+          (event.workspace_id && item.workspace_id === event.workspace_id)
+        if (!isMatch) return item
+
+        matchedCompany = matchedCompany || item.company_name
+        const nextStatus =
+          event.type === 'workspace_ready'
+            ? 'READY'
+            : (event.workspace_status ?? item.workspace_status)
+
+        return {
+          ...item,
+          workspace_id: event.workspace_id ?? item.workspace_id,
+          workspace_status: nextStatus,
+          total_documents: event.total_documents ?? item.total_documents,
+          indexed_documents: event.indexed_documents ?? item.indexed_documents,
+          failed_documents: event.failed_documents ?? item.failed_documents,
+          pending_documents: event.pending_documents ?? item.pending_documents,
+          processing_step: event.step ?? item.processing_step,
+          processing_error:
+            event.type === 'workspace_failed'
+              ? (event.error_message ?? 'Xử lý tài liệu thất bại.')
+              : event.type === 'workspace_ready'
+                ? (event.error_message ?? null)
+                : (event.error_message !== undefined ? event.error_message : item.processing_error),
+        }
+      }
+
+      setItems((prevItems) => prevItems.map(applyEventToItem))
+      setSelectedApp((prevSelected) => (prevSelected ? applyEventToItem(prevSelected) : prevSelected))
+
+      const label = matchedCompany || event.title || 'hồ sơ vay'
+      if (event.type === 'workspace_ready') {
+        if (event.has_failures) {
+          setSuccessMessage(
+            `Hồ sơ ${label} đã sẵn sàng (${event.indexed_documents ?? 0}/${event.total_documents ?? 0} tài liệu hoàn tất, ${event.failed_documents ?? 0} tài liệu lỗi cần kiểm tra).`
+          )
+        } else {
+          setSuccessMessage(`Hồ sơ ${label} đã sẵn sàng thẩm định.`)
+        }
+      } else if (event.type === 'workspace_failed') {
+        setFetchError(
+          `${label}: ${event.error_message || 'Không thể xử lý tài liệu của hồ sơ. Vui lòng thử lại.'}`
+        )
+      }
+    })
+
+    return () => {
+      unsubscribe()
+    }
+  }, [])
+
   const handleRefresh = () => {
     fetchApplications({ search, status, offset, limit })
   }
@@ -174,7 +234,7 @@ export default function ApplicationsManagementPage() {
           onClose={() => setCloseTarget(null)}
           onSuccess={() => {
             setCloseTarget(null)
-            setSuccessMessage('Hồ sơ vay đã được đóng (CLOSED).')
+            setSuccessMessage('Đã đóng hồ sơ vay.')
             handleRefresh()
           }}
         />

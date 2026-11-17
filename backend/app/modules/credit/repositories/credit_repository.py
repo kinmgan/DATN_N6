@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
 from sqlalchemy import ColumnElement, String, cast, func, or_, select
 
@@ -8,6 +9,7 @@ from app.core.enums import ApplicationStatus, AssignmentStatus
 from app.infrastructure.base_repository import BaseRepository
 from app.modules.credit.models import Company, CreditApplication
 from app.modules.identity.models import User
+from app.modules.knowledge.models import DocumentContent
 from app.modules.workspace.models import SourceDocument, Workspace, WorkspaceAssignment
 
 
@@ -125,6 +127,23 @@ class CreditApplicationRepository(BaseRepository[CreditApplication]):
         doc_count = int(await self.session.scalar(doc_count_stmt) or 0)
 
         return app, comp, ws, analyst, doc_count
+
+    async def get_documents_by_applications(
+        self, application_ids: Sequence[uuid.UUID]
+    ) -> dict[uuid.UUID, list[tuple[SourceDocument, DocumentContent | None]]]:
+        if not application_ids:
+            return {}
+        stmt = (
+            select(SourceDocument, DocumentContent)
+            .outerjoin(DocumentContent, DocumentContent.content_id == SourceDocument.content_id)
+            .where(SourceDocument.application_id.in_(application_ids))
+            .order_by(SourceDocument.synced_at.asc(), SourceDocument.doc_title.asc())
+        )
+        rows = (await self.session.execute(stmt)).all()
+        grouped: dict[uuid.UUID, list[tuple[SourceDocument, DocumentContent | None]]] = {}
+        for sdoc, dcontent in rows:
+            grouped.setdefault(sdoc.application_id, []).append((sdoc, dcontent))
+        return grouped
 
     async def save_credit_application(self, application: CreditApplication) -> CreditApplication:
         

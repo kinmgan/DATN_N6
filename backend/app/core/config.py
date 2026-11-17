@@ -79,8 +79,8 @@ class Settings(BaseSettings):
 
     # ---- Embedding (OpenAI-compatible; đầu ra PHẢI 1024 chiều khớp vector(1024))
     embedding_base_url: str = "https://openrouter.ai/api/v1"
-    embedding_api_key: str = "EMPTY"
-    embedding_model: str = "qwen/qwen3-embedding-0.6b"
+    embedding_api_key: str = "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"
+    embedding_model: str = "nvidia/nemotron-3.5-embed-1b:free"
     embedding_dim: int = 1024  # PHẢI khớp document_chunks.embedding = vector(1024)
     embedding_batch_size: int = 32
 
@@ -134,9 +134,20 @@ class Settings(BaseSettings):
     # ---- Xử lý tài liệu ------------------------------------------------
     chunk_max_chars: int = 1200
     chunk_overlap_chars: int = 150
+    # ---- OCR (ảnh / PDF scan) - dùng chung cho kho tri thức và hồ sơ doanh nghiệp
+    ocr_engine: Literal["paddle", "none"] = "paddle"  # "none": chỉ đọc text layer
+    ocr_lang: str = "vi"  # mã ngôn ngữ PaddleOCR (vi, en, ch...)
+    ocr_device: str = "cpu"  # "cpu" | "gpu:0"
+    ocr_enable_mkldnn: bool = False  # tắt mặc định trên CPU để tránh lỗi oneDNN/PIR trên một số máy
+    ocr_render_dpi: int = 120  # DPI khi dựng ảnh trang PDF để OCR (mức an toàn trên CPU khi tắt MKL-DNN)
+    ocr_max_image_side: int = 1500  # giới hạn cạnh ảnh (px) để tránh tràn RAM và crash native trên CPU
+    ocr_min_confidence: float = 0.5  # bỏ dòng OCR có độ tin cậy thấp hơn
+    ocr_min_text_chars_per_page: int = 20  # trang PDF ít chữ hơn ngưỡng -> coi là scan, chạy OCR
+    ocr_max_pages: int = 300
+    ocr_detect_tables: bool = True
 
     # ---- Worker (ARQ) --------------------------------------------------
-    worker_max_jobs: int = 4
+    worker_max_jobs: int = 1  # xử lý tuần tự từng tài liệu trên CPU để tránh tranh chấp RAM khi render/OCR
     worker_job_timeout_seconds: int = 900
     worker_enable_sync_cron: bool = False  # bật polling LOS/DMS
 

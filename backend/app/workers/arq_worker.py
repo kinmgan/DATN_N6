@@ -13,7 +13,7 @@ from app.infrastructure.database import dispose_engine
 from app.infrastructure.redis import get_arq_redis_settings
 from app.infrastructure.storage import get_storage
 from app.modules import registry as _registry  # noqa: F401
-from app.workers.tasks.ingest_document import ingest_document
+from app.workers.tasks.ingest_document import ingest_document, reap_stuck_ingests
 from app.workers.tasks.sync_dms import sync_dms
 from app.workers.tasks.sync_los import sync_los
 
@@ -33,14 +33,17 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 class WorkerSettings:
     functions = [ingest_document, sync_los, sync_dms]
-    cron_jobs = (
-        [
-            cron(sync_los, minute={0, 15, 30, 45}, run_at_startup=False),
-            cron(sync_dms, minute={5, 20, 35, 50}, run_at_startup=False),
-        ]
-        if _s.worker_enable_sync_cron
-        else []
-    )
+    cron_jobs = [
+        cron(reap_stuck_ingests, minute={2, 17, 32, 47}, run_at_startup=False),
+        *(
+            [
+                cron(sync_los, minute={0, 15, 30, 45}, run_at_startup=False),
+                cron(sync_dms, minute={5, 20, 35, 50}, run_at_startup=False),
+            ]
+            if _s.worker_enable_sync_cron
+            else []
+        ),
+    ]
     redis_settings = get_arq_redis_settings()
     on_startup = startup
     on_shutdown = shutdown

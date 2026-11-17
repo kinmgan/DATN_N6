@@ -73,6 +73,12 @@ class UnsupportedDocumentError(AppError):
     status_code, code = 415, "UNSUPPORTED_DOCUMENT"
 
 
+class OcrEngineUnavailableError(UnsupportedDocumentError):
+    """Engine OCR gặp lỗi khởi tạo/tải model tạm thời (có thể retry trên worker)."""
+
+    status_code, code = 503, "OCR_ENGINE_UNAVAILABLE"
+
+
 def _payload(code: str, message: str, details: Any = None) -> dict[str, Any]:
     return {"error": {"code": code, "message": message, "details": details, "request_id": get_request_id()}}
 

@@ -92,7 +92,7 @@ export default function UsersManagementPage() {
               Quản lý người dùng
             </h1>
             <p className="text-sm text-muted mt-1">
-              Tạo, chỉnh sửa và quản lý tài khoản Admin / Analyst
+              Tạo, chỉnh sửa và quản lý tài khoản quản trị viên và chuyên viên thẩm định
             </p>
           </div>
         </div>
@@ -192,8 +192,8 @@ function StatsBar({ users, total }: { users: UsersOut[]; total: number }) {
 
   const stats = [
     { label: 'Tổng tài khoản', value: total, color: 'text-heading' },
-    { label: 'Admin', value: admins, color: 'text-brand' },
-    { label: 'Analyst', value: analysts, color: 'text-body' },
+    { label: 'Quản trị viên', value: admins, color: 'text-brand' },
+    { label: 'Chuyên viên', value: analysts, color: 'text-body' },
     { label: 'Hoạt động', value: active, color: 'text-heading' },
     { label: 'Vô hiệu', value: inactive, color: 'text-muted' },
   ]

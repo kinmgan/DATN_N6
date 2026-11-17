@@ -96,8 +96,8 @@ export function EditUserModal({ user, onClose, onUpdated }: Props) {
           value={form.role}
           onChange={(e) => set('role', e.target.value as UserRole)}
         >
-          <option value="ANALYST">ANALYST – Chuyên viên thẩm định</option>
-          <option value="ADMIN">ADMIN – Quản trị viên</option>
+          <option value="ANALYST">Chuyên viên thẩm định</option>
+          <option value="ADMIN">Quản trị viên</option>
         </Select>
 
         <div className="flex items-center gap-3">

@@ -1,27 +1,84 @@
-"""Task: đồng bộ tài liệu hồ sơ vay từ DMS vào workspace và chuẩn bị sẵn sàng (UC-05b)."""
+"""Task: đồng bộ tài liệu hồ sơ vay từ DMS vào workspace và chuẩn bị sẵn sàng (UC-05b).
+
+Luồng bất đồng bộ:
+1. Tải tệp từ DMS -> lưu vật lý + `document_contents` (dedupe SHA-256) -> liên kết `source_documents`.
+2. COMMIT, rồi enqueue mỗi tài liệu chưa INDEXED thành 1 job `ingest_document` riêng (OCR/chunk/embed
+   chạy song song trên worker, lỗi 1 tệp không chặn cả hồ sơ).
+3. Workspace chuyển READY khi mọi tài liệu đã xử lý xong - ngay tại đây nếu không còn gì chờ, hoặc do
+   job `ingest_document` cuối cùng cập nhật (xem `_refresh_workspace_readiness`).
+"""
 
 from __future__ import annotations
 
 import logging
+import mimetypes
+import re
+import uuid
+from pathlib import PurePosixPath
 from typing import Any
 
 from sqlalchemy import select
 
-from app.core.enums import WorkspaceStatus
+from app.core.config import get_settings
+from app.core.enums import DocumentProcessingStatus, WorkspaceStatus
 from app.infrastructure.database import session_scope
 from app.infrastructure.external import get_external_gateway
+from app.infrastructure.external.dms.client import make_r2_uri, resolve_r2_location
+from app.infrastructure.redis import (
+    clear_document_error,
+    enqueue_job_payload,
+    publish_workspace_event,
+    set_document_error,
+    set_workspace_sync_state,
+)
+from app.modules.knowledge.models import DocumentContent
 from app.modules.knowledge.services.content_service import ContentService
-from app.modules.knowledge.services.ingestion_service import IngestionService
 from app.modules.workspace.models import SourceDocument, Workspace
-from app.workers.schemas import SyncDmsPayload
+from app.workers.schemas import IngestDocumentPayload, SyncDmsPayload
+from app.workers.tasks.ingest_document import workspace_documents_processed
 
 logger = logging.getLogger(__name__)
+
+_SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
+_DONE = (DocumentProcessingStatus.INDEXED, DocumentProcessingStatus.FAILED)
+
+
+def _normalize_doc_key(uri_or_key: str, default_bucket: str) -> str:
+    """Chuẩn hóa URI/URL/key về object key thống nhất để so khớp chống tạo trùng SourceDocument."""
+    _, key = resolve_r2_location(uri_or_key, default_bucket)
+    return key
+
+
+def _canonical_source_url(uri_or_key: str, default_bucket: str, *, is_real_dms: bool) -> str:
+    """Sinh source_url chuẩn (`r2://<bucket>/<key>` khi dùng R2 thật, `dms://<key>` khi dùng mock)."""
+    bucket, key = resolve_r2_location(uri_or_key, default_bucket)
+    if is_real_dms:
+        return make_r2_uri(bucket, key)
+    return f"dms://{key}"
+
+
+def _storage_filename(document_id: str, mime_type: str) -> str:
+    try:
+        _, key = resolve_r2_location(document_id, "dms")
+        raw_name = PurePosixPath(key).name or document_id
+    except ValueError:
+        raw_name = document_id
+    safe_base = _SAFE_NAME.sub("_", raw_name).strip("._") or "document"
+    if PurePosixPath(safe_base).suffix:
+        return safe_base
+    ext = mimetypes.guess_extension((mime_type or "").split(";", 1)[0].strip()) or ".bin"
+    return f"{safe_base}{ext}"
 
 
 async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -> None:
     job = SyncDmsPayload.model_validate(payload) if payload is not None else SyncDmsPayload()
     ws_id = job.workspace_id
     app_id = job.application_id
+    to_ingest: list[uuid.UUID] = []
+    events_to_publish: list[dict[str, Any]] = []
+    s = get_settings()
+    default_bucket = s.dms_r2_bucket
+    is_real_dms = s.mode_for("dms") == "real"
 
     try:
         async with session_scope() as session:
@@ -34,26 +91,59 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
                 ws = await session.scalar(
                     select(Workspace).where(Workspace.credit_application_id == app_id)
                 )
+                if ws:
+                    ws_id = ws.workspace_id
+
+            if ws and ws.status == WorkspaceStatus.CREATED:
+                await set_workspace_sync_state(
+                    ws.workspace_id,
+                    {
+                        "workspace_id": str(ws.workspace_id),
+                        "application_id": str(app_id) if app_id else None,
+                        "step": "Đang kiểm tra danh mục tài liệu...",
+                        "error_message": None,
+                    },
+                )
+                await publish_workspace_event(
+                    {
+                        "type": "workspace_progress",
+                        "workspace_id": str(ws.workspace_id),
+                        "application_id": str(app_id) if app_id else None,
+                        "workspace_status": ws.status.value,
+                        "step": "Đang đồng bộ danh mục tài liệu...",
+                    }
+                )
+
+            dms_list_error: str | None = None
+            download_failures = 0
 
             if app_id:
                 gateway = get_external_gateway()
                 try:
                     dms_docs = await gateway.dms.list_documents(app_id)
                 except Exception as e:
+                    dms_list_error = str(e)
                     logger.warning("dms_list_documents_failed", extra={"error": str(e), "app_id": str(app_id)})
                     dms_docs = []
 
                 content_svc = ContentService(session)
-                ingestion_svc = IngestionService(session)
 
                 stmt = select(SourceDocument).where(SourceDocument.application_id == app_id)
                 existing_docs = list((await session.scalars(stmt)).all())
-                existing_urls = {d.source_url: d for d in existing_docs}
+                existing_by_key: dict[str, SourceDocument] = {}
+                for d in existing_docs:
+                    try:
+                        existing_by_key[_normalize_doc_key(d.source_url, default_bucket)] = d
+                    except ValueError:
+                        existing_by_key[d.source_url] = d
 
                 # 1. Đồng bộ tài liệu từ DMS vào source_documents
                 for dms_doc in dms_docs:
-                    doc_url = f"dms://{dms_doc.document_id}"
-                    source_doc = existing_urls.get(doc_url)
+                    norm_key = _normalize_doc_key(dms_doc.document_id, default_bucket)
+                    doc_url = _canonical_source_url(
+                        dms_doc.document_id, default_bucket, is_real_dms=is_real_dms
+                    )
+                    source_doc = existing_by_key.get(norm_key)
                     if not source_doc:
                         source_doc = SourceDocument(
                             application_id=app_id,
@@ -65,49 +155,230 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
                         session.add(source_doc)
                         await session.flush()
                         existing_docs.append(source_doc)
-                        existing_urls[doc_url] = source_doc
+                        existing_by_key[norm_key] = source_doc
 
-                    # Nếu chưa có content_id, tải file từ DMS và lưu vật lý + lập chỉ mục
+                # 2. Tải nội dung vật lý cho mọi source_doc chưa có content_id
+                dms_mime_map = {
+                    _normalize_doc_key(d.document_id, default_bucket): d.mime_type for d in dms_docs
+                }
+                for idx_doc, source_doc in enumerate(existing_docs, start=1):
+                    if ws and ws.workspace_id and source_doc.workspace_id is None:
+                        source_doc.workspace_id = ws.workspace_id
                     if not source_doc.content_id:
                         try:
-                            raw_bytes, mime = await gateway.dms.download(dms_doc.document_id)
+                            norm_key = _normalize_doc_key(source_doc.source_url, default_bucket)
+                        except ValueError:
+                            norm_key = source_doc.source_url
+                        fallback_mime = dms_mime_map.get(norm_key) or "application/pdf"
+                        try:
+                            if ws:
+                                await publish_workspace_event(
+                                    {
+                                        "type": "workspace_progress",
+                                        "workspace_id": str(ws.workspace_id),
+                                        "application_id": str(app_id),
+                                        "workspace_status": ws.status.value,
+                                        "step": f"Đang tải tệp ({idx_doc}/{len(existing_docs)}): {source_doc.doc_title}",
+                                        "total_documents": len(existing_docs),
+                                    }
+                                )
+                            dl_target = norm_key if not is_real_dms else source_doc.source_url
+                            raw_bytes, mime = await gateway.dms.download(dl_target)
+                            effective_mime = mime or fallback_mime
                             content, _ = await content_svc.store_file(
                                 raw_bytes,
-                                mime,
-                                filename=f"{dms_doc.document_id}.txt",
+                                effective_mime,
+                                filename=_storage_filename(source_doc.source_url, effective_mime),
                             )
                             source_doc.content_id = content.content_id
                             await session.flush()
-
-                            try:
-                                await ingestion_svc.ingest(content.content_id)
-                            except Exception:
-                                logger.warning(
-                                    "ingest_dms_doc_failed",
-                                    extra={"content_id": str(content.content_id)},
-                                )
-                        except Exception:
+                            await clear_document_error(source_doc.doc_id)
+                        except Exception as dl_err:
+                            download_failures += 1
+                            await set_document_error(
+                                source_doc.doc_id,
+                                "Không thể tải tệp tài liệu từ hệ thống lưu trữ. Vui lòng thử lại.",
+                            )
                             logger.warning(
                                 "download_dms_doc_failed",
-                                extra={"document_id": dms_doc.document_id},
+                                extra={"source_url": source_doc.source_url, "error": str(dl_err)},
                             )
 
-                # 2. Gán workspace_id cho tất cả source_docs thuộc application
-                if ws:
-                    for doc in existing_docs:
-                        if doc.workspace_id is None:
-                            doc.workspace_id = ws.workspace_id
-
-            # 3. Khi worker xử lý xong toàn bộ tác vụ chuẩn bị -> Cập nhật Workspace sang READY
-            if ws and ws.status == WorkspaceStatus.CREATED:
-                ws.status = WorkspaceStatus.READY
                 await session.flush()
-                logger.info(
-                    "workspace_marked_ready_by_worker",
-                    extra={"workspace_id": str(ws.workspace_id)},
-                )
+
+                # 3. Gom tài liệu cần OCR/ingest.
+                # Khi job.force=True (Admin nhấn Retry), đẩy lại cả các tài liệu FAILED.
+                content_ids = {d.content_id for d in existing_docs if d.content_id}
+                status_by_cid: dict[uuid.UUID, DocumentProcessingStatus] = {}
+                if content_ids:
+                    rows = await session.execute(
+                        select(DocumentContent.content_id, DocumentContent.status).where(
+                            DocumentContent.content_id.in_(content_ids)
+                        )
+                    )
+                    status_by_cid = {cid: st for cid, st in rows.all()}
+                    if job.force:
+                        to_ingest = [
+                            cid
+                            for cid, st in status_by_cid.items()
+                            if st != DocumentProcessingStatus.INDEXED
+                        ]
+                    else:
+                        to_ingest = [cid for cid, st in status_by_cid.items() if st not in _DONE]
+
+                # 4. Đánh giá tiến độ & trạng thái Workspace sau bước đồng bộ DMS
+                if ws and ws.status != WorkspaceStatus.CLOSED:
+                    total_docs = len(existing_docs)
+                    indexed_docs = sum(
+                        1
+                        for d in existing_docs
+                        if d.content_id and status_by_cid.get(d.content_id) == DocumentProcessingStatus.INDEXED
+                    )
+                    failed_content_docs = sum(
+                        1
+                        for d in existing_docs
+                        if d.content_id
+                        and status_by_cid.get(d.content_id) == DocumentProcessingStatus.FAILED
+                        and d.content_id not in to_ingest
+                    )
+                    missing_content_docs = sum(1 for d in existing_docs if d.content_id is None)
+                    failed_docs = failed_content_docs + missing_content_docs
+                    pending_docs = len(to_ingest)
+
+                    base_meta = {
+                        "workspace_id": str(ws.workspace_id),
+                        "application_id": str(ws.credit_application_id) if ws.credit_application_id else None,
+                        "title": ws.title,
+                        "total_documents": total_docs,
+                        "indexed_documents": indexed_docs,
+                        "failed_documents": failed_docs,
+                        "pending_documents": pending_docs,
+                    }
+
+                    if to_ingest:
+                        step_msg = f"Đang xử lý tài liệu ({indexed_docs}/{total_docs})"
+                        await set_workspace_sync_state(
+                            ws.workspace_id,
+                            {**base_meta, "step": step_msg, "error_message": None},
+                        )
+                        events_to_publish.append(
+                            {
+                                "type": "workspace_progress",
+                                "workspace_status": ws.status.value,
+                                "step": step_msg,
+                                **base_meta,
+                            }
+                        )
+                    elif total_docs > 0 and indexed_docs > 0:
+                        if ws.status == WorkspaceStatus.CREATED:
+                            ws.status = WorkspaceStatus.READY
+                            await session.flush()
+                        warn_msg = (
+                            f"Hoàn tất {indexed_docs}/{total_docs} tài liệu ({failed_docs} tài liệu lỗi)."
+                            if failed_docs > 0
+                            else None
+                        )
+                        await set_workspace_sync_state(
+                            ws.workspace_id,
+                            {
+                                **base_meta,
+                                "step": "Đã sẵn sàng"
+                                if failed_docs == 0
+                                else f"Hoàn tất {indexed_docs}/{total_docs} tài liệu",
+                                "error_message": warn_msg,
+                            },
+                        )
+                        events_to_publish.append(
+                            {
+                                "type": "workspace_ready",
+                                "workspace_status": WorkspaceStatus.READY.value,
+                                "has_failures": failed_docs > 0,
+                                "error_message": warn_msg,
+                                **base_meta,
+                            }
+                        )
+                        logger.info(
+                            "workspace_marked_ready_by_worker",
+                            extra={"workspace_id": str(ws.workspace_id), "indexed": indexed_docs, "failed": failed_docs},
+                        )
+                    elif total_docs > 0 and indexed_docs == 0 and failed_docs > 0:
+                        err_msg = (
+                            f"Không tải hoặc xử lý được tài liệu ({failed_docs}/{total_docs} tệp lỗi). Vui lòng thử lại."
+                        )
+                        await set_workspace_sync_state(
+                            ws.workspace_id,
+                            {**base_meta, "step": "Xử lý tài liệu thất bại", "error_message": err_msg},
+                        )
+                        events_to_publish.append(
+                            {
+                                "type": "workspace_failed",
+                                "workspace_status": ws.status.value,
+                                "error_message": err_msg,
+                                **base_meta,
+                            }
+                        )
+                    elif total_docs == 0 and dms_list_error:
+                        err_msg = "Không thể kết nối hệ thống lưu trữ tài liệu. Vui lòng thử lại sau."
+                        await set_workspace_sync_state(
+                            ws.workspace_id,
+                            {**base_meta, "step": "Gián đoạn kết nối", "error_message": err_msg},
+                        )
+                        events_to_publish.append(
+                            {
+                                "type": "workspace_failed",
+                                "workspace_status": ws.status.value,
+                                "error_message": err_msg,
+                                **base_meta,
+                            }
+                        )
+                    elif ws.status == WorkspaceStatus.CREATED and await workspace_documents_processed(
+                        session, ws.workspace_id
+                    ):
+                        ws.status = WorkspaceStatus.READY
+                        await session.flush()
+                        events_to_publish.append(
+                            {
+                                "type": "workspace_ready",
+                                "workspace_status": WorkspaceStatus.READY.value,
+                                "has_failures": False,
+                                **base_meta,
+                            }
+                        )
     except Exception as e:
         logger.warning(
             "sync_dms_session_failed",
             extra={"error": str(e), "payload": job.to_transport_dict()},
+        )
+        if ws_id:
+            err_msg = "Quá trình đồng bộ tài liệu bị gián đoạn. Vui lòng thử lại."
+            await set_workspace_sync_state(
+                ws_id,
+                {"workspace_id": str(ws_id), "step": "Gián đoạn xử lý", "error_message": err_msg},
+            )
+            await publish_workspace_event(
+                {
+                    "type": "workspace_failed",
+                    "workspace_id": str(ws_id),
+                    "application_id": str(app_id) if app_id else None,
+                    "error_message": err_msg,
+                }
+            )
+        return
+
+    for ev in events_to_publish:
+        await publish_workspace_event(ev)
+
+    # 5. Sau COMMIT mới enqueue (worker ingest phải thấy bản ghi).
+    enqueued_count = 0
+    for cid in to_ingest:
+        try:
+            await enqueue_job_payload(IngestDocumentPayload(content_id=cid, force=job.force))
+            enqueued_count += 1
+        except Exception as e:
+            await set_document_error(cid, "Không thể đưa tài liệu vào tiến trình xử lý. Vui lòng thử lại.")
+            logger.warning("enqueue_ingest_failed", extra={"content_id": str(cid), "error": str(e)})
+    if to_ingest:
+        logger.info(
+            "sync_dms_ingest_enqueued",
+            extra={"count": enqueued_count, "workspace_id": str(ws_id) if ws_id else None},
         )

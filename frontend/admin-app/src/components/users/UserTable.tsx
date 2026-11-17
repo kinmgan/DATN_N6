@@ -60,7 +60,9 @@ export function UserTable({ users, offset = 0, onEdit, onResetPassword, onDelete
                 <td className="px-4 py-3 text-body">{user.email}</td>
 
                 {/* Role */}
-                <td className="px-4 py-3 text-body">{user.role}</td>
+                <td className="px-4 py-3 text-body">
+                  {user.role === 'ADMIN' ? 'Quản trị viên' : 'Chuyên viên thẩm định'}
+                </td>
 
                 {/* Status */}
                 <td className="px-4 py-3 text-body">

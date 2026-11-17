@@ -5,7 +5,7 @@ import { applicationsService } from '@/services/applicationsService'
 import type { UsersOut } from '@/services/usersService'
 import { usersService } from '@/services/usersService'
 import { Button, ErrorAlert, Spinner } from '@/components/ui/primitives'
-import { formatCurrencyFull, formatCurrencyShort } from './ApplicationTable'
+import { formatCurrencyFull } from './ApplicationTable'
 
 interface ProcessApplicationModalProps {
   application: CreditApplicationListItem
@@ -77,9 +77,6 @@ export function ProcessApplicationModal({
             </div>
             <div>
               <h3 className="font-bold font-heading text-heading">Xử lý hồ sơ đề nghị cấp tín dụng</h3>
-              <p className="text-xs text-muted">
-                Mã hồ sơ: <span className="font-mono text-brand break-all">{application.application_id}</span>
-              </p>
             </div>
           </div>
           <button
@@ -108,8 +105,7 @@ export function ProcessApplicationModal({
             <div className="flex justify-between">
               <span className="text-muted">Số tiền đề nghị:</span>
               <span className="font-bold text-brand">
-                {formatCurrencyFull(application.requested_amount, application.currency)} (
-                {formatCurrencyShort(application.requested_amount)})
+                {formatCurrencyFull(application.requested_amount, application.currency)}
               </span>
             </div>
             <div className="flex justify-between">
@@ -132,7 +128,7 @@ export function ProcessApplicationModal({
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-heading flex items-center gap-1.5">
               <UserCheck className="w-3.5 h-3.5 text-brand" />
-              Phân công chuyên viên thẩm định (Analyst):
+              Phân công chuyên viên thẩm định:
             </label>
             {loadingAnalysts ? (
               <div className="flex items-center gap-2 text-xs text-muted py-2">
@@ -144,7 +140,7 @@ export function ProcessApplicationModal({
                 onChange={(e) => setSelectedAnalystId(e.target.value)}
                 className="w-full px-3 py-2.5 rounded-lg bg-page border border-line text-sm text-heading focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
               >
-                <option value="">-- Chưa chỉ định (hoặc phân công sau) --</option>
+                <option value="">-- Chưa chỉ định (phân công sau) --</option>
                 {analysts.map((analyst) => (
                   <option key={analyst.user_id} value={analyst.user_id}>
                     {analyst.username} ({analyst.email})
@@ -152,12 +148,6 @@ export function ProcessApplicationModal({
                 ))}
               </select>
             )}
-            <div className="p-3 rounded-lg bg-surface border border-line text-[11px] text-body space-y-1">
-              <p className="font-semibold text-heading">Quy trình xử lý hồ sơ:</p>
-              <p>• Workspace sẽ được tạo ở trạng thái ban đầu là <strong>CREATED</strong> (chưa cho phép truy cập).</p>
-              <p>• Hệ thống tự động đẩy task sang Worker để đồng bộ tài liệu và bóc tách dữ liệu.</p>
-              <p>• Worker xử lý xong sẽ cập nhật sang <strong>READY</strong> để Credit Analyst có thể bắt đầu thao tác thẩm định.</p>
-            </div>
           </div>
 
           {/* Action buttons */}
