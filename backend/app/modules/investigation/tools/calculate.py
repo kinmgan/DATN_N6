@@ -28,9 +28,15 @@ def _safe_max(*args: Any) -> float:
     return float(max(args))
 
 
+def _safe_round(number: float, ndigits: float | int | None = None) -> float:
+    if ndigits is None:
+        return float(round(number))
+    return float(round(number, int(ndigits)))
+
+
 ALLOWED_FUNCTIONS: dict[str, Callable[..., Any]] = {
     "abs": abs,
-    "round": round,
+    "round": _safe_round,
     "min": _safe_min,
     "max": _safe_max,
     "sum": _safe_sum,

@@ -364,7 +364,7 @@ async def test_investigate_step0_success_lifecycle(monkeypatch: pytest.MonkeyPat
         "step",
     ]
     assert event_types[-1] == "final"
-    assert [e["delta"] for e in collected_events if e["type"] == "token"] == step0_chunks
+    assert [e["delta"] for e in collected_events if e["type"] == "token"] == [expected_answer]
 
     # 2. Xác nhận SharedPrefixPrompt giữa Call 1 (IntentGate) và Call 2 (AgentLoop Bước 0)
     assert len(fake_llm.calls) == 2
@@ -374,6 +374,8 @@ async def test_investigate_step0_success_lifecycle(monkeypatch: pytest.MonkeyPat
     assert call1_msgs[: len(call2_msgs)] == call2_msgs
     assert fake_llm.calls[0]["params"]["enable_thinking"] is False
     assert fake_llm.calls[1]["params"]["enable_thinking"] is True
+    assert fake_llm.calls[1]["method"] == "chat"
+    assert len(fake_llm.calls[1]["tools"]) == 3
 
     # 3. Xác nhận trạng thái DB và Langfuse trace_id sau khi hoàn tất Bước 0
     final_ev = collected_events[-1]
@@ -384,7 +386,7 @@ async def test_investigate_step0_success_lifecycle(monkeypatch: pytest.MonkeyPat
     assert fake_llm.calls[0]["params"]["name"] == "intent_gate_call_1"
     assert fake_llm.calls[0]["params"].get("parent_observation_id") is not None
     assert fake_llm.calls[1]["params"]["trace_id"] == str(turn_id)
-    assert fake_llm.calls[1]["params"]["name"] == "agent_step_0_call_2"
+    assert fake_llm.calls[1]["params"]["name"] == "agent_step_0"
     assert fake_llm.calls[1]["params"].get("parent_observation_id") is not None
 
     turn_record = turns_db[turn_id]
@@ -435,7 +437,7 @@ async def test_investigate_step0_cancel_and_fail_synchronization(
                 status_while_running = runs_db[uuid.UUID(ev["run_id"])].status
 
     assert status_while_running == RunStatus.RUNNING
-    assert any(e["type"] == "token" for e in events_before_cancel)
+    assert any(e["type"] == "step" for e in events_before_cancel)
 
     canceled_turn_id = uuid.UUID(events_before_cancel[0]["turn_id"])
     canceled_turn = turns_db[canceled_turn_id]
@@ -444,7 +446,6 @@ async def test_investigate_step0_cancel_and_fail_synchronization(
 
     # Xác nhận cả hai bảng đều chuyển trạng thái đồng bộ sang CANCELED / USER_ABORTED
     assert canceled_turn.status == TurnStatus.CANCELED
-    assert "Bước 0: Đang phân tích dòng tiền..." in (canceled_turn.final_answer or "")
     assert CANCELED_ANSWER_SUFFIX in (canceled_turn.final_answer or "")
     assert canceled_run.status == RunStatus.CANCELED
     assert canceled_run.termination_reason == TerminationReason.USER_ABORTED

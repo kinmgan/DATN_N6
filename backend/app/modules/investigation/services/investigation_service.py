@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,9 +17,20 @@ from app.modules.conversation.dtos.conversation import TurnOut
 from app.modules.conversation.models import InteractionTurn
 from app.modules.conversation.repositories.conversation_repository import InteractionTurnRepository
 from app.modules.investigation.agent.loop import AgentLoop
-from app.modules.investigation.agent.state import AgentState
-from app.modules.investigation.models import InvestigationRun
-from app.modules.investigation.repositories.investigation_repository import InvestigationRunRepository
+from app.modules.investigation.agent.state import AgentState, ParsedEvidence
+from app.modules.investigation.models import (
+    Citation,
+    CitationReference,
+    Evidence,
+    InvestigationRun,
+)
+from app.modules.investigation.repositories.investigation_repository import (
+    CitationReferenceRepository,
+    CitationRepository,
+    EvidenceRepository,
+    InvestigationRunRepository,
+)
+from app.modules.investigation.tools import build_default_tools
 
 CANCELED_ANSWER_SUFFIX = "*(Đã dừng phản hồi theo yêu cầu)*"
 
@@ -71,8 +82,11 @@ class InvestigationService:
         final_answer: str,
         termination: TerminationReason,
         steps: int,
+        evidences: Sequence[ParsedEvidence] | None = None,
     ) -> InteractionTurn:
-        """Chốt `InvestigationRun(COMPLETED)` và đồng bộ `InteractionTurn(COMPLETED)` trong 1 transaction."""
+        """Chốt `InvestigationRun(COMPLETED)`, lưu bằng chứng (`Evidence` -> `Citation` -> `CitationReference`)
+        và đồng bộ `InteractionTurn(COMPLETED)` trong 1 transaction.
+        """
         async with session_scope() as session:
             run_repo = InvestigationRunRepository(session)
             turn_repo = InteractionTurnRepository(session)
@@ -85,6 +99,41 @@ class InvestigationService:
                 iteration_steps=steps,
                 completed_at=datetime.now(UTC),
             )
+
+            if evidences:
+                evidence_repo = EvidenceRepository(session)
+                citation_repo = CitationRepository(session)
+                citation_ref_repo = CitationReferenceRepository(session)
+
+                for ev_item in evidences:
+                    if not ev_item.citations:
+                        continue
+                    evidence = Evidence(
+                        evidence_id=uuid.uuid4(),
+                        run_id=run_id,
+                        extracted_content=ev_item.extracted_content,
+                        reasoning_notes=ev_item.reasoning_notes,
+                        confidence_score=ev_item.confidence_score,
+                    )
+                    evidence = await evidence_repo.add(evidence, flush=True)
+                    ev_id = evidence.evidence_id or uuid.uuid4()
+
+                    for cit_item in ev_item.citations:
+                        citation = Citation(
+                            citation_id=uuid.uuid4(),
+                            evidence_id=ev_id,
+                            quote_snippet=cit_item.quote_snippet,
+                        )
+                        citation = await citation_repo.add(citation, flush=True)
+                        cit_id = citation.citation_id or uuid.uuid4()
+
+                        citation_ref = CitationReference(
+                            source_id=uuid.uuid4(),
+                            citation_id=cit_id,
+                            document_chunk_id=cit_item.chunk_id,
+                            external_query_record_id=None,
+                        )
+                        await citation_ref_repo.add(citation_ref, flush=True)
 
             turn = await turn_repo.get_or_raise(turn_id)
             if turn.status != TurnStatus.CANCELED:
@@ -207,13 +256,15 @@ class InvestigationService:
             query,
             max_steps=s.agent_max_steps,
             timeout_s=s.agent_timeout_seconds,
+            max_tool_calls=s.agent_max_tool_calls,
             base_messages=base_messages,
             trace_id=str(trace.id) if getattr(trace, "id", None) else None,
             parent_observation_id=str(span.id) if getattr(span, "id", None) else None,
         )
+        tools = build_default_tools(workspace_id)
 
         try:
-            async for ev in AgentLoop(self.llm).run(state):
+            async for ev in AgentLoop(self.llm, tools=tools).run(state):
                 yield ev
 
             termination = state.termination or TerminationReason.ANSWERED_FROM_CONTEXT
@@ -223,6 +274,7 @@ class InvestigationService:
                 final_answer=state.final_answer,
                 termination=termination,
                 steps=state.step,
+                evidences=state.parsed_evidences,
             )
             span.end(
                 output=state.final_answer,
@@ -230,6 +282,9 @@ class InvestigationService:
                     "termination_reason": termination.value,
                     "steps": state.step,
                     "ttft_ms": state.ttft_ms,
+                    "tool_calls_count": state.tool_calls_count,
+                    "evidences_count": len(state.parsed_evidences),
+                    "working_memory_chunks": len(state.working_memory),
                 },
             )
             trace.update(
@@ -242,6 +297,9 @@ class InvestigationService:
                     "termination_reason": termination.value,
                     "steps": state.step,
                     "ttft_ms": state.ttft_ms,
+                    "tool_calls_count": state.tool_calls_count,
+                    "evidences_count": len(state.parsed_evidences),
+                    "working_memory_chunks": len(state.working_memory),
                 },
             )
             yield {
@@ -325,11 +383,13 @@ class InvestigationService:
             query,
             max_steps=s.agent_max_steps,
             timeout_s=s.agent_timeout_seconds,
+            max_tool_calls=s.agent_max_tool_calls,
         )
+        tools = build_default_tools(workspace_id)
         yield {"type": "run_started", "run_id": str(run_id)}
         status = RunStatus.COMPLETED
         try:
-            async for ev in AgentLoop(self.llm).run(state):
+            async for ev in AgentLoop(self.llm, tools=tools).run(state):
                 yield ev
             yield {
                 "type": "final",
