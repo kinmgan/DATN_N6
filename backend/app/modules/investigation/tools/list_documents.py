@@ -1,0 +1,172 @@
+"""Công cụ `list_documents` — Liệt kê danh mục tài liệu hồ sơ vay (workspace) và quy định nội bộ (knowledge)."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from typing import Any
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.infrastructure.database import session_scope
+from app.modules.investigation.tools.base_tool import BaseTool, ToolResult
+from app.modules.knowledge.models import (
+    DocumentContent,
+    KnowledgeCategory,
+    KnowledgeDocument,
+    KnowledgeDocumentVersion,
+)
+from app.modules.workspace.models import SourceDocument
+
+SessionScopeFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+
+
+class ListDocumentsTool(BaseTool):
+    """Liệt kê danh mục tài liệu trong hồ sơ vay (`workspace`) và/hoặc kho tri thức nội bộ (`knowledge`)."""
+
+    name = "list_documents"
+    description = (
+        "Liệt kê danh mục tất cả tài liệu hiện có trong hồ sơ vay của doanh nghiệp (`workspace`) "
+        "và/hoặc văn bản quy định chính sách tín dụng nội bộ (`knowledge`). "
+        "Luôn gọi tool này đầu tiên khi chưa biết hồ sơ gồm những tài liệu nào."
+    )
+    parameters: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "scope": {
+                "type": "string",
+                "enum": ["all", "workspace", "knowledge"],
+                "default": "all",
+                "description": (
+                    "Phạm vi tài liệu cần liệt kê: 'workspace' (hồ sơ vay của doanh nghiệp), "
+                    "'knowledge' (quy định/chính sách tín dụng nội bộ), hoặc 'all' (cả hai)."
+                ),
+            }
+        },
+        "additionalProperties": False,
+    }
+    read_only = True
+
+    def __init__(
+        self,
+        workspace_id: uuid.UUID,
+        *,
+        session_factory: SessionScopeFactory | None = None,
+    ) -> None:
+        self.workspace_id = workspace_id
+        self._session_factory: SessionScopeFactory = session_factory or session_scope
+
+    async def run(self, **kwargs: Any) -> ToolResult:
+        scope = str(kwargs.get("scope") or "all").strip().lower()
+        if scope not in ("all", "workspace", "knowledge"):
+            return ToolResult(
+                content={
+                    "error": (
+                        f"Tham số 'scope' không hợp lệ: '{scope}'. "
+                        "Chỉ chấp nhận 'all', 'workspace', hoặc 'knowledge'."
+                    )
+                },
+                is_error=True,
+            )
+
+        workspace_docs: list[dict[str, Any]] = []
+        knowledge_docs: list[dict[str, Any]] = []
+
+        async with self._session_factory() as session:
+            if scope in ("all", "workspace"):
+                ws_stmt = (
+                    select(
+                        SourceDocument.doc_id,
+                        SourceDocument.doc_title,
+                        SourceDocument.document_type,
+                        SourceDocument.content_id,
+                        DocumentContent.page_count,
+                        DocumentContent.status,
+                    )
+                    .outerjoin(
+                        DocumentContent,
+                        SourceDocument.content_id == DocumentContent.content_id,
+                    )
+                    .where(SourceDocument.workspace_id == self.workspace_id)
+                    .order_by(SourceDocument.synced_at.desc())
+                )
+                ws_rows = (await session.execute(ws_stmt)).all()
+                for row in ws_rows:
+                    status_val = row.status.value if hasattr(row.status, "value") else row.status
+                    workspace_docs.append(
+                        {
+                            "doc_id": str(row.doc_id),
+                            "doc_title": row.doc_title,
+                            "document_type": row.document_type,
+                            "content_id": str(row.content_id) if row.content_id else None,
+                            "page_count": row.page_count,
+                            "status": status_val,
+                        }
+                    )
+
+            if scope in ("all", "knowledge"):
+                current_date = func.current_date()
+                kn_stmt = (
+                    select(
+                        KnowledgeDocumentVersion.knowledge_document_id.label("doc_id"),
+                        KnowledgeDocumentVersion.title.label("doc_title"),
+                        KnowledgeCategory.title.label("category_title"),
+                        KnowledgeDocumentVersion.content_id,
+                        DocumentContent.page_count,
+                        DocumentContent.status,
+                        KnowledgeDocumentVersion.effective_date,
+                        KnowledgeDocumentVersion.expiry_date,
+                    )
+                    .join(
+                        KnowledgeDocument,
+                        KnowledgeDocumentVersion.knowledge_document_id == KnowledgeDocument.doc_id,
+                    )
+                    .join(
+                        KnowledgeCategory,
+                        KnowledgeDocument.knowledge_category_id
+                        == KnowledgeCategory.knowledge_category_id,
+                    )
+                    .join(
+                        DocumentContent,
+                        KnowledgeDocumentVersion.content_id == DocumentContent.content_id,
+                    )
+                    .where(
+                        or_(
+                            KnowledgeDocumentVersion.effective_date.is_(None),
+                            KnowledgeDocumentVersion.effective_date <= current_date,
+                        ),
+                        or_(
+                            KnowledgeDocumentVersion.expiry_date.is_(None),
+                            KnowledgeDocumentVersion.expiry_date >= current_date,
+                        ),
+                    )
+                    .order_by(KnowledgeDocumentVersion.updated_at.desc())
+                )
+                kn_rows = (await session.execute(kn_stmt)).all()
+                for row in kn_rows:
+                    status_val = row.status.value if hasattr(row.status, "value") else row.status
+                    knowledge_docs.append(
+                        {
+                            "doc_id": str(row.doc_id),
+                            "doc_title": row.doc_title,
+                            "category_title": row.category_title,
+                            "content_id": str(row.content_id) if row.content_id else None,
+                            "page_count": row.page_count,
+                            "status": status_val,
+                            "effective_date": (
+                                row.effective_date.isoformat() if row.effective_date else None
+                            ),
+                            "expiry_date": (
+                                row.expiry_date.isoformat() if row.expiry_date else None
+                            ),
+                        }
+                    )
+
+        return ToolResult(
+            content={
+                "workspace_documents": workspace_docs,
+                "knowledge_documents": knowledge_docs,
+            }
+        )
