@@ -147,6 +147,20 @@ class Settings(BaseSettings):
             return [s.strip() for s in v.split(",") if s.strip()]
         return v
 
+    @field_validator("seed_dir", mode="after")
+    @classmethod
+    def _resolve_seed_dir(cls, v: Path) -> Path:
+        if v.is_dir():
+            return v
+        backend_dir = _BACKEND_ENV.parent
+        candidate = (backend_dir / v).resolve()
+        if candidate.is_dir():
+            return candidate
+        repo_seed = backend_dir.parent / "seed"
+        if repo_seed.is_dir():
+            return repo_seed
+        return v
+
     def mode_for(self, system_code: str) -> ExternalMode:
         """Chế độ mock/real cho từng hệ thống (ưu tiên cấu hình riêng)."""
         return getattr(self, f"external_mode_{system_code.lower()}", None) or self.external_mode

@@ -63,29 +63,97 @@
   },
   {
     "cif_code": "CIF000001",
+    "company_name": "Công ty Cổ phần Thép Hoà Bình",
     "account_no": "0011000000001",
     "balance": "12500000000.00",
     "currency": "VND",
+    "credit_turnover_12m": "130000000000.00",
+    "debit_turnover_12m": "124000000000.00",
+    "average_casa_balance": "9800000000.00",
+    "internal_limit_granted": "30000000000.00",
+    "internal_outstanding_loan": "28000000000.00",
+    "overdue_days": 0,
+    "internal_risk_group": "1",
+    "collateral_pool": [
+      {
+        "collateral_id": "COL-HB-001",
+        "type": "Nhà xưởng & Dây chuyền cán thép tại KCN Phố Nối A, Hưng Yên",
+        "valuation_amount": "120000000000.00",
+        "max_ltv_percent": 70
+      }
+    ],
     "transactions": [
       {
-        "date": "2026-08-05",
-        "amount": "3000000000.00",
+        "date": "2025-10-15",
+        "amount": "35000000000.00",
         "direction": "CREDIT",
-        "description": "Thu tiền bán hàng"
+        "description": "Thu tiền bán thép xây dựng Q4/2025 từ Tổng Công ty Xây dựng Sông Hồng"
+      },
+      {
+        "date": "2025-11-05",
+        "amount": "32000000000.00",
+        "direction": "DEBIT",
+        "description": "Thanh toán L/C nhập khẩu phôi thép đợt 1"
+      },
+      {
+        "date": "2025-12-18",
+        "amount": "45000000000.00",
+        "direction": "CREDIT",
+        "description": "Thu tiền cung ứng thép cuộn dự án Khu công nghiệp Hưng Yên"
+      },
+      {
+        "date": "2025-12-26",
+        "amount": "40000000000.00",
+        "direction": "DEBIT",
+        "description": "Thanh toán nhà cung cấp nguyên liệu phôi thép và than cốc"
+      },
+      {
+        "date": "2026-08-05",
+        "amount": "50000000000.00",
+        "direction": "CREDIT",
+        "description": "Thu tiền bán hàng hợp đồng cung ứng thép xây dựng đợt 3/2026"
       },
       {
         "date": "2026-08-12",
-        "amount": "1200000000.00",
+        "amount": "52000000000.00",
         "direction": "DEBIT",
-        "description": "Thanh toán nhà cung cấp"
+        "description": "Thanh toán nhà cung cấp phôi thép nội địa và chi phí vận hành"
       }
     ]
   },
   {
     "cif_code": "CIF000002",
+    "company_name": "Công ty TNHH Thực phẩm Sao Mai",
     "account_no": "0011000000002",
     "balance": "2100000000.00",
     "currency": "VND",
-    "transactions": []
+    "credit_turnover_12m": "14500000000.00",
+    "debit_turnover_12m": "14200000000.00",
+    "average_casa_balance": "1500000000.00",
+    "internal_limit_granted": "0.00",
+    "internal_outstanding_loan": "0.00",
+    "overdue_days": 0,
+    "internal_risk_group": "1",
+    "collateral_pool": [],
+    "transactions": [
+      {
+        "date": "2026-07-10",
+        "amount": "8500000000.00",
+        "direction": "CREDIT",
+        "description": "Thu tiền phân phối thực phẩm đóng gói hệ thống siêu thị"
+      },
+      {
+        "date": "2026-08-02",
+        "amount": "6000000000.00",
+        "direction": "CREDIT",
+        "description": "Thu tiền bán hàng đại lý khu vực miền Nam"
+      },
+      {
+        "date": "2026-08-18",
+        "amount": "14200000000.00",
+        "direction": "DEBIT",
+        "description": "Thanh toán nguyên vật liệu bao bì và nông sản chế biến"
+      }
+    ]
   }
 ]

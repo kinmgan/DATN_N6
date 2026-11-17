@@ -53,28 +53,92 @@
   },
   {
     "tax_code": "0101234567",
+    "company_name": "Công ty Cổ phần Thép Hoà Bình",
     "credit_score": 720,
+    "credit_rating": "A-",
     "risk_group": "1",
+    "worst_risk_group_12m": "1",
+    "worst_risk_group_36m": "1",
+    "overdue_days_max_12m": 0,
+    "total_outstanding_debt_vnd": 210000000000,
     "as_of": "2026-09-30",
     "debts": [
       {
-        "lender": "Ngân hàng A",
-        "balance": "30000000000.00",
-        "group": "1"
+        "lender": "Vietcombank - CN Sở Giao Dịch",
+        "balance": "90000000000.00",
+        "group": "1",
+        "facility_type": "Ngắn hạn",
+        "purpose": "Bổ sung vốn lưu động sản xuất thép"
+      },
+      {
+        "lender": "BIDV - CN Hà Thành",
+        "balance": "60000000000.00",
+        "group": "1",
+        "facility_type": "Ngắn hạn",
+        "purpose": "Tài trợ nhập khẩu nguyên liệu"
+      },
+      {
+        "lender": "Techcombank - CN Hội Sở",
+        "balance": "60000000000.00",
+        "group": "1",
+        "facility_type": "Ngắn hạn",
+        "disbursed_at": "2025-12-20",
+        "note": "Giải ngân mới cuối kỳ tháng 12/2025 (chưa phản ánh trên BCTC 2025 tự lập)"
+      }
+    ],
+    "off_balance_sheet": {
+      "guarantee_and_lc_vnd": 15000000000,
+      "description": "Bảo lãnh thanh toán & L/C nhập khẩu phôi thép trị giá 15.000.000.000 VND tại Vietcombank"
+    },
+    "credit_inquiries_last_60_days": 4,
+    "recent_inquiries": [
+      {
+        "bank": "VPBank - Khối KHDN",
+        "inquiry_date": "2026-08-14",
+        "reason": "Thẩm định cấp tín dụng mới"
+      },
+      {
+        "bank": "MB Bank - CN Hoàn Kiếm",
+        "inquiry_date": "2026-08-29",
+        "reason": "Thẩm định cấp tín dụng mới"
+      },
+      {
+        "bank": "ACB - CN Hà Nội",
+        "inquiry_date": "2026-09-10",
+        "reason": "Thẩm định hạn mức tín dụng"
+      },
+      {
+        "bank": "Sacombank - CN Thủ Đô",
+        "inquiry_date": "2026-09-22",
+        "reason": "Thẩm định cấp tín dụng mới"
       }
     ]
   },
   {
     "tax_code": "0309876543",
+    "company_name": "Công ty TNHH Thực phẩm Sao Mai",
     "credit_score": 610,
+    "credit_rating": "BB",
     "risk_group": "2",
+    "worst_risk_group_12m": "2",
+    "worst_risk_group_36m": "2",
+    "overdue_days_max_12m": 45,
+    "total_outstanding_debt_vnd": 18000000000,
     "as_of": "2026-09-30",
     "debts": [
       {
         "lender": "Ngân hàng B",
-        "balance": "5000000000.00",
-        "group": "2"
+        "balance": "18000000000.00",
+        "group": "2",
+        "facility_type": "Ngắn hạn",
+        "overdue_days": 45,
+        "note": "Nợ cần chú ý (Nhóm 2) - chậm thanh toán gốc và lãi 45 ngày"
       }
-    ]
+    ],
+    "off_balance_sheet": {
+      "guarantee_and_lc_vnd": 0,
+      "description": "Không có cam kết ngoại bảng"
+    },
+    "credit_inquiries_last_60_days": 2
   }
 ]
