@@ -79,8 +79,8 @@ class Settings(BaseSettings):
 
     # ---- Embedding (OpenAI-compatible; đầu ra PHẢI 1024 chiều khớp vector(1024))
     embedding_base_url: str = "https://openrouter.ai/api/v1"
-    embedding_api_key: str = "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"
-    embedding_model: str = "nvidia/nemotron-3.5-embed-1b:free"
+    embedding_api_key: str = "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"
+    embedding_model: str = "baai/bge-m3"
     embedding_dim: int = 1024  # PHẢI khớp document_chunks.embedding = vector(1024)
     embedding_batch_size: int = 32
 
@@ -138,7 +138,7 @@ class Settings(BaseSettings):
     ocr_engine: Literal["paddle", "none"] = "paddle"  # "none": chỉ đọc text layer
     ocr_lang: str = "vi"  # mã ngôn ngữ PaddleOCR (vi, en, ch...)
     ocr_device: str = "cpu"  # "cpu" | "gpu:0"
-    ocr_enable_mkldnn: bool = False  # tắt mặc định trên CPU để tránh lỗi oneDNN/PIR trên một số máy
+    ocr_enable_mkldnn: bool = False  
     ocr_render_dpi: int = 120  # DPI khi dựng ảnh trang PDF để OCR (mức an toàn trên CPU khi tắt MKL-DNN)
     ocr_max_image_side: int = 1500  # giới hạn cạnh ảnh (px) để tránh tràn RAM và crash native trên CPU
     ocr_min_confidence: float = 0.5  # bỏ dòng OCR có độ tin cậy thấp hơn
