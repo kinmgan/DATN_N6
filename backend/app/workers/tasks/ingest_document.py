@@ -37,11 +37,16 @@ logger = logging.getLogger(__name__)
 
 MAX_TRIES = 3  # khớp WorkerSettings.max_tries
 RETRY_BACKOFF_SECONDS = 30
-HEARTBEAT_TTL_SECONDS = 180
-STUCK_INGEST_GRACE_SECONDS = 180
+HEARTBEAT_TTL_SECONDS = 360
+STUCK_INGEST_GRACE_SECONDS = 360
 _HEARTBEAT_PREFIX = "credit:ingest_hb:"
 _TERMINAL = (DocumentProcessingStatus.INDEXED, DocumentProcessingStatus.FAILED)
 _IN_PROGRESS = (DocumentProcessingStatus.PENDING, DocumentProcessingStatus.TEXT_EXTRACTED)
+
+
+def _format_transient_error(exc: Exception) -> str:
+    msg = str(exc).strip()
+    return f"{type(exc).__name__}: {msg}" if msg else type(exc).__name__
 
 
 async def _set_heartbeat(cid: uuid.UUID, detail: str = "running") -> None:
@@ -111,20 +116,21 @@ async def ingest_document(ctx: dict[str, Any], payload: dict[str, Any] | str) ->
         await set_document_error(cid, "Quá thời gian xử lý tài liệu. Vui lòng thử lại.")
         await _mark_failed(cid)
         await _refresh_workspace_readiness(cid)
-        raise
+        return 0
     except (UnsupportedDocumentError, NotFoundError) as e:
         if isinstance(e, OcrEngineUnavailableError):
+            err_detail = _format_transient_error(e)
             if job_try < MAX_TRIES:
                 logger.warning(
-                    "ingest_failed_retrying", extra={"content_id": str(cid), "try": job_try, "error": str(e)}
+                    "ingest_failed_retrying", extra={"content_id": str(cid), "try": job_try, "error": err_detail}
                 )
                 await set_document_error(
-                    cid, f"Tài liệu đang được tự động thử lại (lần {job_try}/{MAX_TRIES})."
+                    cid, f"Tài liệu đang được tự động thử lại (lần {job_try}/{MAX_TRIES}): {err_detail}"
                 )
                 raise Retry(defer=RETRY_BACKOFF_SECONDS * job_try) from e
             await _clear_heartbeat(cid)
             await set_document_error(
-                cid, "Hệ thống nhận diện văn bản đang bận hoặc không phản hồi. Vui lòng thử lại sau."
+                cid, f"Hệ thống nhận diện văn bản đang bận hoặc không phản hồi ({err_detail}). Vui lòng thử lại sau."
             )
             await _mark_failed(cid)
             await _refresh_workspace_readiness(cid)
@@ -132,24 +138,25 @@ async def ingest_document(ctx: dict[str, Any], payload: dict[str, Any] | str) ->
         logger.warning("ingest_failed_permanent", extra={"content_id": str(cid), "error": str(e)})
         await _clear_heartbeat(cid)
         await set_document_error(
-            cid, "Định dạng tài liệu không được hỗ trợ hoặc tệp không hợp lệ."
+            cid, str(e).strip() or "Định dạng tài liệu không được hỗ trợ hoặc tệp không hợp lệ."
         )
         await _mark_failed(cid)
         await _refresh_workspace_readiness(cid)
         return 0
     except Exception as e:
+        err_detail = _format_transient_error(e)
         if job_try < MAX_TRIES:
             logger.warning(
-                "ingest_failed_retrying", extra={"content_id": str(cid), "try": job_try, "error": str(e)}
+                "ingest_failed_retrying", extra={"content_id": str(cid), "try": job_try, "error": err_detail}
             )
             await set_document_error(
-                cid, f"Tài liệu đang được tự động thử lại (lần {job_try}/{MAX_TRIES})."
+                cid, f"Tài liệu đang được tự động thử lại (lần {job_try}/{MAX_TRIES}): {err_detail}"
             )
             raise Retry(defer=RETRY_BACKOFF_SECONDS * job_try) from e
-        logger.exception("ingest_failed", extra={"content_id": str(cid), "try": job_try})
+        logger.exception("ingest_failed", extra={"content_id": str(cid), "try": job_try, "error": err_detail})
         await _clear_heartbeat(cid)
         await set_document_error(
-            cid, "Không thể đọc hoặc trích xuất nội dung từ tệp này. Vui lòng kiểm tra tệp và thử lại."
+            cid, f"Không thể đọc hoặc trích xuất nội dung từ tệp này ({err_detail}). Vui lòng kiểm tra tệp và thử lại."
         )
         await _mark_failed(cid)
         await _refresh_workspace_readiness(cid)
