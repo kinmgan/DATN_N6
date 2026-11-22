@@ -63,9 +63,12 @@ from app.modules.investigation.tools.query_cic import QueryCicTool
 from app.modules.investigation.tools.query_t24 import QueryT24Tool
 from app.modules.investigation.tools.search_documents import (
     SearchDocumentsTool,
+    _expand_query_for_embedding,
     _extract_search_keywords,
+    _strip_accents,
 )
 from app.modules.knowledge.models import DocumentChunk
+from app.modules.knowledge.repositories.knowledge_repository import ChunkHit
 from app.modules.workspace.models import Workspace
 from tests.fakes.llm import FakeLLMGateway
 
@@ -1188,6 +1191,54 @@ async def test_search_documents_smart_keyword_fallback_tokenized():
     # phải được xếp hạng lên vị trí số 1 dù có page_number lớn hơn chunk_partial (trang 1)
     assert ranked[0].chunk_id == chunk_best_id
     assert ranked[1].chunk_id == chunk_partial_id
+
+
+def test_search_documents_accounting_query_expansion_and_hybrid_rescue():
+    """Kiểm thử Query Expansion cho khoản mục kế toán (VD: 'trái phiếu') và cơ chế Hybrid Rescue:
+    - Mở rộng query 'trái phiếu' kèm thuật ngữ Thông tư 200 ('đầu tư nắm giữ đến ngày đáo hạn'...)
+    - Khi Vector Search trả về đủ top_k chunk nhiễu (distance > 0.5) không chứa từ khóa,
+      _merge_hybrid_hits vẫn đẩy chunk khớp từ khóa (kể cả chunk mất dấu tiếng Việt 'trai phieu') lên đầu.
+    """
+    expanded = _expand_query_for_embedding("trái phiếu")
+    assert "trái phiếu" in expanded
+    assert "đầu tư nắm giữ đến ngày đáo hạn" in expanded
+    assert _strip_accents("Đầu tư nắm giữ đến ngày đáo hạn") == "Dau tu nam giu den ngay dao han"
+
+    content_id = uuid.uuid4()
+    noisy_chunks = [
+        ChunkHit(
+            chunk=DocumentChunk(
+                chunk_id=uuid.uuid4(),
+                content_id=content_id,
+                page_number=9 + i,
+                paragraph_index=0,
+                chunk_text="Luu chuyen tien thuan tu hoat dong tai chinh 279.222.800.993",
+            ),
+            distance=0.54 + i * 0.01,
+        )
+        for i in range(5)
+    ]
+    bond_chunk = DocumentChunk(
+        chunk_id=uuid.uuid4(),
+        content_id=content_id,
+        page_number=24,
+        paragraph_index=2,
+        chunk_text=(
+            "Thuyet minh 5.2 - Dau tu nam giu den ngay dao han: "
+            "Trai phieu Ngan hang TMCP Cong thuong Viet Nam (VietinBank) menh gia 5.000.000.000 VND, "
+            "ky han 7 nam, lai suat 8,5%/nam."
+        ),
+    )
+
+    merged = SearchDocumentsTool._merge_hybrid_hits(
+        vector_hits=noisy_chunks,
+        keyword_chunks=[bond_chunk],
+        query="trái phiếu",
+        top_k=5,
+    )
+    assert len(merged) == 5
+    # Chunk thuyết minh trái phiếu (dù bị mất dấu thành 'Trai phieu') được ưu tiên đẩy lên vị trí đầu tiên
+    assert merged[0].chunk.chunk_id == bond_chunk.chunk_id
 
 
 class _StubQueryCicTool(BaseTool):

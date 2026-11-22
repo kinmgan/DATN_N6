@@ -7,6 +7,7 @@ trước khi truy vấn `document_chunks` (vector search qua `KnowledgeService.s
 from __future__ import annotations
 
 import re
+import unicodedata
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
@@ -31,8 +32,9 @@ from app.modules.workspace.models import SourceDocument
 
 SessionScopeFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
-DEFAULT_TOP_K = 5
-MAX_TOP_K = 10
+DEFAULT_TOP_K = 8
+MAX_TOP_K = 15
+STRONG_VECTOR_DISTANCE_THRESHOLD = 0.38
 
 _TOKEN_RE = re.compile(r"[0-9a-zA-ZÀ-ỹ]+")
 
@@ -78,6 +80,112 @@ _VI_STOPWORDS: frozenset[str] = frozenset(
     }
 )
 
+# Bảng mở rộng thuật ngữ kế toán BCTC Việt Nam (Thông tư 200) -> hỗ trợ cả Vector Search và Keyword Search
+_ACCOUNTING_EXPANSION_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        ("trái phiếu", "trai phieu"),
+        (
+            "đầu tư nắm giữ đến ngày đáo hạn",
+            "đầu tư tài chính ngắn hạn",
+            "đầu tư tài chính dài hạn",
+            "đáo hạn",
+            "lãi suất",
+            "trai phieu",
+            "dao han",
+            "dau tu nam giu",
+        ),
+    ),
+    (
+        ("tiền gửi", "tien gui", "đáo hạn", "dao han"),
+        (
+            "đầu tư nắm giữ đến ngày đáo hạn",
+            "tiền và tương đương tiền",
+            "tiền gửi có kỳ hạn",
+            "lãi suất",
+            "tien gui",
+            "dao han",
+        ),
+    ),
+    (
+        ("vốn điều lệ", "von dieu le", "vốn góp", "von gop"),
+        (
+            "vốn góp của chủ sở hữu",
+            "vốn chủ sở hữu",
+            "cổ phần",
+            "von dieu le",
+            "von gop",
+            "chu so huu",
+        ),
+    ),
+    (
+        ("nợ vay", "vay ngân hàng", "vay ngắn hạn", "vay dài hạn"),
+        (
+            "vay và nợ thuê tài chính",
+            "vay ngắn hạn",
+            "vay dài hạn",
+            "lãi suất vay",
+            "thue tai chinh",
+        ),
+    ),
+    (
+        ("phải thu", "phai thu"),
+        (
+            "phải thu ngắn hạn của khách hàng",
+            "trả trước cho người bán",
+            "dự phòng phải thu khó đòi",
+            "phai thu",
+        ),
+    ),
+    (
+        ("tồn kho", "ton kho", "hàng tồn kho"),
+        (
+            "hàng tồn kho",
+            "nguyên liệu vật liệu",
+            "thành phẩm",
+            "dự phòng giảm giá hàng tồn kho",
+            "hang ton kho",
+        ),
+    ),
+)
+
+
+def _strip_accents(text: str) -> str:
+    """Chuyển chuỗi tiếng Việt có dấu sang không dấu (ASCII-folding) để bắt các chunk lỗi font/OCR."""
+    if not text:
+        return ""
+    normalized = unicodedata.normalize("NFD", text)
+    stripped = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+    return stripped.replace("đ", "d").replace("Đ", "D")
+
+
+def _expand_accounting_phrases(query: str) -> list[str]:
+    """Trả về danh sách cụm thuật ngữ kế toán mở rộng tương ứng với câu truy vấn (nếu khớp)."""
+    if not query:
+        return []
+    q_lower = query.lower()
+    q_ascii = _strip_accents(q_lower)
+    expansions: list[str] = []
+    seen: set[str] = set()
+    for triggers, expanded_terms in _ACCOUNTING_EXPANSION_RULES:
+        if any(t in q_lower or _strip_accents(t) in q_ascii for t in triggers):
+            for term in expanded_terms:
+                if term not in seen and term not in q_lower:
+                    seen.add(term)
+                    expansions.append(term)
+    return expansions
+
+
+def _expand_query_for_embedding(query: str) -> str:
+    """Mở rộng câu truy vấn với thuật ngữ kế toán chuẩn Thông tư 200 trước khi đưa vào Vector Embedding."""
+    clean_q = query.strip()
+    if not clean_q:
+        return clean_q
+    # Chỉ lấy các cụm từ có dấu tiếng Việt chuẩn để không làm nhiễu vector ngữ nghĩa
+    acc_phrases = [p for p in _expand_accounting_phrases(clean_q) if _strip_accents(p) != p]
+    if not acc_phrases:
+        return clean_q
+    return f"{clean_q} ({', '.join(acc_phrases[:4])})"
+
 
 def _extract_search_keywords(query: str) -> list[str]:
     """Tách câu truy vấn thành danh sách từ khóa có nghĩa (bỏ hư từ tiếng Việt, giữ từ >= 2 ký tự hoặc số)."""
@@ -94,6 +202,31 @@ def _extract_search_keywords(query: str) -> list[str]:
                 seen.add(tok)
                 keywords.append(tok)
     return keywords
+
+
+def _chunk_matches_query_keywords(chunk_text: str, query: str, keywords: list[str]) -> bool:
+    """Kiểm tra nhanh xem chunk có chứa cụm từ truy vấn hoặc các từ khóa chính (có dấu / không dấu) không."""
+    if not chunk_text:
+        return False
+    text_lower = chunk_text.lower()
+    text_ascii = _strip_accents(text_lower)
+    q_lower = query.strip().lower()
+    q_ascii = _strip_accents(q_lower)
+
+    if q_lower and (q_lower in text_lower or (len(q_ascii) >= 4 and q_ascii in text_ascii)):
+        return True
+
+    if not keywords:
+        return False
+
+    matched_count = 0
+    for kw in keywords:
+        kw_ascii = _strip_accents(kw)
+        if kw in text_lower or (len(kw_ascii) >= 3 and kw_ascii in text_ascii):
+            matched_count += 1
+
+    required = 1 if len(keywords) == 1 else min(2, len(keywords))
+    return matched_count >= required
 
 
 @dataclass(slots=True)
@@ -121,8 +254,10 @@ class SearchDocumentsTool(BaseTool):
             "query": {
                 "type": "string",
                 "description": (
-                    "Câu truy vấn hoặc từ khóa cần tìm "
-                    "(ví dụ: 'vốn điều lệ', 'doanh thu thuần năm 2024', 'nợ ngắn hạn')."
+                    "Câu truy vấn hoặc cụm từ khóa cần tìm. Khi tìm khoản mục chi tiết trên BCTC, "
+                    "nên ghi kèm thuật ngữ kế toán chuẩn Thông tư 200 và thuyết minh "
+                    "(ví dụ: 'trái phiếu đầu tư nắm giữ đến ngày đáo hạn lãi suất', "
+                    "'vốn góp của chủ sở hữu vốn điều lệ', 'vay và nợ thuê tài chính ngắn hạn')."
                 ),
             },
             "scope": {
@@ -138,18 +273,12 @@ class SearchDocumentsTool(BaseTool):
                 "type": "string",
                 "description": "UUID của một tài liệu cụ thể cần lọc (lấy từ `list_documents`).",
             },
-            "document_type": {
-                "type": "string",
-                "description": (
-                    "Loại tài liệu cần lọc (ví dụ: 'BCTC', 'ĐKKD', 'Sao kê' - khớp trên loại hoặc tên tài liệu)."
-                ),
-            },
             "top_k": {
                 "type": "integer",
                 "default": DEFAULT_TOP_K,
                 "minimum": 1,
                 "maximum": MAX_TOP_K,
-                "description": "Số lượng đoạn trích tối đa cần lấy (mặc định 5, tối đa 10).",
+                "description": f"Số lượng đoạn trích tối đa cần lấy (mặc định {DEFAULT_TOP_K}, tối đa {MAX_TOP_K}).",
             },
         },
         "required": ["query"],
@@ -199,8 +328,6 @@ class SearchDocumentsTool(BaseTool):
                     is_error=True,
                 )
 
-        doc_type_filter = str(kwargs.get("document_type") or "").strip() or None
-
         raw_top_k = kwargs.get("top_k", DEFAULT_TOP_K)
         try:
             top_k = max(1, min(int(raw_top_k), MAX_TOP_K))
@@ -213,7 +340,6 @@ class SearchDocumentsTool(BaseTool):
                 session,
                 scope=scope,
                 doc_id=target_doc_id,
-                document_type=doc_type_filter,
             )
 
             if not content_meta_map:
@@ -229,29 +355,38 @@ class SearchDocumentsTool(BaseTool):
 
             valid_content_ids = list(content_meta_map.keys())
 
-            # Bước 2: Tìm kiếm kết hợp (Vector Search qua KnowledgeService.search + Keyword Fallback)
-            hits: list[ChunkHit] = []
+            # Bước 2: True Hybrid Search (Vector Search với Query Expansion + Keyword/ASCII Rescue)
+            vector_query = _expand_query_for_embedding(query)
+            vector_hits: list[ChunkHit] = []
             try:
                 ks = KnowledgeService(session, embedder=self._embedder)
-                hits = await ks.search(query, content_ids=valid_content_ids, top_k=top_k)
+                vector_hits = await ks.search(vector_query, content_ids=valid_content_ids, top_k=top_k)
             except Exception:
                 # Nếu dịch vụ embedding gặp sự cố tạm thời, chuyển sang tìm kiếm ILIKE bên dưới
-                hits = []
+                vector_hits = []
 
-            seen_chunk_ids: set[uuid.UUID] = {h.chunk.chunk_id for h in hits}
+            seen_chunk_ids: set[uuid.UUID] = {h.chunk.chunk_id for h in vector_hits}
 
-            if len(hits) < top_k:
-                remaining = top_k - len(hits)
+            # Luôn chạy Keyword Rescue để không bỏ sót các chunk chứa đúng từ khóa (có dấu/không dấu/thuật ngữ kế toán)
+            # ngay cả khi Vector Search đã trả về đủ top_k chunk có distance cao (nhiễu).
+            kw_chunks: list[DocumentChunk] = []
+            try:
                 kw_chunks = await self._keyword_fallback_search(
                     session,
                     query=query,
                     content_ids=valid_content_ids,
                     exclude_chunk_ids=seen_chunk_ids,
-                    limit=remaining,
+                    limit=top_k,
                 )
-                for ch in kw_chunks:
-                    hits.append(ChunkHit(chunk=ch, distance=0.0))
-                    seen_chunk_ids.add(ch.chunk_id)
+            except Exception:
+                kw_chunks = []
+
+            hits = self._merge_hybrid_hits(
+                vector_hits=vector_hits,
+                keyword_chunks=kw_chunks,
+                query=query,
+                top_k=top_k,
+            )
 
             # Bước 3: Đóng gói kết quả & Nguồn (`sources`)
             results: list[dict[str, Any]] = []
@@ -285,13 +420,71 @@ class SearchDocumentsTool(BaseTool):
             sources=sources,
         )
 
+    @staticmethod
+    def _merge_hybrid_hits(
+        *,
+        vector_hits: list[ChunkHit],
+        keyword_chunks: list[DocumentChunk],
+        query: str,
+        top_k: int,
+    ) -> list[ChunkHit]:
+        """Hợp nhất kết quả Vector Search và Keyword Search (Hybrid RRF/Priority):
+        - Giữ ở đầu các vector hit có độ tương đồng ngữ nghĩa rất mạnh (`distance <= 0.38`)
+          hoặc có chứa trực tiếp từ khóa truy vấn (có dấu / không dấu).
+        - Đẩy các chunk khớp từ khóa từ `keyword_chunks` lên trước các vector hit yếu (`distance > 0.38`
+          mà không chứa từ khóa) để chống hiện tượng bảng biểu nhiễu chiếm hết `top_k`.
+        """
+        if not keyword_chunks:
+            return vector_hits[:top_k]
+        if not vector_hits:
+            return [ChunkHit(chunk=ch, distance=0.0) for ch in keyword_chunks[:top_k]]
+
+        keywords = _extract_search_keywords(query)
+        strong_vector_hits: list[ChunkHit] = []
+        weak_vector_hits: list[ChunkHit] = []
+
+        for vh in vector_hits:
+            dist = vh.distance if vh.distance is not None else 1.0
+            has_kw = _chunk_matches_query_keywords(vh.chunk.chunk_text or "", query, keywords)
+            if dist <= STRONG_VECTOR_DISTANCE_THRESHOLD or has_kw:
+                strong_vector_hits.append(vh)
+            else:
+                weak_vector_hits.append(vh)
+
+        kw_hits = [ChunkHit(chunk=ch, distance=0.0) for ch in keyword_chunks]
+
+        # Đảm bảo dành ít nhất một nửa số slot (tối소 3) cho Keyword Rescue khi vector hits yếu
+        merged: list[ChunkHit] = []
+        seen_ids: set[uuid.UUID] = set()
+
+        for hit in strong_vector_hits:
+            if hit.chunk.chunk_id not in seen_ids:
+                merged.append(hit)
+                seen_ids.add(hit.chunk.chunk_id)
+
+        kw_quota = max(3, top_k // 2) if strong_vector_hits else top_k
+        for hit in kw_hits[:kw_quota]:
+            if len(merged) >= top_k:
+                break
+            if hit.chunk.chunk_id not in seen_ids:
+                merged.append(hit)
+                seen_ids.add(hit.chunk.chunk_id)
+
+        for hit in weak_vector_hits + kw_hits[kw_quota:]:
+            if len(merged) >= top_k:
+                break
+            if hit.chunk.chunk_id not in seen_ids:
+                merged.append(hit)
+                seen_ids.add(hit.chunk.chunk_id)
+
+        return merged[:top_k]
+
     async def _resolve_content_meta_map(
         self,
         session: AsyncSession,
         *,
         scope: str,
         doc_id: uuid.UUID | None,
-        document_type: str | None,
     ) -> dict[uuid.UUID, DocumentMeta]:
         meta_map: dict[uuid.UUID, DocumentMeta] = {}
 
@@ -307,14 +500,6 @@ class SearchDocumentsTool(BaseTool):
             )
             if doc_id is not None:
                 ws_stmt = ws_stmt.where(SourceDocument.doc_id == doc_id)
-            if document_type:
-                pattern = f"%{document_type}%"
-                ws_stmt = ws_stmt.where(
-                    or_(
-                        SourceDocument.document_type.ilike(pattern),
-                        SourceDocument.doc_title.ilike(pattern),
-                    )
-                )
 
             ws_rows = (await session.execute(ws_stmt)).all()
             for row in ws_rows:
@@ -358,14 +543,6 @@ class SearchDocumentsTool(BaseTool):
             )
             if doc_id is not None:
                 kn_stmt = kn_stmt.where(KnowledgeDocumentVersion.knowledge_document_id == doc_id)
-            if document_type:
-                pattern = f"%{document_type}%"
-                kn_stmt = kn_stmt.where(
-                    or_(
-                        KnowledgeCategory.title.ilike(pattern),
-                        KnowledgeDocumentVersion.title.ilike(pattern),
-                    )
-                )
 
             kn_rows = (await session.execute(kn_stmt)).all()
             for row in kn_rows:
@@ -392,12 +569,18 @@ class SearchDocumentsTool(BaseTool):
         if not content_ids or limit <= 0:
             return []
 
-        # 1. Ưu tiên khớp nguyên cụm từ truy vấn
+        # 1. Ưu tiên khớp nguyên cụm từ truy vấn (cả có dấu và không dấu ASCII-folding)
+        q_clean = query.strip()
+        q_ascii = _strip_accents(q_clean)
+        exact_clauses = [DocumentChunk.chunk_text.ilike(f"%{q_clean}%")]
+        if q_ascii and q_ascii.lower() != q_clean.lower() and len(q_ascii) >= 4:
+            exact_clauses.append(DocumentChunk.chunk_text.ilike(f"%{q_ascii}%"))
+
         stmt = (
             select(DocumentChunk)
             .where(
                 DocumentChunk.content_id.in_(content_ids),
-                DocumentChunk.chunk_text.ilike(f"%{query}%"),
+                or_(*exact_clauses),
             )
             .order_by(DocumentChunk.page_number.asc().nulls_last(), DocumentChunk.paragraph_index.asc().nulls_last())
             .limit(limit)
@@ -409,15 +592,28 @@ class SearchDocumentsTool(BaseTool):
         if len(exact_matches) >= limit:
             return exact_matches[:limit]
 
-        # 2. Smart Keyword Fallback: Tách từ khóa có nghĩa và xếp hạng theo số từ khóa khớp
+        # 2. Smart Keyword Fallback: Tách từ khóa + biến thể không dấu + thuật ngữ kế toán mở rộng
         keywords = _extract_search_keywords(query)
         if not keywords:
             return exact_matches
 
+        accounting_phrases = _expand_accounting_phrases(query)
+        search_terms: list[str] = []
+        seen_terms: set[str] = set()
+        for term in [
+            *keywords,
+            *[_strip_accents(kw) for kw in keywords if len(_strip_accents(kw)) >= 3],
+            *accounting_phrases,
+        ]:
+            t_low = term.strip().lower()
+            if t_low and t_low not in seen_terms:
+                seen_terms.add(t_low)
+                search_terms.append(t_low)
+
         excluded = set(exclude_chunk_ids) | {ch.chunk_id for ch in exact_matches}
         kw_stmt = select(DocumentChunk).where(
             DocumentChunk.content_id.in_(content_ids),
-            or_(*[DocumentChunk.chunk_text.ilike(f"%{kw}%") for kw in keywords]),
+            or_(*[DocumentChunk.chunk_text.ilike(f"%{term}%") for term in search_terms]),
         )
         if excluded:
             kw_stmt = kw_stmt.where(DocumentChunk.chunk_id.not_in(list(excluded)))
@@ -427,14 +623,30 @@ class SearchDocumentsTool(BaseTool):
             return exact_matches
 
         bigrams = [f"{keywords[i]} {keywords[i + 1]}" for i in range(len(keywords) - 1)]
+        ascii_keywords = [_strip_accents(kw) for kw in keywords]
+        ascii_bigrams = [f"{ascii_keywords[i]} {ascii_keywords[i + 1]}" for i in range(len(ascii_keywords) - 1)]
 
-        def _rank_key(ch: DocumentChunk) -> tuple[int, int, int, int]:
+        def _rank_key(ch: DocumentChunk) -> tuple[int, int, int, int, int]:
             text_lower = (ch.chunk_text or "").lower()
-            kw_score = sum(1 for kw in keywords if kw in text_lower)
-            bigram_score = sum(1 for bg in bigrams if bg in text_lower)
+            text_ascii = _strip_accents(text_lower)
+            kw_score = sum(
+                1
+                for kw, kw_asc in zip(keywords, ascii_keywords, strict=False)
+                if kw in text_lower or (len(kw_asc) >= 3 and kw_asc in text_ascii)
+            )
+            bigram_score = sum(
+                1
+                for bg, bg_asc in zip(bigrams, ascii_bigrams, strict=False)
+                if bg in text_lower or (len(bg_asc) >= 5 and bg_asc in text_ascii)
+            )
+            acc_score = sum(
+                1
+                for phrase in accounting_phrases
+                if phrase in text_lower or _strip_accents(phrase) in text_ascii
+            )
             page_num = ch.page_number if ch.page_number is not None else 10**9
             para_idx = ch.paragraph_index if ch.paragraph_index is not None else 10**9
-            return (-kw_score, -bigram_score, page_num, para_idx)
+            return (-kw_score, -bigram_score, -acc_score, page_num, para_idx)
 
         candidates.sort(key=_rank_key)
         remaining = limit - len(exact_matches)
