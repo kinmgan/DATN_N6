@@ -4,3 +4,5 @@ export * from './workspace'
 export * from './conversation'
 
 
+export * from './investigation'
+export * from './external_query'

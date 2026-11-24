@@ -1,4 +1,11 @@
-import type { ThreadOut, WorkspaceBookmarkOut, WorkspaceOut } from '@shared/index'
+import type {
+  ThreadOut,
+  WorkspaceBookmarkOut,
+  WorkspaceDocumentChunksOut,
+  WorkspaceDocumentListResponse,
+  WorkspaceDocumentSearchResponse,
+  WorkspaceOut,
+} from '@shared/index'
 import { apiClient } from '@/lib/api-client'
 
 export interface PaginationParams {
@@ -36,6 +43,76 @@ export const workspaceService = {
       { params },
     )
     return data
+  },
+
+  async listDocuments(workspaceId: string): Promise<WorkspaceDocumentListResponse> {
+    const { data } = await apiClient.get<WorkspaceDocumentListResponse>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/documents`,
+    )
+    return data
+  },
+
+  async searchDocuments(
+    workspaceId: string,
+    params: {
+      q: string
+      scope?: 'all' | 'workspace' | 'knowledge'
+      doc_id?: string
+      top_k?: number
+    },
+  ): Promise<WorkspaceDocumentSearchResponse> {
+    const { data } = await apiClient.get<WorkspaceDocumentSearchResponse>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/documents/search`,
+      { params },
+    )
+    return data
+  },
+
+  async getDocumentChunks(
+    workspaceId: string,
+    contentId: string,
+  ): Promise<WorkspaceDocumentChunksOut> {
+    const { data } = await apiClient.get<WorkspaceDocumentChunksOut>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(contentId)}/chunks`,
+    )
+    return data
+  },
+
+  /** Lấy ảnh PNG của 1 trang PDF gốc (kèm JWT). Caller chịu trách nhiệm URL.revokeObjectURL. */
+  async fetchRenderedPageBlob(
+    workspaceId: string,
+    contentId: string,
+    pageNumber: number,
+    dpi?: number,
+  ): Promise<{
+    objectUrl: string
+    pageWidth: number
+    pageHeight: number
+    totalPages: number
+  }> {
+    const response = await apiClient.get<Blob>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(contentId)}/pages/${pageNumber}/render`,
+      { params: dpi ? { dpi } : undefined, responseType: 'blob' },
+    )
+    const num = (name: string) => {
+      const value = Number(response.headers[name])
+      return Number.isFinite(value) ? value : 0
+    }
+    return {
+      objectUrl: URL.createObjectURL(response.data),
+      pageWidth: num('x-page-width'),
+      pageHeight: num('x-page-height'),
+      totalPages: num('x-total-pages'),
+    }
+  },
+
+  /** Tạo Blob URL của file gốc để mở tab mới. Caller chịu trách nhiệm revoke. */
+  async fetchRawDocumentBlob(workspaceId: string, contentId: string): Promise<string> {
+    const response = await apiClient.get<Blob>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(contentId)}/file`,
+      { responseType: 'blob' },
+    )
+    return URL.createObjectURL(response.data)
   },
 }
 

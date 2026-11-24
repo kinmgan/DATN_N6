@@ -5,6 +5,7 @@ import type {
   TerminationReason,
   TurnStatus,
 } from './enums'
+import type { EnrichedEvidenceOut } from './investigation'
 import type { ThreadOut } from './workspace'
 
 export type IntentLabel = 'INVESTIGATE' | 'CHITCHAT' | 'OUT_OF_SCOPE'
@@ -69,6 +70,7 @@ export interface TurnOut {
   final_answer: string | null
   status: TurnStatus
   created_at: string
+  evidences?: EnrichedEvidenceOut[]
   run_status?: RunStatus | null
   termination_reason?: TerminationReason | null
   iteration_steps?: number | null

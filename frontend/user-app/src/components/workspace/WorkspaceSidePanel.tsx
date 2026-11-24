@@ -1,0 +1,135 @@
+import { useState } from 'react'
+import { X } from 'lucide-react'
+import { ExternalRecordViewer } from '@/components/investigation/ExternalRecordViewer'
+import { PhysicalDocumentViewer } from '@/components/investigation/PhysicalDocumentViewer'
+import { DirectExternalQueryTab } from './DirectExternalQueryTab'
+import { WorkspaceDocumentsTab, type InspectDocumentPayload } from './WorkspaceDocumentsTab'
+
+export type SidePanelTarget =
+  | ({ kind: 'DOCUMENT_CHUNK' } & InspectDocumentPayload)
+  | { kind: 'EXTERNAL_RECORD'; recordId: string }
+
+export interface WorkspaceSidePanelProps {
+  workspaceId: string
+  /** Mục tiêu mở thẳng ở chế độ viewer (vd. khi bấm trích dẫn [1], [2]); null = chế độ tra cứu */
+  target?: SidePanelTarget | null
+  onClose: () => void
+  /** Tùy chọn override hành vi nút [ ← Quay lại Tra cứu ] (mặc định: chuyển panel sang tab search) */
+  onBackToSearch?: () => void
+}
+
+type SearchTab = 'documents' | 'external'
+
+const TABS: Array<{ value: SearchTab; label: string }> = [
+  { value: 'documents', label: '📄 Tài liệu (DMS & Quy định)' },
+  { value: 'external', label: '🏦 Hệ thống CIC & T24' },
+]
+
+export function WorkspaceSidePanel({
+  workspaceId,
+  target = null,
+  onClose,
+  onBackToSearch,
+}: WorkspaceSidePanelProps) {
+  const [mode, setMode] = useState<'search' | 'viewer'>(target ? 'viewer' : 'search')
+  const [activeTab, setActiveTab] = useState<SearchTab>('documents')
+  const [viewerTarget, setViewerTarget] = useState<SidePanelTarget | null>(target)
+
+  // Khi parent truyền target mới (bấm trích dẫn) → chuyển sang viewer
+  const [prevTarget, setPrevTarget] = useState<SidePanelTarget | null>(target)
+  if (target !== prevTarget) {
+    setPrevTarget(target)
+    if (target) {
+      setViewerTarget(target)
+      setMode('viewer')
+    }
+  }
+
+  const backToSearch = () => {
+    if (onBackToSearch) {
+      onBackToSearch()
+    } else {
+      setMode('search')
+    }
+  }
+
+  const inViewer = mode === 'viewer' && viewerTarget !== null
+
+  return (
+    <aside
+      aria-label="Tra cứu nguồn"
+      className="flex h-full w-[480px] shrink-0 flex-col border-l border-line bg-surface-elevated xl:w-[600px]"
+    >
+      {/* Search mode luôn được mount (ẩn khi ở viewer) để giữ nguyên kết quả tìm kiếm */}
+      <div className={inViewer ? 'hidden' : 'flex h-full min-h-0 flex-col'}>
+        <div className="flex items-center gap-2 border-b border-line px-3 py-2">
+          <div className="flex flex-1 rounded-md bg-surface p-0.5" role="tablist" aria-label="Chế độ tra cứu">
+            {TABS.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === t.value}
+                onClick={() => setActiveTab(t.value)}
+                className={`flex-1 rounded px-2 py-1.5 text-xs font-medium ${
+                  activeTab === t.value
+                    ? 'bg-surface-elevated text-heading shadow-sm'
+                    : 'text-muted hover:text-body'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="rounded-md p-1 text-muted hover:bg-surface hover:text-heading"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className={activeTab === 'documents' ? 'min-h-0 flex-1' : 'hidden'}>
+          <WorkspaceDocumentsTab
+            workspaceId={workspaceId}
+            onInspectDocument={(payload) => {
+              setViewerTarget({ kind: 'DOCUMENT_CHUNK', ...payload })
+              setMode('viewer')
+            }}
+          />
+        </div>
+        <div className={activeTab === 'external' ? 'min-h-0 flex-1' : 'hidden'}>
+          <DirectExternalQueryTab workspaceId={workspaceId} />
+        </div>
+      </div>
+
+      {inViewer && viewerTarget?.kind === 'DOCUMENT_CHUNK' && (
+        <PhysicalDocumentViewer
+          key={`${viewerTarget.contentId}-${viewerTarget.pageNumber}-${viewerTarget.chunkId ?? ''}`}
+          workspaceId={workspaceId}
+          contentId={viewerTarget.contentId}
+          docTitle={viewerTarget.docTitle}
+          documentType={viewerTarget.documentType}
+          sourceScope={viewerTarget.sourceScope}
+          initialPageNumber={viewerTarget.pageNumber}
+          highlightChunkId={viewerTarget.chunkId ?? null}
+          highlightBoxes={viewerTarget.boundingBoxes ?? null}
+          quoteSnippet={viewerTarget.quoteSnippet ?? null}
+          onBackToSearch={backToSearch}
+          onClose={onClose}
+        />
+      )}
+      {inViewer && viewerTarget?.kind === 'EXTERNAL_RECORD' && (
+        <ExternalRecordViewer
+          key={viewerTarget.recordId}
+          workspaceId={workspaceId}
+          recordId={viewerTarget.recordId}
+          onBackToSearch={backToSearch}
+          onClose={onClose}
+        />
+      )}
+    </aside>
+  )
+}

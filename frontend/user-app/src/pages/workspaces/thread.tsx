@@ -1,4 +1,4 @@
-import type { FeedbackReason, TurnOut } from '@shared/index'
+import type { EnrichedCitationOut, FeedbackReason, TurnOut } from '@shared/index'
 import { AlertCircle, Loader2, RefreshCw, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
@@ -12,7 +12,12 @@ import {
 } from '@/components/conversation/FeedbackModal'
 import { ThreadHeader } from '@/components/conversation/ThreadHeader'
 import { TurnMessageList } from '@/components/conversation/TurnMessageList'
+import { citationToSidePanelTarget } from '@/components/investigation/citationUtils'
 import { ChatPromptBox } from '@/components/workspace/ChatPromptBox'
+import {
+  type SidePanelTarget,
+  WorkspaceSidePanel,
+} from '@/components/workspace/WorkspaceSidePanel'
 import { getErrorMessage } from '@/lib/api-client'
 import { useAuthStore } from '@/stores/auth.store'
 import { useConversationStore } from '@/stores/conversation.store'
@@ -62,6 +67,22 @@ export default function ThreadDetailPage() {
     useState<FeedbackModalTarget | null>(null)
   const [highlightedTurnId, setHighlightedTurnId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [sidePanelState, setSidePanelState] = useState<{
+    isOpen: boolean
+    target: SidePanelTarget | null
+  }>({ isOpen: false, target: null })
+
+  // Phím tắt Ctrl+K / Cmd+K: bật/tắt Split Side Panel (chế độ tra cứu)
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSidePanelState((s) => ({ isOpen: !s.isOpen, target: null }))
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   // Tải chi tiết Thread và đồng bộ danh sách Threads ở Sidebar khi vào thẳng bằng URL (F5 / Deep-link)
   useEffect(() => {
@@ -146,6 +167,15 @@ export default function ThreadDetailPage() {
   async function handleSendTurn(query: string) {
     if (!workspaceId || !threadId) return
     await sendMessage(workspaceId, threadId, query)
+  }
+
+  function handleSelectCitation(citation: EnrichedCitationOut) {
+    const target = citationToSidePanelTarget(citation)
+    if (!target) {
+      setActionError('Không thể mở nguồn trích dẫn này (thiếu thông tin tài liệu hoặc bản ghi).')
+      return
+    }
+    setSidePanelState({ isOpen: true, target })
   }
 
   function handleCancelTurn() {
@@ -264,7 +294,14 @@ export default function ThreadDetailPage() {
         thread={headerThread}
         isLoading={isLoadingThread && !activeThread}
         onRenameThread={handleRenameThread}
+        isSidePanelOpen={sidePanelState.isOpen}
+        onToggleSidePanel={() =>
+          setSidePanelState((s) => ({ isOpen: !s.isOpen, target: null }))
+        }
       />
+
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
 
       {/* Tầng 2: Vùng danh sách tin nhắn cuộn độc lập */}
       <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
@@ -319,6 +356,7 @@ export default function ThreadDetailPage() {
               highlightedTurnId={highlightedTurnId}
               userDisplayName={userDisplayName}
               userInitial={userInitial}
+              onSelectCitation={handleSelectCitation}
             />
           )}
         </div>
@@ -361,6 +399,17 @@ export default function ThreadDetailPage() {
             onCancel={handleCancelTurn}
           />
         </div>
+      </div>
+
+      </div>
+
+      {sidePanelState.isOpen && (
+        <WorkspaceSidePanel
+          workspaceId={workspaceId}
+          target={sidePanelState.target}
+          onClose={() => setSidePanelState({ isOpen: false, target: null })}
+        />
+      )}
       </div>
 
       {/* Modal Đánh dấu (UC-08) */}

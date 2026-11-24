@@ -25,12 +25,18 @@ import {
   type BookmarkModalTarget,
 } from '@/components/conversation/BookmarkModal'
 import { ChatPromptBox } from '@/components/workspace/ChatPromptBox'
+import { DirectExternalQueryTab } from '@/components/workspace/DirectExternalQueryTab'
+import { WorkspaceDocumentsTab } from '@/components/workspace/WorkspaceDocumentsTab'
+import {
+  type SidePanelTarget,
+  WorkspaceSidePanel,
+} from '@/components/workspace/WorkspaceSidePanel'
 import { getErrorMessage } from '@/lib/api-client'
 import { workspaceService } from '@/services/workspace.service'
 import { useConversationStore } from '@/stores/conversation.store'
 import { useWorkspaceStore } from '@/stores/workspace.store'
 
-type WorkspaceTab = 'threads' | 'bookmarks'
+type WorkspaceTab = 'threads' | 'bookmarks' | 'documents' | 'external'
 
 function formatShortDate(isoDate: string): string {
   const date = new Date(isoDate)
@@ -114,6 +120,7 @@ export default function WorkspaceDetailPage() {
     error: string | null
   } | null>(null)
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('threads')
+  const [sidePanelTarget, setSidePanelTarget] = useState<SidePanelTarget | null>(null)
 
   const shouldFocusPrompt = Boolean(
     (location.state as { focusPrompt?: boolean } | null)?.focusPrompt,
@@ -348,7 +355,8 @@ export default function WorkspaceDetailPage() {
   }
 
   return (
-    <div className="min-h-full px-4 sm:px-8 py-10 sm:py-14">
+    <div className="flex h-full overflow-hidden">
+    <div className="min-w-0 flex-1 overflow-y-auto px-4 sm:px-8 py-10 sm:py-14">
       <div className="max-w-3xl mx-auto space-y-7">
         {/* 1. Header Workspace */}
         <header className="flex flex-wrap items-center justify-between gap-3">
@@ -441,10 +449,51 @@ export default function WorkspaceDetailPage() {
                 <span className="text-[11px] opacity-75">({bookmarks.length})</span>
               )}
             </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'documents'}
+              onClick={() => setActiveTab('documents')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                activeTab === 'documents'
+                  ? 'bg-platinum/90 text-heading border-line font-semibold'
+                  : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
+              }`}
+            >
+              <span>📄 Tài liệu & Tra cứu DMS</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'external'}
+              onClick={() => setActiveTab('external')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                activeTab === 'external'
+                  ? 'bg-platinum/90 text-heading border-line font-semibold'
+                  : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
+              }`}
+            >
+              <span>🏦 Tra cứu CIC & T24</span>
+            </button>
           </div>
 
           {/* 4. Nội dung từng Tab */}
-          {activeTab === 'threads' ? (
+          {activeTab === 'documents' ? (
+            <section aria-label="Tài liệu và tra cứu DMS" className="h-[640px] overflow-hidden rounded-2xl border border-line bg-surface-elevated">
+              <WorkspaceDocumentsTab
+                workspaceId={workspaceId}
+                onInspectDocument={(payload) =>
+                  setSidePanelTarget({ kind: 'DOCUMENT_CHUNK', ...payload })
+                }
+              />
+            </section>
+          ) : activeTab === 'external' ? (
+            <section aria-label="Tra cứu CIC và T24" className="h-[640px] overflow-hidden rounded-2xl border border-line bg-surface-elevated">
+              <DirectExternalQueryTab workspaceId={workspaceId} />
+            </section>
+          ) : activeTab === 'threads' ? (
             <section aria-label="Danh sách cuộc trò chuyện" className="space-y-3">
               {threadActionError && (
                 <div
@@ -747,6 +796,16 @@ export default function WorkspaceDetailPage() {
         onSave={handleSaveEditedBookmark}
         onRemove={handleRemoveBookmarkFromModal}
       />
+    </div>
+
+    {sidePanelTarget && (
+      <WorkspaceSidePanel
+        workspaceId={workspaceId}
+        target={sidePanelTarget}
+        onClose={() => setSidePanelTarget(null)}
+        onBackToSearch={() => setSidePanelTarget(null)}
+      />
+    )}
     </div>
   )
 }

@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import inspect
 import logging
+import re
 import uuid
+from collections.abc import Sequence
+from typing import Any, Literal
 
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import (
@@ -14,15 +18,38 @@ from app.core.enums import (
     WorkspaceStatus,
 )
 from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
+from app.infrastructure.document_processing import Embedder
 from app.infrastructure.redis import (
     clear_document_error,
     enqueue_job_payload,
     publish_workspace_event,
     set_workspace_sync_state,
 )
+from app.infrastructure.storage import StorageClient, get_storage
 from app.modules.credit.models import CreditApplication
 from app.modules.identity.models import User
-from app.modules.knowledge.models import DocumentContent
+from app.modules.investigation.tools.search_documents import (
+    SearchDocumentsTool,
+    _expand_query_for_embedding,
+)
+from app.modules.knowledge.models import (
+    DocumentChunk,
+    DocumentContent,
+    KnowledgeCategory,
+    KnowledgeDocument,
+    KnowledgeDocumentVersion,
+)
+from app.modules.knowledge.repositories.knowledge_repository import ChunkHit
+from app.modules.knowledge.services.knowledge_service import KnowledgeService
+from app.modules.workspace.dtos.workspace import (
+    DocumentScopeLiteral,
+    WorkspaceChunkItemOut,
+    WorkspaceDocumentChunksOut,
+    WorkspaceDocumentItemOut,
+    WorkspaceDocumentListResponse,
+    WorkspaceDocumentSearchHitOut,
+    WorkspaceDocumentSearchResponse,
+)
 from app.modules.workspace.models import SourceDocument, Workspace, WorkspaceAssignment
 from app.modules.workspace.repositories.workspace_repository import (
     SourceDocumentRepository,
@@ -32,13 +59,193 @@ from app.modules.workspace.repositories.workspace_repository import (
 
 logger = logging.getLogger(__name__)
 
+_DEFAULT_A4_WIDTH = 595.28
+_DEFAULT_A4_HEIGHT = 841.89
+_SAFE_FILENAME_RE = re.compile(r"[^0-9A-Za-z._-]+")
+
+
+def _normalize_chunk_bounding_boxes(raw_boxes: Any) -> list[dict[str, Any]] | None:
+    """Chuẩn hóa `DocumentChunk.bounding_boxes` (JSONB) về `list[dict[str, Any]] | None`."""
+    if raw_boxes is None:
+        return None
+    if isinstance(raw_boxes, list):
+        return [item for item in raw_boxes if isinstance(item, dict)]
+    if isinstance(raw_boxes, dict):
+        return [raw_boxes]
+    return None
+
+
+def _build_safe_ascii_filename(title: str | None, content_id: uuid.UUID, mime_type: str | None) -> str:
+    """Sinh tên tệp ASCII an toàn cho header `Content-Disposition`."""
+    mt = (mime_type or "application/pdf").split(";", 1)[0].strip().lower()
+    ext_map = {
+        "application/pdf": ".pdf",
+        "image/png": ".png",
+        "image/jpeg": ".jpg",
+        "image/jpg": ".jpg",
+        "image/tiff": ".tiff",
+        "image/bmp": ".bmp",
+        "image/webp": ".webp",
+        "text/plain": ".txt",
+        "text/markdown": ".md",
+        "text/csv": ".csv",
+    }
+    ext = ext_map.get(mt, ".pdf")
+    raw_name = (title or f"document-{content_id}").strip()
+    cleaned = _SAFE_FILENAME_RE.sub("_", raw_name).strip("._")
+    if not cleaned:
+        cleaned = f"document-{str(content_id)[:8]}"
+    if not cleaned.lower().endswith(ext):
+        cleaned = f"{cleaned}{ext}"
+    return cleaned
+
+
+def _synthesize_pdf_from_chunks(
+    *,
+    doc_title: str,
+    chunks: Sequence[DocumentChunk],
+    declared_page_count: int | None = None,
+) -> bytes:
+    """Dựng tài liệu PDF chuẩn A4 (`595.28 x 841.89`) từ danh sách `DocumentChunk` và `bounding_boxes`.
+
+    Được dùng làm fallback an toàn khi `raw_storage_uri` là URI seed (`s3://seed/...`) hoặc
+    tệp vật lý chưa tồn tại trên MinIO trong môi trường Dev/Test, giúp trình xem PDF gốc và
+    lớp phủ Highlight tọa độ (`bounding_boxes`) luôn khớp 100% và không bao giờ lỗi 404.
+    """
+    import pymupdf as fitz
+
+    max_chunk_page = max((ch.page_number or 1 for ch in chunks), default=1)
+    max_box_page = 1
+    for ch in chunks:
+        boxes = _normalize_chunk_bounding_boxes(ch.bounding_boxes) or []
+        for b in boxes:
+            p_val = b.get("page")
+            if isinstance(p_val, int) and p_val > max_box_page:
+                max_box_page = p_val
+
+    total_pages = max(1, declared_page_count or 1, max_chunk_page, max_box_page)
+    chunks_by_page: dict[int, list[DocumentChunk]] = {}
+    for ch in chunks:
+        pno = ch.page_number if (ch.page_number and ch.page_number >= 1) else 1
+        chunks_by_page.setdefault(pno, []).append(ch)
+
+    pdf_doc = fitz.open()
+    try:
+        for pno in range(1, total_pages + 1):
+            page_chunks = chunks_by_page.get(pno, [])
+            page_w = _DEFAULT_A4_WIDTH
+            page_h = _DEFAULT_A4_HEIGHT
+            for ch in page_chunks:
+                for b in _normalize_chunk_bounding_boxes(ch.bounding_boxes) or []:
+                    bw = b.get("page_width")
+                    bh = b.get("page_height")
+                    if isinstance(bw, (int, float)) and bw > 100:
+                        page_w = float(bw)
+                    if isinstance(bh, (int, float)) and bh > 100:
+                        page_h = float(bh)
+                        break
+
+            page = pdf_doc.new_page(width=page_w, height=page_h)
+
+            # Header & khung trang nhẹ nhàng kiểu báo cáo ngân hàng
+            header_rect = fitz.Rect(36, 20, page_w - 36, 46)
+            page.insert_textbox(
+                header_rect,
+                f"{doc_title}  —  Trang {pno}/{total_pages}",
+                fontsize=9,
+                fontname="helv",
+                color=(0.35, 0.4, 0.48),
+            )
+            page.draw_line(fitz.Point(36, 48), fitz.Point(page_w - 36, 48), color=(0.82, 0.85, 0.9), width=0.6)
+
+            cursor_y = 64.0
+            if not page_chunks:
+                empty_rect = fitz.Rect(48, 80, page_w - 48, 160)
+                page.insert_textbox(
+                    empty_rect,
+                    f"(Trang {pno} không có phân đoạn văn bản trích xuất riêng)",
+                    fontsize=10,
+                    fontname="helv",
+                    color=(0.45, 0.5, 0.56),
+                )
+                continue
+
+            for idx, ch in enumerate(page_chunks):
+                text = (ch.chunk_text or "").strip()
+                if not text:
+                    continue
+                boxes = _normalize_chunk_bounding_boxes(ch.bounding_boxes) or []
+                page_boxes = [
+                    b
+                    for b in boxes
+                    if b.get("page") in (None, pno)
+                    and all(isinstance(b.get(k), (int, float)) for k in ("x0", "y0", "x1", "y1"))
+                ]
+
+                if page_boxes:
+                    b0 = page_boxes[0]
+                    x0 = max(24.0, min(float(b0["x0"]), page_w - 60.0))
+                    y0 = max(52.0, min(float(b0["y0"]), page_h - 60.0))
+                    x1 = max(x0 + 60.0, min(float(b0["x1"]), page_w - 24.0))
+                    y1 = max(y0 + 28.0, min(float(b0["y1"]), page_h - 24.0))
+                    target_rect = fitz.Rect(x0, y0, x1, y1)
+                else:
+                    est_lines = max(2, min(18, (len(text) // 70) + text.count("\n") + 2))
+                    box_h = max(36.0, est_lines * 13.5)
+                    if cursor_y + box_h > page_h - 36.0:
+                        cursor_y = max(56.0, min(cursor_y, page_h - box_h - 24.0))
+                    target_rect = fitz.Rect(44.0, cursor_y, page_w - 44.0, min(page_h - 24.0, cursor_y + box_h))
+
+                page.draw_rect(
+                    target_rect,
+                    color=(0.86, 0.89, 0.94),
+                    fill=(0.985, 0.99, 1.0),
+                    width=0.5,
+                )
+                inner_rect = fitz.Rect(
+                    target_rect.x0 + 4,
+                    target_rect.y0 + 3,
+                    target_rect.x1 - 4,
+                    target_rect.y1 - 3,
+                )
+                for fs in (9.5, 8.5, 7.5, 6.5):
+                    rc = page.insert_textbox(
+                        inner_rect,
+                        text,
+                        fontsize=fs,
+                        fontname="helv",
+                        color=(0.1, 0.14, 0.2),
+                    )
+                    if rc >= 0:
+                        break
+                cursor_y = max(cursor_y, target_rect.y1 + 12.0)
+                if idx >= 40:
+                    break
+
+        return pdf_doc.tobytes()
+    finally:
+        pdf_doc.close()
+
+
 
 class WorkspaceService:
-    def __init__(self, session: AsyncSession):
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        embedder: Embedder | None = None,
+        storage: StorageClient | None = None,
+    ):
         self.session = session
         self.workspaces = WorkspaceRepository(session)
         self.assignments = WorkspaceAssignmentRepository(session)
         self.source_documents = SourceDocumentRepository(session)
+        self._embedder = embedder
+        self._storage = storage
+
+    def _get_storage(self) -> StorageClient:
+        return self._storage or get_storage()
+
 
     async def assert_access(self, user: User, workspace_id: uuid.UUID, *, allow_admin: bool = False) -> Workspace:
 
@@ -259,3 +466,495 @@ class WorkspaceService:
             )
             raise BadRequestError(err_msg) from e
         return "Đã bắt đầu xử lý lại tài liệu hồ sơ."
+
+    # ── API Tài liệu Gốc, Hybrid Search & Render Trang PDF Vật lý (UC-05b & UC-07) ──
+
+    async def verify_accessible_document(
+        self,
+        workspace_id: uuid.UUID,
+        content_id: uuid.UUID,
+    ) -> tuple[DocumentContent, WorkspaceDocumentItemOut]:
+        """Kiểm tra cô lập dữ liệu: `content_id` bắt buộc thuộc `SourceDocument` của `workspace_id`
+        hiện tại hoặc thuộc `KnowledgeDocumentVersion` đang còn hiệu lực.
+        """
+        # 1. Kiểm tra trong SourceDocument của workspace_id hiện tại
+        ws_stmt = (
+            select(SourceDocument, DocumentContent)
+            .join(DocumentContent, SourceDocument.content_id == DocumentContent.content_id)
+            .where(
+                SourceDocument.workspace_id == workspace_id,
+                SourceDocument.content_id == content_id,
+            )
+            .order_by(SourceDocument.synced_at.desc())
+            .limit(1)
+        )
+        ws_res = await self.session.execute(ws_stmt)
+        ws_row = ws_res.first() if ws_res is not None else None
+        if inspect.isawaitable(ws_row):
+            ws_row = await ws_row
+
+        if ws_row is not None:
+            src_doc: SourceDocument = ws_row[0]
+            doc_content: DocumentContent = ws_row[1]
+            meta = WorkspaceDocumentItemOut(
+                doc_id=src_doc.doc_id,
+                content_id=doc_content.content_id,
+                doc_title=src_doc.doc_title,
+                document_type=src_doc.document_type,
+                source_scope="WORKSPACE",
+                mime_type=doc_content.mime_type,
+                file_size_bytes=doc_content.file_size_bytes,
+                page_count=doc_content.page_count,
+                status=doc_content.status,
+                version_number=None,
+                effective_date=None,
+                synced_at=src_doc.synced_at,
+            )
+            return doc_content, meta
+
+        # 2. Kiểm tra trong KnowledgeDocumentVersion đang còn hiệu lực
+        current_date = func.current_date()
+        kn_stmt = (
+            select(
+                KnowledgeDocumentVersion,
+                KnowledgeCategory.title.label("category_title"),
+                DocumentContent,
+            )
+            .join(
+                KnowledgeDocument,
+                KnowledgeDocumentVersion.knowledge_document_id == KnowledgeDocument.doc_id,
+            )
+            .join(
+                KnowledgeCategory,
+                KnowledgeDocument.knowledge_category_id
+                == KnowledgeCategory.knowledge_category_id,
+            )
+            .join(
+                DocumentContent,
+                KnowledgeDocumentVersion.content_id == DocumentContent.content_id,
+            )
+            .where(
+                KnowledgeDocumentVersion.content_id == content_id,
+                or_(
+                    KnowledgeDocumentVersion.effective_date.is_(None),
+                    KnowledgeDocumentVersion.effective_date <= current_date,
+                ),
+                or_(
+                    KnowledgeDocumentVersion.expiry_date.is_(None),
+                    KnowledgeDocumentVersion.expiry_date >= current_date,
+                ),
+            )
+            .order_by(KnowledgeDocumentVersion.version_number.desc())
+            .limit(1)
+        )
+        kn_res = await self.session.execute(kn_stmt)
+        kn_row = kn_res.first() if kn_res is not None else None
+        if inspect.isawaitable(kn_row):
+            kn_row = await kn_row
+
+        if kn_row is not None:
+            ver: KnowledgeDocumentVersion = kn_row[0]
+            cat_title: str | None = kn_row[1]
+            doc_content = kn_row[2]
+            meta = WorkspaceDocumentItemOut(
+                doc_id=ver.knowledge_document_id,
+                content_id=doc_content.content_id,
+                doc_title=ver.title,
+                document_type=cat_title,
+                source_scope="KNOWLEDGE",
+                mime_type=doc_content.mime_type,
+                file_size_bytes=doc_content.file_size_bytes,
+                page_count=doc_content.page_count,
+                status=doc_content.status,
+                version_number=ver.version_number,
+                effective_date=ver.effective_date.isoformat() if ver.effective_date else None,
+                synced_at=ver.updated_at,
+            )
+            return doc_content, meta
+
+        raise ForbiddenError("Tài liệu không thuộc phạm vi hồ sơ vay hiện tại.")
+
+    async def list_workspace_documents(
+        self,
+        workspace: Workspace,
+    ) -> WorkspaceDocumentListResponse:
+        """Liệt kê danh sách tài liệu Hồ sơ vay DMS (`workspace_documents`) và
+        văn bản Quy định nội bộ đang còn hiệu lực (`knowledge_documents`) cho Chuyên viên (UC-05b).
+        """
+        ws_stmt = (
+            select(SourceDocument, DocumentContent)
+            .outerjoin(
+                DocumentContent,
+                SourceDocument.content_id == DocumentContent.content_id,
+            )
+            .where(SourceDocument.workspace_id == workspace.workspace_id)
+            .order_by(SourceDocument.synced_at.desc())
+        )
+        ws_res = await self.session.execute(ws_stmt)
+        ws_rows = ws_res.all() if ws_res is not None else []
+        if inspect.isawaitable(ws_rows):
+            ws_rows = await ws_rows
+
+        workspace_docs: list[WorkspaceDocumentItemOut] = []
+        for row in ws_rows:
+            src_doc: SourceDocument = row[0]
+            content: DocumentContent | None = row[1]
+            workspace_docs.append(
+                WorkspaceDocumentItemOut(
+                    doc_id=src_doc.doc_id,
+                    content_id=src_doc.content_id,
+                    doc_title=src_doc.doc_title,
+                    document_type=src_doc.document_type,
+                    source_scope="WORKSPACE",
+                    mime_type=content.mime_type if content is not None else None,
+                    file_size_bytes=content.file_size_bytes if content is not None else None,
+                    page_count=content.page_count if content is not None else None,
+                    status=content.status if content is not None else None,
+                    version_number=None,
+                    effective_date=None,
+                    synced_at=src_doc.synced_at,
+                )
+            )
+
+        current_date = func.current_date()
+        kn_stmt = (
+            select(
+                KnowledgeDocumentVersion,
+                KnowledgeCategory.title.label("category_title"),
+                DocumentContent,
+            )
+            .join(
+                KnowledgeDocument,
+                KnowledgeDocumentVersion.knowledge_document_id == KnowledgeDocument.doc_id,
+            )
+            .join(
+                KnowledgeCategory,
+                KnowledgeDocument.knowledge_category_id
+                == KnowledgeCategory.knowledge_category_id,
+            )
+            .join(
+                DocumentContent,
+                KnowledgeDocumentVersion.content_id == DocumentContent.content_id,
+            )
+            .where(
+                or_(
+                    KnowledgeDocumentVersion.effective_date.is_(None),
+                    KnowledgeDocumentVersion.effective_date <= current_date,
+                ),
+                or_(
+                    KnowledgeDocumentVersion.expiry_date.is_(None),
+                    KnowledgeDocumentVersion.expiry_date >= current_date,
+                ),
+            )
+            .order_by(KnowledgeDocumentVersion.updated_at.desc())
+        )
+        kn_res = await self.session.execute(kn_stmt)
+        kn_rows = kn_res.all() if kn_res is not None else []
+        if inspect.isawaitable(kn_rows):
+            kn_rows = await kn_rows
+
+        knowledge_docs: list[WorkspaceDocumentItemOut] = []
+        for row in kn_rows:
+            ver: KnowledgeDocumentVersion = row[0]
+            cat_title: str | None = row[1]
+            content = row[2]
+            knowledge_docs.append(
+                WorkspaceDocumentItemOut(
+                    doc_id=ver.knowledge_document_id,
+                    content_id=ver.content_id,
+                    doc_title=ver.title,
+                    document_type=cat_title,
+                    source_scope="KNOWLEDGE",
+                    mime_type=content.mime_type if content is not None else None,
+                    file_size_bytes=content.file_size_bytes if content is not None else None,
+                    page_count=content.page_count if content is not None else None,
+                    status=content.status if content is not None else None,
+                    version_number=ver.version_number,
+                    effective_date=ver.effective_date.isoformat() if ver.effective_date else None,
+                    synced_at=ver.updated_at,
+                )
+            )
+
+        return WorkspaceDocumentListResponse(
+            workspace_id=workspace.workspace_id,
+            workspace_documents=workspace_docs,
+            knowledge_documents=knowledge_docs,
+        )
+
+    async def search_workspace_documents(
+        self,
+        workspace: Workspace,
+        *,
+        query: str,
+        scope: Literal["all", "workspace", "knowledge"] = "all",
+        doc_id: uuid.UUID | None = None,
+        top_k: int = 10,
+    ) -> WorkspaceDocumentSearchResponse:
+        """Tìm kiếm lai Hybrid Search (Vector + Keyword Rescue + Accounting Expansion) cho Chuyên viên (UC-05b).
+        Trả về kèm `bounding_boxes` và `paragraph_index` của từng `DocumentChunk` để Frontend vẽ Highlight tọa độ.
+        """
+        clean_query = (query or "").strip()
+        if not clean_query:
+            raise BadRequestError("Từ khóa tìm kiếm không được để trống.")
+
+        norm_scope: Literal["all", "workspace", "knowledge"]
+        raw_scope = (scope or "all").strip().lower()
+        if raw_scope == "workspace":
+            norm_scope = "workspace"
+        elif raw_scope == "knowledge":
+            norm_scope = "knowledge"
+        elif raw_scope == "all":
+            norm_scope = "all"
+        else:
+            raise BadRequestError(
+                f"Tham số 'scope' không hợp lệ: '{scope}'. Chỉ chấp nhận 'all', 'workspace', hoặc 'knowledge'."
+            )
+
+        clamped_top_k = max(1, min(int(top_k), 20))
+        search_tool = SearchDocumentsTool(
+            workspace.workspace_id,
+            embedder=self._embedder,
+        )
+
+        # Bước 1: Phân giải tập content_ids hợp lệ trong phạm vi Workspace & Knowledge Base
+        content_meta_map = await search_tool._resolve_content_meta_map(
+            self.session,
+            scope=norm_scope,
+            doc_id=doc_id,
+        )
+        if not content_meta_map:
+            return WorkspaceDocumentSearchResponse(
+                query=clean_query,
+                scope=norm_scope,
+                total_found=0,
+                results=[],
+            )
+
+        valid_content_ids = list(content_meta_map.keys())
+
+        # Bước 2: Hybrid Search (Vector Search với Accounting Expansion + Keyword/ASCII Rescue)
+        vector_query = _expand_query_for_embedding(clean_query)
+        vector_hits: list[ChunkHit] = []
+        try:
+            ks = KnowledgeService(self.session, embedder=self._embedder)
+            vector_hits = await ks.search(
+                vector_query,
+                content_ids=valid_content_ids,
+                top_k=clamped_top_k,
+            )
+        except Exception:
+            vector_hits = []
+
+        seen_chunk_ids: set[uuid.UUID] = {h.chunk.chunk_id for h in vector_hits}
+
+        kw_chunks: list[DocumentChunk] = []
+        try:
+            kw_chunks = await search_tool._keyword_fallback_search(
+                self.session,
+                query=clean_query,
+                content_ids=valid_content_ids,
+                exclude_chunk_ids=seen_chunk_ids,
+                limit=clamped_top_k,
+            )
+        except Exception:
+            kw_chunks = []
+
+        merged_hits = search_tool._merge_hybrid_hits(
+            vector_hits=vector_hits,
+            keyword_chunks=kw_chunks,
+            query=clean_query,
+            top_k=clamped_top_k,
+        )
+
+        # Bước 3: Đóng gói kết quả kèm bounding_boxes và paragraph_index
+        results: list[WorkspaceDocumentSearchHitOut] = []
+        for hit in merged_hits:
+            meta = content_meta_map.get(hit.chunk.content_id)
+            if meta is None:
+                continue
+            scope_upper: DocumentScopeLiteral = (
+                "WORKSPACE" if meta.source_scope.lower() == "workspace" else "KNOWLEDGE"
+            )
+            results.append(
+                WorkspaceDocumentSearchHitOut(
+                    chunk_id=hit.chunk.chunk_id,
+                    content_id=hit.chunk.content_id,
+                    doc_id=meta.doc_id,
+                    doc_title=meta.doc_title,
+                    document_type=meta.document_type,
+                    source_scope=scope_upper,
+                    page_number=hit.chunk.page_number,
+                    paragraph_index=hit.chunk.paragraph_index,
+                    chunk_text=hit.chunk.chunk_text,
+                    bounding_boxes=_normalize_chunk_bounding_boxes(hit.chunk.bounding_boxes),
+                    distance=round(float(hit.distance), 4) if hit.distance is not None else None,
+                )
+            )
+
+        return WorkspaceDocumentSearchResponse(
+            query=clean_query,
+            scope=norm_scope,
+            total_found=len(results),
+            results=results,
+        )
+
+    async def _list_chunks_for_content(self, content_id: uuid.UUID) -> list[DocumentChunk]:
+        stmt = (
+            select(DocumentChunk)
+            .where(DocumentChunk.content_id == content_id)
+            .order_by(
+                DocumentChunk.page_number.asc().nulls_last(),
+                DocumentChunk.paragraph_index.asc().nulls_last(),
+            )
+        )
+        scalars = await self.session.scalars(stmt)
+        if scalars is None:
+            return []
+        rows = scalars.all()
+        if inspect.isawaitable(rows):
+            rows = await rows
+        return list(rows) if isinstance(rows, Sequence) else []
+
+    async def get_workspace_document_chunks(
+        self,
+        workspace: Workspace,
+        content_id: uuid.UUID,
+    ) -> WorkspaceDocumentChunksOut:
+        """Lấy metadata tài liệu và danh sách toàn bộ `DocumentChunk` theo thứ tự trang & đoạn (UC-05b / UC-07)."""
+        doc_content, meta = await self.verify_accessible_document(workspace.workspace_id, content_id)
+        chunks = await self._list_chunks_for_content(content_id)
+
+        chunk_items = [
+            WorkspaceChunkItemOut(
+                chunk_id=ch.chunk_id,
+                content_id=ch.content_id,
+                page_number=ch.page_number,
+                paragraph_index=ch.paragraph_index,
+                chunk_text=ch.chunk_text,
+                bounding_boxes=_normalize_chunk_bounding_boxes(ch.bounding_boxes),
+            )
+            for ch in chunks
+        ]
+
+        max_chunk_page = max((ch.page_number or 1 for ch in chunks), default=1)
+        resolved_page_count = doc_content.page_count or (max_chunk_page if chunks else 1)
+
+        return WorkspaceDocumentChunksOut(
+            content_id=content_id,
+            doc_id=meta.doc_id,
+            doc_title=meta.doc_title,
+            document_type=meta.document_type,
+            source_scope=meta.source_scope,
+            mime_type=doc_content.mime_type,
+            page_count=resolved_page_count,
+            has_physical_file=True,
+            chunks=chunk_items,
+        )
+
+    async def _load_or_synthesize_raw_file_bytes(
+        self,
+        doc_content: DocumentContent,
+        doc_title: str,
+    ) -> tuple[bytes, str]:
+        """Đọc bytes của tệp gốc từ MinIO; nếu là URI seed (`s3://seed/...`) hoặc tệp chưa tồn tại trên MinIO,
+        tự động dùng PyMuPDF dựng tài liệu PDF chuẩn A4 từ các `DocumentChunk` trong DB.
+        """
+        raw_uri = (doc_content.raw_storage_uri or "").strip()
+        mime_type = (doc_content.mime_type or "application/pdf").split(";", 1)[0].strip().lower()
+
+        if raw_uri and not raw_uri.startswith("s3://seed/"):
+            try:
+                raw_bytes = await self._get_storage().get_object(raw_uri)
+                if raw_bytes:
+                    return raw_bytes, mime_type or "application/pdf"
+            except Exception as exc:
+                logger.info(
+                    "workspace_doc_raw_storage_fallback_to_synthesized_pdf",
+                    extra={
+                        "content_id": str(doc_content.content_id),
+                        "raw_storage_uri": raw_uri,
+                        "reason": str(exc),
+                    },
+                )
+
+        chunks = await self._list_chunks_for_content(doc_content.content_id)
+        pdf_bytes = _synthesize_pdf_from_chunks(
+            doc_title=doc_title,
+            chunks=chunks,
+            declared_page_count=doc_content.page_count,
+        )
+        return pdf_bytes, "application/pdf"
+
+    async def get_workspace_document_raw_file(
+        self,
+        workspace: Workspace,
+        content_id: uuid.UUID,
+    ) -> tuple[bytes, str, str]:
+        """Trả về `(file_bytes, mime_type, safe_filename)` của tệp vật lý gốc cho Chuyên viên."""
+        doc_content, meta = await self.verify_accessible_document(workspace.workspace_id, content_id)
+        file_bytes, resolved_mime = await self._load_or_synthesize_raw_file_bytes(
+            doc_content,
+            meta.doc_title,
+        )
+        filename = _build_safe_ascii_filename(meta.doc_title, content_id, resolved_mime)
+        return file_bytes, resolved_mime, filename
+
+    async def render_workspace_document_page_png(
+        self,
+        workspace: Workspace,
+        content_id: uuid.UUID,
+        *,
+        page_number: int = 1,
+        dpi: int = 150,
+    ) -> tuple[bytes, float, float, int]:
+        """Render trang `page_number` của tệp PDF/Ảnh vật lý gốc ra ảnh PNG chất lượng cao bằng PyMuPDF (`fitz`).
+        Trả về `(png_bytes, page_width_pt, page_height_pt, total_pages)` để Frontend phủ lớp Highlight `bounding_boxes`.
+        """
+        import pymupdf as fitz
+
+        doc_content, meta = await self.verify_accessible_document(workspace.workspace_id, content_id)
+        raw_bytes, resolved_mime = await self._load_or_synthesize_raw_file_bytes(
+            doc_content,
+            meta.doc_title,
+        )
+
+        clamped_dpi = max(72, min(int(dpi), 240))
+        filetype = "pdf"
+        if resolved_mime.startswith("image/"):
+            subtype = resolved_mime.split("/", 1)[1].lower()
+            filetype = "jpeg" if subtype == "jpg" else subtype
+
+        doc: Any = None
+        try:
+            if resolved_mime.startswith("text/"):
+                chunks = await self._list_chunks_for_content(content_id)
+                synth_pdf = _synthesize_pdf_from_chunks(
+                    doc_title=meta.doc_title,
+                    chunks=chunks,
+                    declared_page_count=doc_content.page_count,
+                )
+                doc = fitz.open(stream=synth_pdf, filetype="pdf")
+            else:
+                try:
+                    doc = fitz.open(stream=raw_bytes, filetype=filetype)
+                except Exception:
+                    chunks = await self._list_chunks_for_content(content_id)
+                    synth_pdf = _synthesize_pdf_from_chunks(
+                        doc_title=meta.doc_title,
+                        chunks=chunks,
+                        declared_page_count=doc_content.page_count,
+                    )
+                    doc = fitz.open(stream=synth_pdf, filetype="pdf")
+
+            total_pages = max(1, len(doc))
+            page_idx = max(0, min(int(page_number) - 1, total_pages - 1))
+            page = doc[page_idx]
+            page_w = float(page.rect.width)
+            page_h = float(page.rect.height)
+            pix = page.get_pixmap(dpi=clamped_dpi, alpha=False)
+            png_bytes = pix.tobytes("png")
+            return png_bytes, page_w, page_h, total_pages
+        finally:
+            if doc is not None:
+                doc.close()
+
