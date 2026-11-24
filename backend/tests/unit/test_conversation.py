@@ -1261,3 +1261,182 @@ async def test_enrich_runs_for_turns_polymorphic_citations_uc07(monkeypatch: pyt
     inv_svc = InvestigationService()
     assert await inv_svc.enrich_runs_for_turns(ws_id, [], session=session) == {}
 
+
+@pytest.mark.asyncio
+async def test_get_thread_detail_batches_multi_turn_enrichment_without_n_plus_1():
+    """Kiểm chứng nạp batch (chống N+1 query) trong `ConversationService.get_thread_detail`:
+    - Với >= 2 `InteractionTurn` có `investigation_run_id` khác nhau (kèm 1 turn chitchat `run_id=None`),
+      `enrich_runs_for_turns`, `bookmarks.map_by_turn_ids_for_user`, và `feedbacks.map_by_turn_ids_for_user`
+      mỗi hàm chỉ được gọi ĐÚNG 1 LẦN theo dạng batch cho toàn bộ thread.
+    """
+    from app.core.enums import RunStatus, TerminationReason
+    from app.modules.investigation.dtos.investigation import (
+        EnrichedCitationOut,
+        EnrichedEvidenceOut,
+    )
+    from app.modules.investigation.models import InvestigationRun
+
+    session = AsyncMock()
+    svc = ConversationService(session)
+
+    ws_id = uuid.uuid4()
+    thread_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    run_id_1 = uuid.uuid4()
+    run_id_2 = uuid.uuid4()
+    now = datetime.now(UTC)
+
+    thread_obj = ConversationThread(
+        thread_id=thread_id,
+        workspace_id=ws_id,
+        title="Kiểm chứng batch multi-turn",
+        created_at=now,
+        updated_at=now,
+    )
+    t1 = InteractionTurn(
+        turn_id=uuid.uuid4(),
+        thread_id=thread_id,
+        user_id=user_id,
+        investigation_run_id=run_id_1,
+        user_query="Tổng nợ vay trên BCTC 2025?",
+        final_answer="Tổng nợ vay là 150 tỷ đồng.",
+        status=TurnStatus.COMPLETED,
+        created_at=now,
+    )
+    t2 = InteractionTurn(
+        turn_id=uuid.uuid4(),
+        thread_id=thread_id,
+        user_id=user_id,
+        investigation_run_id=run_id_2,
+        user_query="Đối chiếu dư nợ CIC?",
+        final_answer="Dư nợ CIC là 210 tỷ đồng.",
+        status=TurnStatus.COMPLETED,
+        created_at=now,
+    )
+    t3 = InteractionTurn(
+        turn_id=uuid.uuid4(),
+        thread_id=thread_id,
+        user_id=user_id,
+        investigation_run_id=None,
+        user_query="Cảm ơn!",
+        final_answer="Không có gì ạ.",
+        status=TurnStatus.COMPLETED,
+        created_at=now,
+    )
+
+    ev_1 = EnrichedEvidenceOut(
+        evidence_id=uuid.uuid4(),
+        run_id=run_id_1,
+        extracted_content="Nợ vay BCTC 150 tỷ đồng.",
+        confidence_score=0.95,
+        citations=[
+            EnrichedCitationOut(
+                citation_id=uuid.uuid4(),
+                evidence_id=uuid.uuid4(),
+                source_type="DOCUMENT_CHUNK",
+                quote_snippet="Nợ vay ngắn hạn 150 tỷ",
+                chunk_id=uuid.uuid4(),
+                doc_title="BCTC 2025.pdf",
+                source_scope="WORKSPACE",
+                page_number=5,
+            )
+        ],
+    )
+    ev_2 = EnrichedEvidenceOut(
+        evidence_id=uuid.uuid4(),
+        run_id=run_id_2,
+        extracted_content="Dư nợ CIC 210 tỷ đồng.",
+        confidence_score=0.98,
+        citations=[
+            EnrichedCitationOut(
+                citation_id=uuid.uuid4(),
+                evidence_id=uuid.uuid4(),
+                source_type="EXTERNAL_RECORD",
+                quote_snippet="CIC 210 tỷ",
+                external_query_record_id=uuid.uuid4(),
+                system_code="CIC",
+                lookup_key="0101234567",
+            )
+        ],
+    )
+
+    run_1 = InvestigationRun(
+        run_id=run_id_1,
+        status=RunStatus.COMPLETED,
+        termination_reason=TerminationReason.GOAL_REACHED,
+        iteration_steps=2,
+        created_at=now,
+    )
+    run_2 = InvestigationRun(
+        run_id=run_id_2,
+        status=RunStatus.COMPLETED,
+        termination_reason=TerminationReason.MAX_STEPS_EXCEEDED,
+        iteration_steps=3,
+        created_at=now,
+    )
+
+    bm_t1 = Bookmark(
+        bookmark_id=uuid.uuid4(),
+        user_id=user_id,
+        turn_id=t1.turn_id,
+        note="Lưu số liệu BCTC",
+        created_at=now,
+    )
+    fb_t2 = Feedback(
+        feedback_id=uuid.uuid4(),
+        user_id=user_id,
+        turn_id=t2.turn_id,
+        rating=RatingEnum.BAD,
+        reasons=[FeedbackReason.WRONG_CITATION],
+        comment="Cần kiểm tra lại ngày chốt CIC",
+        created_at=now,
+    )
+
+    svc.threads.get_by_id_and_workspace = AsyncMock(return_value=thread_obj)
+    svc.turns.list_by_thread = AsyncMock(return_value=[t1, t2, t3])
+    svc.bookmarks.map_by_turn_ids_for_user = AsyncMock(return_value={t1.turn_id: bm_t1})
+    svc.feedbacks.map_by_turn_ids_for_user = AsyncMock(return_value={t2.turn_id: fb_t2})
+    svc._investigation_service = AsyncMock()
+    svc._investigation_service.enrich_runs_for_turns = AsyncMock(
+        return_value={
+            run_id_1: (run_1, [ev_1]),
+            run_id_2: (run_2, [ev_2]),
+        }
+    )
+
+    detail = await svc.get_thread_detail(ws_id, thread_id, user_id=user_id)
+
+    # Khẳng định batch-load chống N+1: mỗi hàm nạp dữ liệu chỉ được gọi đúng 1 lần
+    svc._investigation_service.enrich_runs_for_turns.assert_awaited_once_with(
+        ws_id,
+        [run_id_1, run_id_2],
+        session=session,
+    )
+    svc.bookmarks.map_by_turn_ids_for_user.assert_awaited_once_with(
+        user_id,
+        [t1.turn_id, t2.turn_id, t3.turn_id],
+    )
+    svc.feedbacks.map_by_turn_ids_for_user.assert_awaited_once_with(
+        user_id,
+        [t1.turn_id, t2.turn_id, t3.turn_id],
+    )
+
+    assert len(detail.turns) == 3
+    assert detail.turns[0].run_status == RunStatus.COMPLETED
+    assert detail.turns[0].termination_reason == TerminationReason.GOAL_REACHED
+    assert detail.turns[0].evidences == [ev_1]
+    assert detail.turns[0].bookmark is not None and detail.turns[0].bookmark.note == "Lưu số liệu BCTC"
+    assert detail.turns[0].feedback is None
+
+    assert detail.turns[1].run_status == RunStatus.COMPLETED
+    assert detail.turns[1].termination_reason == TerminationReason.MAX_STEPS_EXCEEDED
+    assert detail.turns[1].evidences == [ev_2]
+    assert detail.turns[1].bookmark is None
+    assert detail.turns[1].feedback is not None and detail.turns[1].feedback.rating == RatingEnum.BAD
+
+    assert detail.turns[2].investigation_run_id is None
+    assert detail.turns[2].evidences == []
+    assert detail.turns[2].bookmark is None
+    assert detail.turns[2].feedback is None
+
+

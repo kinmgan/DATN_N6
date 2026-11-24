@@ -57,6 +57,19 @@ from app.modules.workspace.models import SourceDocument, Workspace
 CANCELED_ANSWER_SUFFIX = "*(Đã dừng phản hồi theo yêu cầu)*"
 
 
+def _safe_completed_at(run: InvestigationRun) -> datetime:
+    """Đảm bảo `completed_at >= run.created_at` để không vi phạm `ck_runs_completed_after`
+    khi đồng hồ host (Python) lệch vài ms so với đồng hồ PostgreSQL (`now()`).
+    """
+    now_utc = datetime.now(UTC)
+    created_at = getattr(run, "created_at", None)
+    if isinstance(created_at, datetime):
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=UTC)
+        return max(now_utc, created_at)
+    return now_utc
+
+
 async def load_workspace_context_header(workspace_id: uuid.UUID) -> str | None:
     """Truy vấn nhẹ `Workspace` -> `CreditApplication` -> `Company` và sinh khối LOS Header.
 
@@ -563,7 +576,7 @@ class InvestigationService:
                 status=RunStatus.COMPLETED,
                 termination_reason=termination,
                 iteration_steps=steps,
-                completed_at=datetime.now(UTC),
+                completed_at=_safe_completed_at(run),
             )
 
             if evidences:
@@ -654,7 +667,7 @@ class InvestigationService:
                     update_fields: dict[str, Any] = {
                         "status": RunStatus.CANCELED,
                         "termination_reason": TerminationReason.USER_ABORTED,
-                        "completed_at": datetime.now(UTC),
+                        "completed_at": _safe_completed_at(run),
                     }
                     if steps is not None:
                         update_fields["iteration_steps"] = steps
@@ -682,7 +695,7 @@ class InvestigationService:
                     update_fields: dict[str, Any] = {
                         "status": RunStatus.FAILED,
                         "termination_reason": TerminationReason.SYSTEM_CRASH,
-                        "completed_at": datetime.now(UTC),
+                        "completed_at": _safe_completed_at(run),
                     }
                     if steps is not None:
                         update_fields["iteration_steps"] = steps
@@ -850,7 +863,7 @@ class InvestigationService:
                 status=status,
                 termination_reason=termination,
                 iteration_steps=steps,
-                completed_at=datetime.now(UTC),
+                completed_at=_safe_completed_at(run),
             )
 
     async def stream(

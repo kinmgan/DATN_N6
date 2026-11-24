@@ -35,6 +35,7 @@ SessionScopeFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 DEFAULT_TOP_K = 8
 MAX_TOP_K = 15
 STRONG_VECTOR_DISTANCE_THRESHOLD = 0.38
+MAX_VECTOR_DISTANCE_THRESHOLD = 0.65
 
 _TOKEN_RE = re.compile(r"[0-9a-zA-ZÀ-ỹ]+")
 
@@ -360,7 +361,12 @@ class SearchDocumentsTool(BaseTool):
             vector_hits: list[ChunkHit] = []
             try:
                 ks = KnowledgeService(session, embedder=self._embedder)
-                vector_hits = await ks.search(vector_query, content_ids=valid_content_ids, top_k=top_k)
+                raw_vector_hits = await ks.search(vector_query, content_ids=valid_content_ids, top_k=top_k)
+                vector_hits = [
+                    h
+                    for h in raw_vector_hits
+                    if h.distance is None or h.distance <= MAX_VECTOR_DISTANCE_THRESHOLD
+                ]
             except Exception:
                 # Nếu dịch vụ embedding gặp sự cố tạm thời, chuyển sang tìm kiếm ILIKE bên dưới
                 vector_hits = []
@@ -434,8 +440,6 @@ class SearchDocumentsTool(BaseTool):
         - Đẩy các chunk khớp từ khóa từ `keyword_chunks` lên trước các vector hit yếu (`distance > 0.38`
           mà không chứa từ khóa) để chống hiện tượng bảng biểu nhiễu chiếm hết `top_k`.
         """
-        if not keyword_chunks:
-            return vector_hits[:top_k]
         if not vector_hits:
             return [ChunkHit(chunk=ch, distance=0.0) for ch in keyword_chunks[:top_k]]
 
@@ -448,8 +452,11 @@ class SearchDocumentsTool(BaseTool):
             has_kw = _chunk_matches_query_keywords(vh.chunk.chunk_text or "", query, keywords)
             if dist <= STRONG_VECTOR_DISTANCE_THRESHOLD or has_kw:
                 strong_vector_hits.append(vh)
-            else:
+            elif dist <= MAX_VECTOR_DISTANCE_THRESHOLD:
                 weak_vector_hits.append(vh)
+
+        if not keyword_chunks:
+            return (strong_vector_hits + weak_vector_hits)[:top_k]
 
         kw_hits = [ChunkHit(chunk=ch, distance=0.0) for ch in keyword_chunks]
 

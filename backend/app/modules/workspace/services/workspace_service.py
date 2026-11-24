@@ -29,6 +29,7 @@ from app.infrastructure.storage import StorageClient, get_storage
 from app.modules.credit.models import CreditApplication
 from app.modules.identity.models import User
 from app.modules.investigation.tools.search_documents import (
+    MAX_VECTOR_DISTANCE_THRESHOLD,
     SearchDocumentsTool,
     _expand_query_for_embedding,
 )
@@ -737,11 +738,16 @@ class WorkspaceService:
         vector_hits: list[ChunkHit] = []
         try:
             ks = KnowledgeService(self.session, embedder=self._embedder)
-            vector_hits = await ks.search(
+            raw_vector_hits = await ks.search(
                 vector_query,
                 content_ids=valid_content_ids,
                 top_k=clamped_top_k,
             )
+            vector_hits = [
+                h
+                for h in raw_vector_hits
+                if h.distance is None or h.distance <= MAX_VECTOR_DISTANCE_THRESHOLD
+            ]
         except Exception:
             vector_hits = []
 
