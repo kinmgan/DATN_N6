@@ -1,4 +1,8 @@
 import type {
+  BookmarkCreate,
+  BookmarkOut,
+  FeedbackCreate,
+  FeedbackOut,
   ThreadCreate,
   ThreadDetailOut,
   TurnCreate,
@@ -155,6 +159,52 @@ export const conversationService = {
       `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/cancel`,
     )
     return data
+  },
+
+  async upsertBookmark(
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+    payload: BookmarkCreate,
+  ): Promise<BookmarkOut> {
+    const { data } = await apiClient.put<BookmarkOut>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/bookmark`,
+      payload,
+    )
+    return data
+  },
+
+  async deleteBookmark(
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+  ): Promise<void> {
+    await apiClient.delete(
+      `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/bookmark`,
+    )
+  },
+
+  async upsertFeedback(
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+    payload: FeedbackCreate,
+  ): Promise<FeedbackOut> {
+    const { data } = await apiClient.put<FeedbackOut>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/feedback`,
+      payload,
+    )
+    return data
+  },
+
+  async deleteFeedback(
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+  ): Promise<void> {
+    await apiClient.delete(
+      `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/feedback`,
+    )
   },
 }
 

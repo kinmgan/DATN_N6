@@ -1,4 +1,4 @@
-import type { TerminationReason, TurnStatus } from './enums'
+import type { FeedbackReason, RatingEnum, TerminationReason, TurnStatus } from './enums'
 import type { ThreadOut } from './workspace'
 
 export type IntentLabel = 'INVESTIGATE' | 'CHITCHAT' | 'OUT_OF_SCOPE'
@@ -12,6 +12,34 @@ export type TurnStreamingPhase =
   | 'streaming_answer'
   | 'canceling'
 
+export interface BookmarkOut {
+  bookmark_id: string
+  user_id: string
+  turn_id: string
+  note: string | null
+  created_at: string
+}
+
+export interface BookmarkCreate {
+  note?: string | null
+}
+
+export interface FeedbackOut {
+  feedback_id: string
+  user_id: string
+  turn_id: string
+  rating: RatingEnum
+  reasons: FeedbackReason[]
+  comment: string | null
+  created_at: string
+}
+
+export interface FeedbackCreate {
+  rating: RatingEnum
+  reasons?: FeedbackReason[]
+  comment?: string | null
+}
+
 export interface TurnOut {
   turn_id: string
   thread_id: string
@@ -21,6 +49,8 @@ export interface TurnOut {
   final_answer: string | null
   status: TurnStatus
   created_at: string
+  bookmark?: BookmarkOut | null
+  feedback?: FeedbackOut | null
 }
 
 export interface ThreadDetailOut extends ThreadOut {

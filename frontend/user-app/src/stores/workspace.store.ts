@@ -16,6 +16,16 @@ interface WorkspaceState {
   fetchWorkspaceThreads: (workspaceId: string) => Promise<ThreadOut[]>
   fetchWorkspaceBookmarks: (workspaceId: string) => Promise<WorkspaceBookmarkOut[]>
   upsertWorkspaceThread: (workspaceId: string, thread: ThreadOut) => void
+  upsertWorkspaceBookmarkItem: (
+    workspaceId: string,
+    item: WorkspaceBookmarkOut,
+  ) => void
+  updateWorkspaceBookmarkNoteByTurn: (
+    workspaceId: string,
+    turnId: string,
+    note: string | null,
+  ) => void
+  removeWorkspaceBookmarkByTurn: (workspaceId: string, turnId: string) => void
   toggleSidebar: () => void
   setSidebarOpen: (open: boolean) => void
   reset: () => void
@@ -120,6 +130,63 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
         threadsByWorkspace: {
           ...state.threadsByWorkspace,
           [workspaceId]: [thread, ...filtered],
+        },
+      }
+    })
+  },
+
+  upsertWorkspaceBookmarkItem(workspaceId: string, item: WorkspaceBookmarkOut) {
+    set((state) => {
+      const existing = state.bookmarksByWorkspace[workspaceId] ?? []
+      const existingIndex = existing.findIndex(
+        (bm) => bm.turn_id === item.turn_id || bm.bookmark_id === item.bookmark_id,
+      )
+      if (existingIndex === -1) {
+        return {
+          bookmarksByWorkspace: {
+            ...state.bookmarksByWorkspace,
+            [workspaceId]: [item, ...existing],
+          },
+        }
+      }
+      const next = [...existing]
+      next[existingIndex] = item
+      return {
+        bookmarksByWorkspace: {
+          ...state.bookmarksByWorkspace,
+          [workspaceId]: next,
+        },
+      }
+    })
+  },
+
+  updateWorkspaceBookmarkNoteByTurn(
+    workspaceId: string,
+    turnId: string,
+    note: string | null,
+  ) {
+    set((state) => {
+      const existing = state.bookmarksByWorkspace[workspaceId]
+      if (!existing) return {}
+      return {
+        bookmarksByWorkspace: {
+          ...state.bookmarksByWorkspace,
+          [workspaceId]: existing.map((bm) =>
+            bm.turn_id === turnId ? { ...bm, note } : bm,
+          ),
+        },
+      }
+    })
+  },
+
+  removeWorkspaceBookmarkByTurn(workspaceId: string, turnId: string) {
+    set((state) => {
+      const existing = state.bookmarksByWorkspace[workspaceId]
+      if (!existing) return {}
+      return {
+        bookmarksByWorkspace: {
+          ...state.bookmarksByWorkspace,
+          [workspaceId]: existing.filter((bm) => bm.turn_id !== turnId),
         },
       }
     })

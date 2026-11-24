@@ -1,4 +1,8 @@
 import type {
+  BookmarkCreate,
+  BookmarkOut,
+  FeedbackCreate,
+  FeedbackOut,
   IntentLabel,
   ThreadDetailOut,
   ThreadOut,
@@ -71,6 +75,28 @@ interface ConversationState {
     initialQuery: string,
     navigateCallback?: (thread: ThreadDetailOut) => void,
   ) => Promise<ThreadDetailOut>
+  saveTurnBookmark: (
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+    payload: BookmarkCreate,
+  ) => Promise<BookmarkOut>
+  removeTurnBookmark: (
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+  ) => Promise<void>
+  submitTurnFeedback: (
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+    payload: FeedbackCreate,
+  ) => Promise<FeedbackOut>
+  removeTurnFeedback: (
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+  ) => Promise<void>
   clearSendTurnError: () => void
   resetCurrentThread: () => void
 }
@@ -482,6 +508,167 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
 
   clearSendTurnError() {
     set({ sendTurnError: null })
+  },
+
+  async saveTurnBookmark(
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+    payload: BookmarkCreate,
+  ) {
+    const bookmark = await conversationService.upsertBookmark(
+      workspaceId,
+      threadId,
+      turnId,
+      payload,
+    )
+
+    let matchedTurn: TurnOut | null = null
+    let threadTitle: string | null = null
+
+    set((state) => {
+      if (
+        !state.currentThread ||
+        state.currentThread.workspace_id !== workspaceId ||
+        state.currentThread.thread_id !== threadId
+      ) {
+        return {}
+      }
+
+      threadTitle = state.currentThread.title
+      const nextTurns = state.currentThread.turns.map((turn) => {
+        if (turn.turn_id !== turnId) return turn
+        const updatedTurn: TurnOut = {
+          ...turn,
+          bookmark,
+        }
+        matchedTurn = updatedTurn
+        return updatedTurn
+      })
+
+      return {
+        currentThread: {
+          ...state.currentThread,
+          turns: nextTurns,
+        },
+      }
+    })
+
+    const wsStore = useWorkspaceStore.getState()
+    if (matchedTurn !== null) {
+      const turnData: TurnOut = matchedTurn
+      wsStore.upsertWorkspaceBookmarkItem(workspaceId, {
+        bookmark_id: bookmark.bookmark_id,
+        turn_id: bookmark.turn_id,
+        thread_id: threadId,
+        thread_title: threadTitle,
+        user_query: turnData.user_query,
+        final_answer: turnData.final_answer,
+        note: bookmark.note,
+        created_at: bookmark.created_at,
+      })
+    } else {
+      wsStore.updateWorkspaceBookmarkNoteByTurn(
+        workspaceId,
+        turnId,
+        bookmark.note,
+      )
+    }
+
+    return bookmark
+  },
+
+  async removeTurnBookmark(
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+  ) {
+    await conversationService.deleteBookmark(workspaceId, threadId, turnId)
+
+    set((state) => {
+      if (
+        !state.currentThread ||
+        state.currentThread.workspace_id !== workspaceId ||
+        state.currentThread.thread_id !== threadId
+      ) {
+        return {}
+      }
+
+      return {
+        currentThread: {
+          ...state.currentThread,
+          turns: state.currentThread.turns.map((turn) =>
+            turn.turn_id === turnId ? { ...turn, bookmark: null } : turn,
+          ),
+        },
+      }
+    })
+
+    useWorkspaceStore
+      .getState()
+      .removeWorkspaceBookmarkByTurn(workspaceId, turnId)
+  },
+
+  async submitTurnFeedback(
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+    payload: FeedbackCreate,
+  ) {
+    const feedback = await conversationService.upsertFeedback(
+      workspaceId,
+      threadId,
+      turnId,
+      payload,
+    )
+
+    set((state) => {
+      if (
+        !state.currentThread ||
+        state.currentThread.workspace_id !== workspaceId ||
+        state.currentThread.thread_id !== threadId
+      ) {
+        return {}
+      }
+
+      return {
+        currentThread: {
+          ...state.currentThread,
+          turns: state.currentThread.turns.map((turn) =>
+            turn.turn_id === turnId ? { ...turn, feedback } : turn,
+          ),
+        },
+      }
+    })
+
+    return feedback
+  },
+
+  async removeTurnFeedback(
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+  ) {
+    await conversationService.deleteFeedback(workspaceId, threadId, turnId)
+
+    set((state) => {
+      if (
+        !state.currentThread ||
+        state.currentThread.workspace_id !== workspaceId ||
+        state.currentThread.thread_id !== threadId
+      ) {
+        return {}
+      }
+
+      return {
+        currentThread: {
+          ...state.currentThread,
+          turns: state.currentThread.turns.map((turn) =>
+            turn.turn_id === turnId ? { ...turn, feedback: null } : turn,
+          ),
+        },
+      }
+    })
   },
 
   resetCurrentThread() {
