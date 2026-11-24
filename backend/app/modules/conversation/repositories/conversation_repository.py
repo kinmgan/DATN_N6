@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from app.core.enums import TurnStatus
+from app.core.enums import FeedbackReason, RatingEnum, TurnStatus
 from app.infrastructure.base_repository import BaseRepository
 from app.modules.conversation.models import Bookmark, ConversationThread, Feedback, InteractionTurn
 
@@ -81,6 +82,27 @@ class BookmarkRepository(BaseRepository[Bookmark]):
             select(Bookmark).where(Bookmark.user_id == user_id, Bookmark.turn_id == turn_id)
         )
 
+    async def map_by_turn_ids_for_user(
+        self, user_id: uuid.UUID, turn_ids: Sequence[uuid.UUID]
+    ) -> dict[uuid.UUID, Bookmark]:
+        if not turn_ids:
+            return {}
+        rows = await self.list(
+            where=[Bookmark.user_id == user_id, Bookmark.turn_id.in_(turn_ids)],
+            limit=len(turn_ids),
+        )
+        return {bm.turn_id: bm for bm in rows}
+
+    async def upsert_for_user_and_turn(
+        self, user_id: uuid.UUID, turn_id: uuid.UUID, note: str | None
+    ) -> Bookmark:
+        existing = await self.get_for(user_id, turn_id)
+        if existing is not None:
+            existing.note = note
+            await self.session.flush()
+            return existing
+        return await self.create(user_id=user_id, turn_id=turn_id, note=note)
+
     async def list_by_workspace_and_user(
         self,
         workspace_id: uuid.UUID,
@@ -113,4 +135,39 @@ class FeedbackRepository(BaseRepository[Feedback]):
     async def get_for(self, user_id: uuid.UUID, turn_id: uuid.UUID) -> Feedback | None:
         return await self.session.scalar(
             select(Feedback).where(Feedback.user_id == user_id, Feedback.turn_id == turn_id)
+        )
+
+    async def map_by_turn_ids_for_user(
+        self, user_id: uuid.UUID, turn_ids: Sequence[uuid.UUID]
+    ) -> dict[uuid.UUID, Feedback]:
+        if not turn_ids:
+            return {}
+        rows = await self.list(
+            where=[Feedback.user_id == user_id, Feedback.turn_id.in_(turn_ids)],
+            limit=len(turn_ids),
+        )
+        return {fb.turn_id: fb for fb in rows}
+
+    async def upsert_for_user_and_turn(
+        self,
+        user_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        *,
+        rating: RatingEnum,
+        reasons: list[FeedbackReason],
+        comment: str | None,
+    ) -> Feedback:
+        existing = await self.get_for(user_id, turn_id)
+        if existing is not None:
+            existing.rating = rating
+            existing.reasons = reasons
+            existing.comment = comment
+            await self.session.flush()
+            return existing
+        return await self.create(
+            user_id=user_id,
+            turn_id=turn_id,
+            rating=rating,
+            reasons=reasons,
+            comment=comment,
         )

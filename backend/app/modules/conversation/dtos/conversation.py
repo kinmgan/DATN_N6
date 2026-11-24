@@ -26,22 +26,6 @@ class ThreadOut(ORMModel):
     updated_at: datetime
 
 
-class TurnOut(ORMModel):
-    turn_id: uuid.UUID
-    thread_id: uuid.UUID
-    user_id: uuid.UUID
-    investigation_run_id: uuid.UUID | None
-    user_query: str
-    final_answer: str | None
-    status: TurnStatus
-    created_at: datetime
-
-
-class ThreadDetailOut(ThreadOut):
-    turns: list[TurnOut] = Field(default_factory=list)
-
-
-
 class BookmarkOut(ORMModel):
     bookmark_id: uuid.UUID
     user_id: uuid.UUID
@@ -62,7 +46,7 @@ class WorkspaceBookmarkOut(ORMModel):
 
 
 class BookmarkCreate(BaseModel):
-    note: str | None = None
+    note: str | None = Field(default=None, max_length=5000)
 
 
 class FeedbackOut(ORMModel):
@@ -77,5 +61,22 @@ class FeedbackOut(ORMModel):
 
 class FeedbackCreate(BaseModel):
     rating: RatingEnum
-    reasons: list[FeedbackReason] = []
-    comment: str | None = None
+    reasons: list[FeedbackReason] = Field(default_factory=list)
+    comment: str | None = Field(default=None, max_length=5000)
+
+
+class TurnOut(ORMModel):
+    turn_id: uuid.UUID
+    thread_id: uuid.UUID
+    user_id: uuid.UUID
+    investigation_run_id: uuid.UUID | None
+    user_query: str
+    final_answer: str | None
+    status: TurnStatus
+    created_at: datetime
+    bookmark: BookmarkOut | None = None
+    feedback: FeedbackOut | None = None
+
+
+class ThreadDetailOut(ThreadOut):
+    turns: list[TurnOut] = Field(default_factory=list)

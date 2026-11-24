@@ -10,12 +10,16 @@ import anyio
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.enums import RunStatus, TerminationReason, TurnStatus
+from app.core.enums import RatingEnum, RunStatus, TerminationReason, TurnStatus
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.infrastructure.database import session_scope
 from app.infrastructure.llm_gateway import LLMGateway, get_llm_gateway
 from app.infrastructure.observability import get_telemetry
 from app.modules.conversation.dtos.conversation import (
+    BookmarkCreate,
+    BookmarkOut,
+    FeedbackCreate,
+    FeedbackOut,
     ThreadCreate,
     ThreadDetailOut,
     TurnCreate,
@@ -133,8 +137,41 @@ class ConversationService:
             turns=turns_out,
         )
 
+    async def _get_verified_turn(
+        self,
+        workspace_id: uuid.UUID,
+        thread_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        *,
+        require_completed: bool = False,
+    ) -> tuple[ConversationThread, InteractionTurn]:
+        thread = await self.threads.get_by_id_and_workspace(thread_id, workspace_id)
+        if thread is None:
+            raise NotFoundError(
+                "Luồng hội thoại không tồn tại",
+                details={"thread_id": str(thread_id), "workspace_id": str(workspace_id)},
+            )
+        turn = await self.turns.get_by_id_and_thread(turn_id, thread_id)
+        if turn is None:
+            raise NotFoundError(
+                "Lượt hỏi đáp không tồn tại",
+                details={"turn_id": str(turn_id), "thread_id": str(thread_id)},
+            )
+        if require_completed and turn.status not in (
+            TurnStatus.COMPLETED,
+            TurnStatus.OUT_OF_SCOPE,
+        ):
+            raise BadRequestError(
+                "Chỉ có thể đánh dấu hoặc đánh giá các lượt hỏi đáp đã hoàn thành."
+            )
+        return thread, turn
+
     async def get_thread_detail(
-        self, workspace_id: uuid.UUID, thread_id: uuid.UUID
+        self,
+        workspace_id: uuid.UUID,
+        thread_id: uuid.UUID,
+        *,
+        user_id: uuid.UUID | None = None,
     ) -> ThreadDetailOut:
         thread = await self.threads.get_by_id_and_workspace(thread_id, workspace_id)
         if thread is None:
@@ -143,13 +180,31 @@ class ConversationService:
                 details={"thread_id": str(thread_id), "workspace_id": str(workspace_id)},
             )
         turns = await self.turns.list_by_thread(thread_id)
+        turn_ids = [t.turn_id for t in turns]
+        bm_map: dict[uuid.UUID, Any] = {}
+        fb_map: dict[uuid.UUID, Any] = {}
+        if user_id is not None and turn_ids:
+            bm_map = await self.bookmarks.map_by_turn_ids_for_user(user_id, turn_ids)
+            fb_map = await self.feedbacks.map_by_turn_ids_for_user(user_id, turn_ids)
+
+        turns_out: list[TurnOut] = []
+        for t in turns:
+            t_out = TurnOut.model_validate(t)
+            bm = bm_map.get(t.turn_id)
+            if bm is not None:
+                t_out.bookmark = BookmarkOut.model_validate(bm)
+            fb = fb_map.get(t.turn_id)
+            if fb is not None:
+                t_out.feedback = FeedbackOut.model_validate(fb)
+            turns_out.append(t_out)
+
         return ThreadDetailOut(
             thread_id=thread.thread_id,
             workspace_id=thread.workspace_id,
             title=thread.title,
             created_at=thread.created_at,
             updated_at=thread.updated_at,
-            turns=[TurnOut.model_validate(t) for t in turns],
+            turns=turns_out,
         )
 
     async def create_turn(
@@ -481,6 +536,86 @@ class ConversationService:
             for bm, turn, thread in rows
         ]
 
-    # TODO(ban): UC-09 bookmark (UNIQUE user+turn), UC-10 feedback (UNIQUE user+turn;
-    # có thể ghi điểm lên Langfuse: get_telemetry().score(trace_id, "feedback", 1 if GOOD else 0)).
+    async def upsert_bookmark(
+        self,
+        workspace_id: uuid.UUID,
+        thread_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        user_id: uuid.UUID,
+        data: BookmarkCreate,
+    ) -> BookmarkOut:
+        await self._get_verified_turn(
+            workspace_id, thread_id, turn_id, require_completed=True
+        )
+        cleaned_note = data.note.strip() if data.note and data.note.strip() else None
+        bm = await self.bookmarks.upsert_for_user_and_turn(user_id, turn_id, cleaned_note)
+        return BookmarkOut.model_validate(bm)
+
+    async def delete_bookmark(
+        self,
+        workspace_id: uuid.UUID,
+        thread_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> None:
+        await self._get_verified_turn(workspace_id, thread_id, turn_id)
+        bm = await self.bookmarks.get_for(user_id, turn_id)
+        if bm is not None:
+            await self.bookmarks.delete(bm)
+
+    async def upsert_feedback(
+        self,
+        workspace_id: uuid.UUID,
+        thread_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        user_id: uuid.UUID,
+        data: FeedbackCreate,
+    ) -> FeedbackOut:
+        await self._get_verified_turn(
+            workspace_id, thread_id, turn_id, require_completed=True
+        )
+        if data.rating == RatingEnum.BAD and len(data.reasons) == 0:
+            raise BadRequestError(
+                "Khi đánh giá chưa tốt (BAD), vui lòng chọn ít nhất một mã nguyên nhân lỗi."
+            )
+        normalized_reasons = list(dict.fromkeys(data.reasons))
+        cleaned_comment = (
+            data.comment.strip() if data.comment and data.comment.strip() else None
+        )
+        fb = await self.feedbacks.upsert_for_user_and_turn(
+            user_id,
+            turn_id,
+            rating=data.rating,
+            reasons=normalized_reasons,
+            comment=cleaned_comment,
+        )
+
+        score_val = 1.0 if data.rating == RatingEnum.GOOD else 0.0
+        reason_tags = ", ".join(r.value for r in normalized_reasons)
+        if reason_tags and cleaned_comment:
+            score_comment: str | None = f"[{reason_tags}] {cleaned_comment}"
+        elif reason_tags:
+            score_comment = f"[{reason_tags}]"
+        else:
+            score_comment = cleaned_comment
+
+        get_telemetry().score(
+            trace_id=str(turn_id),
+            name="analyst_feedback",
+            value=score_val,
+            comment=score_comment,
+        )
+        return FeedbackOut.model_validate(fb)
+
+    async def delete_feedback(
+        self,
+        workspace_id: uuid.UUID,
+        thread_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> None:
+        await self._get_verified_turn(workspace_id, thread_id, turn_id)
+        fb = await self.feedbacks.get_for(user_id, turn_id)
+        if fb is not None:
+            await self.feedbacks.delete(fb)
 

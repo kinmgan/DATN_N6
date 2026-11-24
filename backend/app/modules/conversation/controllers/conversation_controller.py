@@ -11,6 +11,10 @@ from app.api.deps import get_current_user, require_workspace_access
 from app.api.sse import sse_event, sse_response
 from app.infrastructure.database import get_session
 from app.modules.conversation.dtos.conversation import (
+    BookmarkCreate,
+    BookmarkOut,
+    FeedbackCreate,
+    FeedbackOut,
     ThreadCreate,
     ThreadDetailOut,
     ThreadOut,
@@ -53,10 +57,11 @@ async def create_workspace_thread(
 async def get_workspace_thread(
     thread_id: uuid.UUID,
     ws: Workspace = Depends(require_workspace_access),
+    user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
     return await ConversationService(session).get_thread_detail(
-        ws.workspace_id, thread_id
+        ws.workspace_id, thread_id, user_id=user.user_id
     )
 
 
@@ -122,5 +127,68 @@ async def list_workspace_bookmarks(
     )
 
 
-# TODO(ban): UC-09/10 bookmarks, feedbacks (Depends(require_workspace_access)).
+@router.put(
+    "/threads/{thread_id}/turns/{turn_id}/bookmark",
+    response_model=BookmarkOut,
+)
+async def upsert_turn_bookmark(
+    thread_id: uuid.UUID,
+    turn_id: uuid.UUID,
+    body: BookmarkCreate,
+    ws: Workspace = Depends(require_workspace_access),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    return await ConversationService(session).upsert_bookmark(
+        ws.workspace_id, thread_id, turn_id, user.user_id, body
+    )
+
+
+@router.delete(
+    "/threads/{thread_id}/turns/{turn_id}/bookmark",
+    status_code=204,
+)
+async def delete_turn_bookmark(
+    thread_id: uuid.UUID,
+    turn_id: uuid.UUID,
+    ws: Workspace = Depends(require_workspace_access),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    await ConversationService(session).delete_bookmark(
+        ws.workspace_id, thread_id, turn_id, user.user_id
+    )
+
+
+@router.put(
+    "/threads/{thread_id}/turns/{turn_id}/feedback",
+    response_model=FeedbackOut,
+)
+async def upsert_turn_feedback(
+    thread_id: uuid.UUID,
+    turn_id: uuid.UUID,
+    body: FeedbackCreate,
+    ws: Workspace = Depends(require_workspace_access),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    return await ConversationService(session).upsert_feedback(
+        ws.workspace_id, thread_id, turn_id, user.user_id, body
+    )
+
+
+@router.delete(
+    "/threads/{thread_id}/turns/{turn_id}/feedback",
+    status_code=204,
+)
+async def delete_turn_feedback(
+    thread_id: uuid.UUID,
+    turn_id: uuid.UUID,
+    ws: Workspace = Depends(require_workspace_access),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    await ConversationService(session).delete_feedback(
+        ws.workspace_id, thread_id, turn_id, user.user_id
+    )
 

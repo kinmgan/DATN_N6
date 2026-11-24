@@ -11,16 +11,23 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import get_settings
-from app.core.enums import TurnStatus
+from app.core.enums import FeedbackReason, RatingEnum, TurnStatus
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.infrastructure.llm_gateway.client import OpenAICompatLLMGateway
 from app.infrastructure.observability.telemetry import get_telemetry
 from app.modules.conversation.dtos.conversation import (
+    BookmarkCreate,
+    FeedbackCreate,
     ThreadCreate,
     ThreadDetailOut,
     TurnCreate,
 )
-from app.modules.conversation.models import ConversationThread, InteractionTurn
+from app.modules.conversation.models import (
+    Bookmark,
+    ConversationThread,
+    Feedback,
+    InteractionTurn,
+)
 from app.modules.conversation.services.conversation_service import (
     ConversationService,
     generate_mock_turn_answer,
@@ -532,3 +539,213 @@ async def test_stream_turn_branches_and_cancel(monkeypatch: pytest.MonkeyPatch):
 
     assert turns_db[early_tid].status == TurnStatus.CANCELED
     assert "Đã dừng phản hồi" in (turns_db[early_tid].final_answer or "")
+
+
+@pytest.mark.asyncio
+async def test_service_bookmark_and_feedback_uc08_uc09(monkeypatch: pytest.MonkeyPatch):
+    session = AsyncMock()
+    svc = ConversationService(session)
+
+    ws_id = uuid.uuid4()
+    thread_id = uuid.uuid4()
+    turn_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    now = datetime.now(UTC)
+
+    thread_obj = ConversationThread(
+        thread_id=thread_id,
+        workspace_id=ws_id,
+        title="Thẩm định tín dụng",
+        created_at=now,
+        updated_at=now,
+    )
+    completed_turn = InteractionTurn(
+        turn_id=turn_id,
+        thread_id=thread_id,
+        user_id=user_id,
+        investigation_run_id=None,
+        user_query="Doanh thu năm 2024?",
+        final_answer="Doanh thu thuần đạt 150 tỷ đồng.",
+        status=TurnStatus.COMPLETED,
+        created_at=now,
+    )
+
+    svc.threads.get_by_id_and_workspace = AsyncMock(return_value=thread_obj)
+    svc.turns.get_by_id_and_thread = AsyncMock(return_value=completed_turn)
+
+    # 1. Kiểm tra chặn Bookmark / Feedback khi Turn chưa hoàn thành (PROCESSING, CANCELED, FAILED, RECEIVED)
+    for invalid_status in (
+        TurnStatus.RECEIVED,
+        TurnStatus.PROCESSING,
+        TurnStatus.CANCELED,
+        TurnStatus.FAILED,
+    ):
+        incomplete_turn = InteractionTurn(
+            turn_id=turn_id,
+            thread_id=thread_id,
+            user_id=user_id,
+            user_query="Đang chạy...",
+            status=invalid_status,
+            created_at=now,
+        )
+        svc.turns.get_by_id_and_thread = AsyncMock(return_value=incomplete_turn)
+        with pytest.raises(BadRequestError):
+            await svc.upsert_bookmark(
+                ws_id, thread_id, turn_id, user_id, BookmarkCreate(note="Ghi chú")
+            )
+        with pytest.raises(BadRequestError):
+            await svc.upsert_feedback(
+                ws_id,
+                thread_id,
+                turn_id,
+                user_id,
+                FeedbackCreate(rating=RatingEnum.GOOD),
+            )
+
+    # Khôi phục turn COMPLETED
+    svc.turns.get_by_id_and_thread = AsyncMock(return_value=completed_turn)
+
+    # 2. UC-08: Upsert & Delete Bookmark (chuẩn hóa khoảng trắng note)
+    bm_id = uuid.uuid4()
+
+    async def fake_upsert_bm(uid, tid, note):
+        return Bookmark(
+            bookmark_id=bm_id,
+            user_id=uid,
+            turn_id=tid,
+            note=note,
+            created_at=now,
+        )
+
+    svc.bookmarks.upsert_for_user_and_turn = AsyncMock(side_effect=fake_upsert_bm)
+    bm_out = await svc.upsert_bookmark(
+        ws_id, thread_id, turn_id, user_id, BookmarkCreate(note="  Cần đối chiếu BCTC  ")
+    )
+    assert bm_out.bookmark_id == bm_id
+    assert bm_out.note == "Cần đối chiếu BCTC"
+
+    bm_out_empty = await svc.upsert_bookmark(
+        ws_id, thread_id, turn_id, user_id, BookmarkCreate(note="   ")
+    )
+    assert bm_out_empty.note is None
+
+    existing_bm = Bookmark(
+        bookmark_id=bm_id, user_id=user_id, turn_id=turn_id, note="Note", created_at=now
+    )
+    svc.bookmarks.get_for = AsyncMock(return_value=existing_bm)
+    svc.bookmarks.delete = AsyncMock()
+    await svc.delete_bookmark(ws_id, thread_id, turn_id, user_id)
+    svc.bookmarks.delete.assert_awaited_once_with(existing_bm)
+
+    # 3. UC-09: Upsert Feedback - Chặn BAD không có reasons
+    with pytest.raises(BadRequestError):
+        await svc.upsert_feedback(
+            ws_id,
+            thread_id,
+            turn_id,
+            user_id,
+            FeedbackCreate(rating=RatingEnum.BAD, reasons=[]),
+        )
+
+    # 4. UC-09: Upsert Feedback GOOD & BAD kèm ghi điểm Langfuse Telemetry
+    fb_id = uuid.uuid4()
+
+    async def fake_upsert_fb(uid, tid, *, rating, reasons, comment):
+        return Feedback(
+            feedback_id=fb_id,
+            user_id=uid,
+            turn_id=tid,
+            rating=rating,
+            reasons=reasons,
+            comment=comment,
+            created_at=now,
+        )
+
+    svc.feedbacks.upsert_for_user_and_turn = AsyncMock(side_effect=fake_upsert_fb)
+
+    recorded_scores: list[dict] = []
+
+    class DummyTelemetry:
+        def score(self, trace_id: str, name: str, value: float, comment: str | None = None):
+            recorded_scores.append(
+                {
+                    "trace_id": trace_id,
+                    "name": name,
+                    "value": value,
+                    "comment": comment,
+                }
+            )
+
+    monkeypatch.setattr(
+        "app.modules.conversation.services.conversation_service.get_telemetry",
+        lambda: DummyTelemetry(),
+    )
+
+    fb_good = await svc.upsert_feedback(
+        ws_id,
+        thread_id,
+        turn_id,
+        user_id,
+        FeedbackCreate(rating=RatingEnum.GOOD, reasons=[]),
+    )
+    assert fb_good.rating == RatingEnum.GOOD
+    assert fb_good.reasons == []
+    assert recorded_scores[-1] == {
+        "trace_id": str(turn_id),
+        "name": "analyst_feedback",
+        "value": 1.0,
+        "comment": None,
+    }
+
+    fb_bad = await svc.upsert_feedback(
+        ws_id,
+        thread_id,
+        turn_id,
+        user_id,
+        FeedbackCreate(
+            rating=RatingEnum.BAD,
+            reasons=[
+                FeedbackReason.WRONG_CITATION,
+                FeedbackReason.CALCULATION_ERROR,
+                FeedbackReason.WRONG_CITATION,  # duplicate -> deduplicated preserving order
+            ],
+            comment="  Sai số liệu cột năm 2024  ",
+        ),
+    )
+    assert fb_bad.rating == RatingEnum.BAD
+    assert fb_bad.reasons == [
+        FeedbackReason.WRONG_CITATION,
+        FeedbackReason.CALCULATION_ERROR,
+    ]
+    assert fb_bad.comment == "Sai số liệu cột năm 2024"
+    assert recorded_scores[-1] == {
+        "trace_id": str(turn_id),
+        "name": "analyst_feedback",
+        "value": 0.0,
+        "comment": "[WRONG_CITATION, CALCULATION_ERROR] Sai số liệu cột năm 2024",
+    }
+
+    # 5. get_thread_detail đính kèm bookmark & feedback theo user_id
+    svc.turns.list_by_thread = AsyncMock(return_value=[completed_turn])
+    svc.bookmarks.map_by_turn_ids_for_user = AsyncMock(
+        return_value={turn_id: existing_bm}
+    )
+    svc.feedbacks.map_by_turn_ids_for_user = AsyncMock(
+        return_value={
+            turn_id: Feedback(
+                feedback_id=fb_id,
+                user_id=user_id,
+                turn_id=turn_id,
+                rating=RatingEnum.GOOD,
+                reasons=[],
+                comment=None,
+                created_at=now,
+            )
+        }
+    )
+    detail = await svc.get_thread_detail(ws_id, thread_id, user_id=user_id)
+    assert len(detail.turns) == 1
+    assert detail.turns[0].bookmark is not None
+    assert detail.turns[0].bookmark.bookmark_id == bm_id
+    assert detail.turns[0].feedback is not None
+    assert detail.turns[0].feedback.rating == RatingEnum.GOOD

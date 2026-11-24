@@ -77,8 +77,12 @@ class Telemetry:
 
     def score(self, trace_id: str, name: str, value: float, comment: str | None = None) -> None:
         """Ghi điểm (vd. feedback GOOD/BAD) lên trace."""
-        if self.enabled:
+        if not self.enabled:
+            return
+        try:
             self._client.score(trace_id=trace_id, name=name, value=value, comment=comment)
+        except Exception:  # pragma: no cover
+            logger.exception("langfuse_score_failed")
 
     def flush(self) -> None:
         if self.enabled:
