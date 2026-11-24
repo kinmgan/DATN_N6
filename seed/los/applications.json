@@ -57,5 +57,208 @@
         "source_url": "dms://DOC-0003"
       }
     ]
+  },
+  {
+    "application_id": "a0000001-0001-4001-8001-000000000001",
+    "company": {
+      "company_name": "Công ty Cổ phần Nam Việt (Navicorp)",
+      "tax_code": "1600168736",
+      "cif_code": "CIF-ANV-001",
+      "charter_capital": "2666675000000.00",
+      "company_type": "CP",
+      "legal_representative": "Doãn Tới",
+      "business_address": "19D Trần Hưng Đạo, Phường Mỹ Quý, TP. Long Xuyên, Tỉnh An Giang",
+      "industry": "Chế biến và xuất khẩu thủy sản (cá tra)",
+      "established_date": "1993-01-01"
+    },
+    "requested_amount": "150000000000.00",
+    "currency": "VND",
+    "loan_term_months": 12,
+    "loan_purpose": "Bổ sung vốn lưu động phục vụ thu mua nguyên liệu cá tra và chế biến xuất khẩu năm 2025-2026",
+    "facility_type": "hạn mức",
+    "has_collateral": true,
+    "documents": [
+      {
+        "doc_title": "Giấy chứng nhận đăng ký doanh nghiệp - ANV (ANV_Registry_Profile_20250724_IR)",
+        "document_type": "giấy phép ĐKKD",
+        "source_url": "r2://dms-docs/ANV/00_registry/ANV_Registry_Profile_20250724_IR.pdf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - ANV",
+        "document_type": "báo cáo tài chính",
+        "source_url": "r2://dms-docs/ANV/01_financial_statements/FY2024/ANV_BCTC_HopNhat_KiemToan_FY2024_IR.pdf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - ANV",
+        "document_type": "báo cáo tài chính",
+        "source_url": "r2://dms-docs/ANV/01_financial_statements/FY2025/ANV_BCTC_HopNhat_KiemToan_FY2025_IR.pdf"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2024 - ANV",
+        "document_type": "báo cáo thường niên",
+        "source_url": "r2://dms-docs/ANV/02_annual_reports/ANV_BaoCaoThuongNien_FY2024_IR.pdf"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - ANV",
+        "document_type": "báo cáo thường niên",
+        "source_url": "r2://dms-docs/ANV/02_annual_reports/ANV_BaoCaoThuongNien_FY2025_IR.pdf"
+      },
+      {
+        "doc_title": "Tài liệu sự kiện doanh nghiệp / Nghị quyết - ANV (ANV_CorporateAction_Dissolution_NamVietOrganicFertilizer_20250505_IR)",
+        "document_type": "nghị quyết HĐQT",
+        "source_url": "r2://dms-docs/ANV/03_corporate_actions/ANV_CorporateAction_Dissolution_NamVietOrganicFertilizer_20250505_IR.pdf"
+      }
+    ]
+  },
+  {
+    "application_id": "a0000002-0002-4002-8002-000000000002",
+    "company": {
+      "company_name": "Công ty Cổ phần Đông Hải Bến Tre (Dohaco)",
+      "tax_code": "1300358260",
+      "cif_code": "CIF-DHC-002",
+      "charter_capital": "804930480000.00",
+      "company_type": "CP",
+      "legal_representative": "Lê Bá Phương",
+      "business_address": "Lô AIII, Khu công nghiệp Giao Long, Xã An Phước, Huyện Châu Thành, Tỉnh Bến Tre",
+      "industry": "Sản xuất giấy Kraft công nghiệp và bao bì carton",
+      "established_date": "2003-02-25"
+    },
+    "requested_amount": "220000000000.00",
+    "currency": "VND",
+    "loan_term_months": 36,
+    "loan_purpose": "Tài trợ mở rộng dây chuyền sản xuất giấy Kraft và bổ sung vốn cho Công ty TNHH Giấy Giao Long",
+    "facility_type": "vay món",
+    "has_collateral": true,
+    "documents": [
+      {
+        "doc_title": "Giấy chứng nhận đăng ký doanh nghiệp - DHC (DHC_Giay_chung_nhan_dang_ky_doanh_nghiep_lan_24_2026-07-22)",
+        "document_type": "giấy phép ĐKKD",
+        "source_url": "r2://dms-docs/DHC/00_registry/DHC_Giay_chung_nhan_dang_ky_doanh_nghiep_lan_24_2026-07-22.pdf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+        "document_type": "báo cáo tài chính",
+        "source_url": "r2://dms-docs/DHC/01_financial_statements/FY2024/DHC_audited_financial_statements_2024_consolidated_final.pdf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "document_type": "báo cáo tài chính",
+        "source_url": "r2://dms-docs/DHC/01_financial_statements/FY2025/DHC_audited_financial_statements_2025_consolidated_final.pdf"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "document_type": "báo cáo thường niên",
+        "source_url": "r2://dms-docs/DHC/02_annual_reports/DHC_annual_report_2025_company_final.pdf"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT - DHC (dhc-nghi-quyet-h-qt-ve-viec-chuyen-doi-cong-ty-co-phan-giay-giao-long-0)",
+        "document_type": "nghị quyết HĐQT",
+        "source_url": "r2://dms-docs/DHC/03_ownership_subsidiary/dhc-nghi-quyet-h-qt-ve-viec-chuyen-doi-cong-ty-co-phan-giay-giao-long-0.pdf"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT - DHC (dhc-nghi-quyet-h-qt-ve-viec-gop-them-von-vao-cong-ty-tnhh-giay-giao-long-0)",
+        "document_type": "nghị quyết HĐQT",
+        "source_url": "r2://dms-docs/DHC/03_ownership_subsidiary/dhc-nghi-quyet-h-qt-ve-viec-gop-them-von-vao-cong-ty-tnhh-giay-giao-long-0.pdf"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT - DHC (dhc-nghi-quyet-h-qt-ve-viec-nhan-chuyen-nhuong-co-phan-cong-ty-co-phan-giay-giao-long-0)",
+        "document_type": "nghị quyết HĐQT",
+        "source_url": "r2://dms-docs/DHC/03_ownership_subsidiary/dhc-nghi-quyet-h-qt-ve-viec-nhan-chuyen-nhuong-co-phan-cong-ty-co-phan-giay-giao-long-0.pdf"
+      }
+    ]
+  },
+  {
+    "application_id": "a0000003-0003-4003-8003-000000000003",
+    "company": {
+      "company_name": "Công ty Cổ phần Dịch vụ Ô tô Hàng Xanh (Haxaco)",
+      "tax_code": "0302000126",
+      "cif_code": "CIF-HAX-003",
+      "charter_capital": "1074372810000.00",
+      "company_type": "CP",
+      "legal_representative": "Đỗ Tiến Dũng",
+      "business_address": "333 Điện Biên Phủ, Phường 15, Quận Bình Thạnh, TP. Hồ Chí Minh",
+      "industry": "Phân phối và dịch vụ bảo dưỡng xe ô tô (Mercedes-Benz, MG)",
+      "established_date": "2000-05-17"
+    },
+    "requested_amount": "180000000000.00",
+    "currency": "VND",
+    "loan_term_months": 12,
+    "loan_purpose": "Cấp hạn mức tín dụng ngắn hạn phục vụ nhập lô xe thương mại và kinh doanh đại lý năm 2025-2026",
+    "facility_type": "hạn mức",
+    "has_collateral": true,
+    "documents": [
+      {
+        "doc_title": "Giấy chứng nhận đăng ký doanh nghiệp - HAX (20250924-hax-thay-doi-gpkd-lan-34-1758705310)",
+        "document_type": "giấy phép ĐKKD",
+        "source_url": "r2://dms-docs/HAX/00_registry/20250924-hax-thay-doi-gpkd-lan-34-1758705310.pdf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - HAX",
+        "document_type": "báo cáo tài chính",
+        "source_url": "r2://dms-docs/HAX/01_financial_statements/FY2024/HAX_BCTC_HopNhat_KiemToan_FY2024_IR.pdf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - HAX",
+        "document_type": "báo cáo tài chính",
+        "source_url": "r2://dms-docs/HAX/01_financial_statements/FY2025/HAX_BCTC_HopNhat_KiemToan_FY2025_IR.pdf"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - HAX",
+        "document_type": "báo cáo thường niên",
+        "source_url": "r2://dms-docs/HAX/02_annual_reports/HAX_Annual_Report_FY2025_IR.pdf"
+      }
+    ]
+  },
+  {
+    "application_id": "a0000004-0004-4004-8004-000000000004",
+    "company": {
+      "company_name": "Công ty Cổ phần Đầu tư và Thương mại TNG",
+      "tax_code": "4600305723",
+      "cif_code": "CIF-TNG-004",
+      "charter_capital": "1226012350000.00",
+      "company_type": "CP",
+      "legal_representative": "Nguyễn Văn Thời",
+      "business_address": "434/1 Đường Bắc Kạn, Phường Hoàng Văn Thụ, TP. Thái Nguyên, Tỉnh Thái Nguyên",
+      "industry": "Sản xuất hàng may mặc xuất khẩu",
+      "established_date": "1979-11-22"
+    },
+    "requested_amount": "120000000000.00",
+    "currency": "VND",
+    "loan_term_months": 24,
+    "loan_purpose": "Bổ sung vốn lưu động nhập nguyên phụ liệu may mặc và đầu tư thiết bị tự động hóa nhà máy",
+    "facility_type": "hạn mức",
+    "has_collateral": true,
+    "documents": [
+      {
+        "doc_title": "Giấy chứng nhận đăng ký doanh nghiệp - TNG (VN_DangKyKinhDoanhLan41)",
+        "document_type": "giấy phép ĐKKD",
+        "source_url": "r2://dms-docs/TNG/00_registry/VN_DangKyKinhDoanhLan41.pdf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - TNG",
+        "document_type": "báo cáo tài chính",
+        "source_url": "r2://dms-docs/TNG/01_financial_statements/FY2024/TNG_BCTC_HopNhat_KiemToan_FY2024_IR.pdf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - TNG",
+        "document_type": "báo cáo tài chính",
+        "source_url": "r2://dms-docs/TNG/01_financial_statements/FY2025/TNG_BCTC_HopNhat_KiemToan_FY2025_IR.pdf"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2024 - TNG",
+        "document_type": "báo cáo thường niên",
+        "source_url": "r2://dms-docs/TNG/02_annual_reports/TNG_Annual_Report_FY2024_IR.pdf"
+      },
+      {
+        "doc_title": "Tài liệu sự kiện doanh nghiệp / Nghị quyết - TNG (TNG_CORPORATE_ACTION_2024-06-25_HNX)",
+        "document_type": "nghị quyết HĐQT",
+        "source_url": "r2://dms-docs/TNG/03_corporate_actions/TNG_CORPORATE_ACTION_2024-06-25_HNX.pdf"
+      },
+      {
+        "doc_title": "Báo cáo tình hình quản trị công ty - TNG",
+        "document_type": "báo cáo quản trị",
+        "source_url": "r2://dms-docs/TNG/03_corporate_actions/VI-Bao_cao_quan_tri_rut_gon_-_Dinh_chinh.pdf"
+      }
+    ]
   }
 ]
