@@ -8,6 +8,7 @@ from datetime import date
 from sqlalchemy import and_, delete, func, or_, select
 
 from app.core.enums import DocumentProcessingStatus
+from app.core.exceptions import NotFoundError
 from app.infrastructure.base_repository import BaseRepository
 from app.modules.knowledge.models import (
     DocumentChunk,
@@ -110,6 +111,15 @@ class KnowledgeDocumentRow:
 
 class KnowledgeDocumentRepository(BaseRepository[KnowledgeDocument]):
     model = KnowledgeDocument
+
+    async def get_for_update(self, doc_id: uuid.UUID) -> KnowledgeDocument:
+        """Khóa dòng tài liệu (SELECT ... FOR UPDATE) để tuần tự hóa việc đánh số phiên bản mới."""
+        doc = await self.session.scalar(
+            select(KnowledgeDocument).where(KnowledgeDocument.doc_id == doc_id).with_for_update()
+        )
+        if doc is None:
+            raise NotFoundError("Tài liệu tri thức không tồn tại", details={"doc_id": str(doc_id)})
+        return doc
 
     async def list_documents(
         self,

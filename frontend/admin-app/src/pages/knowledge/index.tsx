@@ -4,13 +4,14 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Database, FolderKanban, RefreshCw, Upload } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Database, FolderKanban, RefreshCw, Search, Upload } from 'lucide-react'
 import { CategoryManagerModal } from '@/components/knowledge/CategoryManagerModal'
 import { DeleteKnowledgeModal } from '@/components/knowledge/DeleteKnowledgeModal'
 import { DocumentDetailModal } from '@/components/knowledge/DocumentDetailModal'
 import { EditDocumentModal } from '@/components/knowledge/EditDocumentModal'
 import { KnowledgeDocumentTable } from '@/components/knowledge/KnowledgeDocumentTable'
 import { KnowledgeFilterBar } from '@/components/knowledge/KnowledgeFilterBar'
+import { KnowledgeSearchModal } from '@/components/knowledge/KnowledgeSearchModal'
 import { UploadDocumentModal } from '@/components/knowledge/UploadDocumentModal'
 import { Button, EmptyState, ErrorAlert, Spinner } from '@/components/ui/primitives'
 import type {
@@ -18,11 +19,15 @@ import type {
   KnowledgeDocumentListItemOut,
   ListDocumentsParams,
 } from '@/services/knowledgeService'
-import { knowledgeService } from '@/services/knowledgeService'
+import { knowledgeService, PROCESSING_STATUSES } from '@/services/knowledgeService'
+
+/** Chu kỳ tự làm mới khi còn tài liệu đang được worker xử lý. */
+const POLL_INTERVAL_MS = 5000
 
 type DialogState =
   | { type: 'categories' }
   | { type: 'upload' }
+  | { type: 'search' }
   | { type: 'detail'; docId: string }
   | { type: 'edit-category'; doc: KnowledgeDocumentListItemOut }
   | { type: 'delete'; doc: KnowledgeDocumentListItemOut }
@@ -72,6 +77,26 @@ export default function KnowledgeOpsPage() {
     fetchDocuments(filters)
   }, [filters, fetchDocuments])
 
+  // Tự làm mới (im lặng, không bật spinner) khi còn tài liệu PENDING / TEXT_EXTRACTED
+  const hasProcessing = documents.some((d) => {
+    const status = d.latest_version?.content.status
+    return status !== undefined && PROCESSING_STATUSES.includes(status)
+  })
+
+  useEffect(() => {
+    if (!hasProcessing) return
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await knowledgeService.listDocuments(filters)
+        setDocuments(res.items)
+        setTotal(res.total)
+      } catch {
+        // Bỏ qua lỗi polling; người dùng vẫn có thể bấm Làm mới thủ công
+      }
+    }, POLL_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [hasProcessing, filters])
+
   const refreshAll = () => {
     fetchCategories()
     fetchDocuments(filters)
@@ -108,6 +133,9 @@ export default function KnowledgeOpsPage() {
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <Button variant="outline" onClick={refreshAll} disabled={loading} title="Làm mới">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </Button>
+          <Button variant="outline" onClick={() => setDialog({ type: 'search' })}>
+            <Search className="w-4 h-4" /> Thử tìm kiếm
           </Button>
           <Button variant="outline" onClick={() => setDialog({ type: 'categories' })}>
             <FolderKanban className="w-4 h-4" /> Danh mục ({categories.length})
@@ -182,6 +210,13 @@ export default function KnowledgeOpsPage() {
           categories={categories}
           onClose={() => setDialog(null)}
           onCreated={closeAndRefresh}
+        />
+      )}
+      {dialog?.type === 'search' && (
+        <KnowledgeSearchModal
+          categories={categories}
+          onClose={() => setDialog(null)}
+          onOpenDocument={(docId) => setDialog({ type: 'detail', docId })}
         />
       )}
       {dialog?.type === 'detail' && (

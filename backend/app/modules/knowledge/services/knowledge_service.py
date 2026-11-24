@@ -95,6 +95,28 @@ class KnowledgeService:
         self.chunks = DocumentChunkRepository(session)
         self.content_service = ContentService(session, storage=storage)
         self._embedder = embedder
+        # (content_id, force) cần đẩy sang worker SAU khi controller commit transaction
+        self._pending_ingests: list[tuple[uuid.UUID, bool]] = []
+
+    # ── Điều phối ingest sau commit ───────────────────────────────────────────
+
+    async def _register_ingest(self, content: DocumentContent, created: bool) -> None:
+        """Ghi nhận content cần ingest.
+
+        - Nội dung mới -> ingest bình thường (job_id cố định chống trùng).
+        - Nội dung trùng hash nhưng lần xử lý trước `FAILED` -> đưa về `PENDING` và ingest lại (force).
+        """
+        if created:
+            self._pending_ingests.append((content.content_id, False))
+        elif content.status == DocumentProcessingStatus.FAILED:
+            await self.content_service.contents.update(content, status=DocumentProcessingStatus.PENDING)
+            self._pending_ingests.append((content.content_id, True))
+
+    async def dispatch_pending_ingests(self) -> None:
+        """Gọi SAU khi commit: đẩy các yêu cầu ingest đã ghi nhận sang ARQ worker."""
+        pending, self._pending_ingests = self._pending_ingests, []
+        for content_id, force in pending:
+            await self.content_service.enqueue_ingest(content_id, force=force)
 
     async def search(
         self, query: str, *, content_ids: Sequence[uuid.UUID] | None = None, top_k: int = 8
@@ -195,6 +217,7 @@ class KnowledgeService:
         content, created_content = await self.content_service.store_file(
             data, resolved_mime, filename=filename
         )
+        await self._register_ingest(content, created_content)
         doc = await self.documents.create(knowledge_category_id=knowledge_category_id)
         version = await self.versions.create(
             knowledge_document_id=doc.doc_id,
@@ -232,6 +255,9 @@ class KnowledgeService:
         content, created_content = await self.content_service.store_file(
             data, resolved_mime, filename=filename
         )
+        await self._register_ingest(content, created_content)
+        # Khóa tài liệu để 2 lần upload đồng thời không cùng lấy max(version_number) + 1
+        await self.documents.get_for_update(doc_id)
         next_ver = await self.versions.next_version_number(doc_id)
         version = await self.versions.create(
             knowledge_document_id=doc_id,
@@ -309,6 +335,7 @@ class KnowledgeService:
         content = await self.content_service.contents.update(
             content, status=DocumentProcessingStatus.PENDING
         )
+        self._pending_ingests.append((content.content_id, True))
         return content
 
     # ── Tìm kiếm Kho tri thức ─────────────────────────────────────────────────

@@ -79,7 +79,7 @@ class Settings(BaseSettings):
 
     # ---- Embedding (OpenAI-compatible; đầu ra PHẢI 1024 chiều khớp vector(1024))
     embedding_base_url: str = "https://openrouter.ai/api/v1"
-    embedding_api_key: str = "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"
+    embedding_api_key: str = "EMPTY"
     embedding_model: str = "baai/bge-m3"
     embedding_dim: int = 1024  # PHẢI khớp document_chunks.embedding = vector(1024)
     embedding_batch_size: int = 32
@@ -138,17 +138,17 @@ class Settings(BaseSettings):
     ocr_engine: Literal["paddle", "none"] = "paddle"  # "none": chỉ đọc text layer
     ocr_lang: str = "vi"  # mã ngôn ngữ PaddleOCR (vi, en, ch...)
     ocr_device: str = "cpu"  # "cpu" | "gpu:0"
-    ocr_enable_mkldnn: bool = False  
-    ocr_render_dpi: int = 120  # DPI khi dựng ảnh trang PDF để OCR (mức an toàn trên CPU khi tắt MKL-DNN)
-    ocr_max_image_side: int = 1500  # giới hạn cạnh ảnh (px) để tránh tràn RAM và crash native trên CPU
-    ocr_min_confidence: float = 0.5  # bỏ dòng OCR có độ tin cậy thấp hơn
-    ocr_min_text_chars_per_page: int = 20  # trang PDF ít chữ hơn ngưỡng -> coi là scan, chạy OCR
+    ocr_enable_mkldnn: bool = False   
+    ocr_render_dpi: int = 300  # DPI khi dựng ảnh trang PDF để OCR (chất lượng cao 300 DPI)
+    ocr_max_image_side: int = 4000  # giới hạn cạnh ảnh (px) đủ cho trang A4 ở 300 DPI (~3508 px)
+    ocr_min_confidence: float = 0.55  # bỏ dòng OCR có độ tin cậy thấp hơn
+    ocr_min_text_chars_per_page: int = 50  # trang PDF ít chữ hơn ngưỡng -> coi là scan, chạy OCR
     ocr_max_pages: int = 300
     ocr_detect_tables: bool = True
 
     # ---- Worker (ARQ) --------------------------------------------------
     worker_max_jobs: int = 1  # xử lý tuần tự từng tài liệu trên CPU để tránh tranh chấp RAM khi render/OCR
-    worker_job_timeout_seconds: int = 900
+    worker_job_timeout_seconds: int = 1800
     worker_enable_sync_cron: bool = False  # bật polling LOS/DMS
 
     @field_validator("cors_origins", mode="before")

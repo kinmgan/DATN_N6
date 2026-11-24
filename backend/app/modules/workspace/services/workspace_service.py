@@ -290,6 +290,14 @@ class WorkspaceService:
 
         # Phân công chuyên viên (nếu có)
         if analyst_id is not None:
+            analyst_user = await self.session.get(User, analyst_id)
+            if analyst_user is None:
+                raise NotFoundError("Chuyên viên được phân công không tồn tại")
+            if analyst_user.role != UserRole.ANALYST or not analyst_user.is_active:
+                raise BadRequestError(
+                    "Tài khoản được phân công phải có vai trò ANALYST và đang hoạt động"
+                )
+
             current_assignments = await self.assignments.list(
                 where=[
                     WorkspaceAssignment.workspace_id == ws.workspace_id,
