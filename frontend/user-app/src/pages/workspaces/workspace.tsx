@@ -1,4 +1,5 @@
 import type {
+  ThreadOut,
   WorkspaceBookmarkOut,
   WorkspaceOut,
   WorkspaceStatus,
@@ -7,6 +8,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   Bookmark,
+  Check,
   FolderOpen,
   Loader2,
   MessageSquare,
@@ -16,7 +18,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type KeyboardEvent, useEffect, useState } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import {
   BookmarkModal,
@@ -81,11 +83,17 @@ export default function WorkspaceDetailPage() {
   const {
     isCreatingThread,
     createThreadAndNavigate,
+    renameThread,
     saveTurnBookmark,
     removeTurnBookmark,
   } = useConversationStore()
 
   const [createThreadError, setCreateThreadError] = useState<string | null>(null)
+  const [threadSearchQuery, setThreadSearchQuery] = useState('')
+  const [editingThreadId, setEditingThreadId] = useState<string | null>(null)
+  const [draftThreadTitle, setDraftThreadTitle] = useState('')
+  const [savingThreadId, setSavingThreadId] = useState<string | null>(null)
+  const [threadActionError, setThreadActionError] = useState<string | null>(null)
   const [bookmarkSearchQuery, setBookmarkSearchQuery] = useState('')
   const [editingBookmarkTarget, setEditingBookmarkTarget] =
     useState<BookmarkModalTarget | null>(null)
@@ -171,6 +179,15 @@ export default function WorkspaceDetailPage() {
   const bookmarks = bookmarksByWorkspace[workspaceId] ?? []
   const isLoadingBookmarks = Boolean(loadingBookmarksByWorkspace[workspaceId])
 
+  const normalizedThreadQuery = threadSearchQuery.trim().toLowerCase()
+  const filteredThreads = normalizedThreadQuery
+    ? threads.filter((thread) =>
+        (thread.title ?? 'Cuộc trò chuyện không tiêu đề')
+          .toLowerCase()
+          .includes(normalizedThreadQuery),
+      )
+    : threads
+
   const normalizedQuery = bookmarkSearchQuery.trim().toLowerCase()
   const filteredBookmarks = normalizedQuery
     ? bookmarks.filter((bm) => {
@@ -232,6 +249,53 @@ export default function WorkspaceDetailPage() {
         getErrorMessage(error, 'Không thể khởi tạo cuộc trò chuyện mới'),
       )
       throw error
+    }
+  }
+
+  function handleStartEditThread(thread: ThreadOut) {
+    setThreadActionError(null)
+    setEditingThreadId(thread.thread_id)
+    setDraftThreadTitle(thread.title || '')
+  }
+
+  function handleCancelEditThread() {
+    if (savingThreadId) return
+    setEditingThreadId(null)
+    setDraftThreadTitle('')
+  }
+
+  async function handleSaveThreadTitle(thread: ThreadOut) {
+    if (!workspaceId || savingThreadId) return
+    const cleaned = draftThreadTitle.trim()
+    if (!cleaned || cleaned === (thread.title ?? '').trim()) {
+      setEditingThreadId(null)
+      return
+    }
+
+    setSavingThreadId(thread.thread_id)
+    setThreadActionError(null)
+    try {
+      await renameThread(workspaceId, thread.thread_id, cleaned)
+      setEditingThreadId(null)
+    } catch (error) {
+      setThreadActionError(
+        getErrorMessage(error, 'Không thể đổi tên cuộc trò chuyện. Vui lòng thử lại.'),
+      )
+    } finally {
+      setSavingThreadId(null)
+    }
+  }
+
+  function handleThreadInputKeyDown(
+    event: KeyboardEvent<HTMLInputElement>,
+    thread: ThreadOut,
+  ) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      void handleSaveThreadTitle(thread)
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      handleCancelEditThread()
     }
   }
 
@@ -381,7 +445,50 @@ export default function WorkspaceDetailPage() {
 
           {/* 4. Nội dung từng Tab */}
           {activeTab === 'threads' ? (
-            <section aria-label="Danh sách cuộc trò chuyện">
+            <section aria-label="Danh sách cuộc trò chuyện" className="space-y-3">
+              {threadActionError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50/90 px-3.5 py-2 text-xs text-red-700 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                    <span className="truncate">{threadActionError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setThreadActionError(null)}
+                    aria-label="Đóng thông báo lỗi"
+                    className="p-0.5 rounded-md text-red-600 hover:bg-red-100 transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {threads.length > 0 && (
+                <div className="relative">
+                  <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={threadSearchQuery}
+                    onChange={(ev) => setThreadSearchQuery(ev.target.value)}
+                    placeholder="Tìm kiếm cuộc trò chuyện theo tiêu đề..."
+                    className="w-full rounded-xl border border-line bg-surface-elevated pl-9 pr-8 py-2 text-xs sm:text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45 focus:border-accent transition-all"
+                  />
+                  {threadSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setThreadSearchQuery('')}
+                      aria-label="Xóa từ khóa tìm kiếm cuộc trò chuyện"
+                      className="p-1 rounded-md text-muted hover:text-heading absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+
               {isLoadingThreads && threads.length === 0 ? (
                 <div className="py-10 flex items-center justify-center gap-2 text-xs text-muted">
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -392,34 +499,96 @@ export default function WorkspaceDetailPage() {
                   Chưa có cuộc trò chuyện nào trong không gian này. Hãy nhập câu hỏi ở ô phía trên
                   để bắt đầu.
                 </div>
+              ) : filteredThreads.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-line bg-surface/50 px-6 py-10 text-center text-sm text-muted">
+                  Không tìm thấy cuộc trò chuyện nào khớp với từ khóa &ldquo;{threadSearchQuery}&rdquo;.
+                </div>
               ) : (
                 <ul className="divide-y divide-line/60 border-t border-line/60">
-                  {threads.map((thread) => (
-                    <li key={thread.thread_id}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigate(
-                            `/workspaces/${workspaceId}/threads/${encodeURIComponent(
-                              thread.thread_id,
-                            )}`,
-                          )
-                        }
-                        className="w-full py-3.5 px-2 flex items-center justify-between gap-4 text-left hover:bg-surface/80 rounded-lg transition-colors cursor-pointer group"
-                      >
-                        <div className="min-w-0 flex items-center gap-2.5">
-                          <MessageSquare className="w-4 h-4 text-muted group-hover:text-heading shrink-0 transition-colors" />
-                          <span className="text-sm font-medium text-heading truncate">
-                            {thread.title || 'Cuộc trò chuyện không tiêu đề'}
-                          </span>
-                        </div>
+                  {filteredThreads.map((thread) => {
+                    const isEditingThis = editingThreadId === thread.thread_id
+                    const isSavingThis = savingThreadId === thread.thread_id
 
-                        <span className="text-xs text-muted shrink-0">
-                          {formatShortDate(thread.updated_at)}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                    return (
+                      <li key={thread.thread_id}>
+                        {isEditingThis ? (
+                          <div className="py-2.5 px-2 flex items-center gap-2">
+                            <MessageSquare className="w-4 h-4 text-accent shrink-0" />
+                            <input
+                              type="text"
+                              autoFocus
+                              value={draftThreadTitle}
+                              disabled={isSavingThis}
+                              maxLength={500}
+                              onChange={(ev) => setDraftThreadTitle(ev.target.value)}
+                              onKeyDown={(ev) => handleThreadInputKeyDown(ev, thread)}
+                              aria-label="Tiêu đề cuộc trò chuyện"
+                              placeholder="Nhập tiêu đề cuộc trò chuyện..."
+                              className="flex-1 min-w-0 rounded-lg border border-accent bg-surface px-2.5 py-1 text-sm font-medium text-heading focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-60"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void handleSaveThreadTitle(thread)}
+                              disabled={isSavingThis || !draftThreadTitle.trim()}
+                              title="Lưu tiêu đề (Enter)"
+                              aria-label="Lưu tiêu đề"
+                              className="p-1.5 rounded-lg bg-brand text-brand-foreground hover:bg-brand-hover disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+                            >
+                              {isSavingThis ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelEditThread}
+                              disabled={isSavingThis}
+                              title="Hủy (Esc)"
+                              aria-label="Hủy đổi tên"
+                              className="p-1.5 rounded-lg border border-line bg-surface text-muted hover:text-heading hover:bg-platinum/70 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="w-full py-2.5 px-2 flex items-center justify-between gap-3 hover:bg-surface/80 rounded-lg transition-colors group">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(
+                                  `/workspaces/${workspaceId}/threads/${encodeURIComponent(
+                                    thread.thread_id,
+                                  )}`,
+                                )
+                              }
+                              className="min-w-0 flex-1 py-1 flex items-center gap-2.5 text-left cursor-pointer"
+                            >
+                              <MessageSquare className="w-4 h-4 text-muted group-hover:text-heading shrink-0 transition-colors" />
+                              <span className="text-sm font-medium text-heading truncate">
+                                {thread.title || 'Cuộc trò chuyện không tiêu đề'}
+                              </span>
+                            </button>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditThread(thread)}
+                                title="Đổi tên cuộc trò chuyện"
+                                aria-label="Đổi tên cuộc trò chuyện"
+                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-md text-muted hover:text-heading hover:bg-platinum/70 transition-all cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="text-xs text-muted">
+                                {formatShortDate(thread.updated_at)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
             </section>

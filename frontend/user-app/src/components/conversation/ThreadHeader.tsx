@@ -1,5 +1,16 @@
 import type { ThreadDetailOut } from '@shared/index'
-import { ArrowLeft, Clock, FolderOpen, MessageSquare, Sparkles } from 'lucide-react'
+import {
+  ArrowLeft,
+  Check,
+  Clock,
+  FolderOpen,
+  Loader2,
+  MessageSquare,
+  Pencil,
+  Sparkles,
+  X,
+} from 'lucide-react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useWorkspaceStore } from '@/stores/workspace.store'
 
@@ -8,6 +19,7 @@ export interface ThreadHeaderProps {
   workspaceTitle?: string | null
   thread: ThreadDetailOut | null
   isLoading?: boolean
+  onRenameThread?: (newTitle: string) => Promise<void> | void
 }
 
 function formatDateTime(isoDate?: string | null): string {
@@ -26,9 +38,15 @@ export function ThreadHeader({
   workspaceTitle,
   thread,
   isLoading = false,
+  onRenameThread,
 }: ThreadHeaderProps) {
   const navigate = useNavigate()
   const isSidebarOpen = useWorkspaceStore((state) => state.isSidebarOpen)
+
+  const [isEditing, setIsEditing] = useState(false)
+  const [draftTitle, setDraftTitle] = useState('')
+  const [isSavingTitle, setIsSavingTitle] = useState(false)
+  const inputRef = useRef<HTMLInputElement | null>(null)
 
   const title =
     thread?.title ||
@@ -36,13 +54,64 @@ export function ThreadHeader({
   const updatedTime = formatDateTime(thread?.updated_at ?? thread?.created_at)
   const turnCount = thread?.turns.length ?? 0
 
+  useEffect(() => {
+    setIsEditing(false)
+    setIsSavingTitle(false)
+  }, [thread?.thread_id])
+
+  useEffect(() => {
+    if (isEditing && inputRef.current) {
+      inputRef.current.focus()
+      inputRef.current.select()
+    }
+  }, [isEditing])
+
+  function startEditing() {
+    if (!thread || !onRenameThread || isLoading) return
+    setDraftTitle(thread.title || '')
+    setIsEditing(true)
+  }
+
+  function cancelEditing() {
+    if (isSavingTitle) return
+    setIsEditing(false)
+    setDraftTitle(thread?.title || '')
+  }
+
+  async function saveTitle() {
+    if (!thread || !onRenameThread || isSavingTitle) return
+    const cleaned = draftTitle.trim()
+    if (!cleaned || cleaned === (thread.title ?? '').trim()) {
+      setIsEditing(false)
+      return
+    }
+
+    setIsSavingTitle(true)
+    try {
+      await onRenameThread(cleaned)
+      setIsEditing(false)
+    } finally {
+      setIsSavingTitle(false)
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      void saveTitle()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      cancelEditing()
+    }
+  }
+
   return (
     <header
       className={`shrink-0 h-16 border-b border-line/80 bg-surface-elevated/95 backdrop-blur-xs flex items-center justify-between gap-4 transition-all ${
         isSidebarOpen ? 'px-4 sm:px-6' : 'pl-14 pr-4 sm:pl-16 sm:pr-6'
       }`}
     >
-      <div className="min-w-0 flex items-center gap-3">
+      <div className="min-w-0 flex-1 flex items-center gap-3">
         <button
           type="button"
           onClick={() => navigate(`/workspaces/${workspaceId}`)}
@@ -53,11 +122,77 @@ export function ThreadHeader({
           <ArrowLeft className="w-4 h-4" />
         </button>
 
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="text-sm sm:text-base font-semibold text-heading truncate">
-              {title}
-            </h1>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {isEditing ? (
+              <div className="flex items-center gap-1.5 w-full max-w-md">
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={draftTitle}
+                  disabled={isSavingTitle}
+                  maxLength={500}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  aria-label="Tiêu đề cuộc trò chuyện"
+                  placeholder="Nhập tiêu đề cuộc trò chuyện..."
+                  className="flex-1 min-w-0 rounded-lg border border-accent bg-surface px-2.5 py-1 text-sm font-semibold text-heading focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-60"
+                />
+                <button
+                  type="button"
+                  onClick={() => void saveTitle()}
+                  disabled={isSavingTitle || !draftTitle.trim()}
+                  title="Lưu tiêu đề (Enter)"
+                  aria-label="Lưu tiêu đề"
+                  className="p-1.5 rounded-lg bg-brand text-brand-foreground hover:bg-brand-hover disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+                >
+                  {isSavingTitle ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelEditing}
+                  disabled={isSavingTitle}
+                  title="Hủy (Esc)"
+                  aria-label="Hủy đổi tên"
+                  className="p-1.5 rounded-lg border border-line bg-surface text-muted hover:text-heading hover:bg-platinum/70 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="group flex items-center gap-1.5 min-w-0">
+                <h1
+                  onClick={thread && onRenameThread ? startEditing : undefined}
+                  title={
+                    thread && onRenameThread
+                      ? `${title} (Bấm để đổi tên)`
+                      : title
+                  }
+                  className={`text-sm sm:text-base font-semibold text-heading truncate ${
+                    thread && onRenameThread
+                      ? 'cursor-pointer hover:text-brand transition-colors'
+                      : ''
+                  }`}
+                >
+                  {title}
+                </h1>
+                {thread && onRenameThread && (
+                  <button
+                    type="button"
+                    onClick={startEditing}
+                    title="Đổi tên cuộc trò chuyện"
+                    aria-label="Đổi tên cuộc trò chuyện"
+                    className="p-1 rounded-md text-muted hover:text-heading hover:bg-platinum/70 opacity-75 group-hover:opacity-100 transition-all cursor-pointer shrink-0"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2 text-xs text-muted truncate">
@@ -88,7 +223,7 @@ export function ThreadHeader({
 
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-champagne-light text-heading border border-accent/40">
           <Sparkles className="w-3 h-3 text-accent shrink-0" />
-          <span>Mô phỏng</span>
+          <span>Trợ lý Thẩm định ReAct AI</span>
         </span>
       </div>
     </header>

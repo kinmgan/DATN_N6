@@ -41,7 +41,11 @@ export default function ThreadDetailPage() {
     streamingContent,
     activeIntent,
     activeRunId,
+    activeStep,
+    activeToolName,
+    stepsLog,
     loadThread,
+    renameThread,
     sendMessage,
     cancelActiveTurn,
     saveTurnBookmark,
@@ -149,6 +153,19 @@ export default function ThreadDetailPage() {
     void cancelActiveTurn(workspaceId, threadId)
   }
 
+  async function handleRenameThread(newTitle: string) {
+    if (!workspaceId || !threadId) return
+    setActionError(null)
+    try {
+      await renameThread(workspaceId, threadId, newTitle)
+    } catch (error) {
+      setActionError(
+        getErrorMessage(error, 'Không thể đổi tên cuộc trò chuyện. Vui lòng thử lại.'),
+      )
+      throw error
+    }
+  }
+
   function handleOpenBookmarkModal(turn: TurnOut) {
     setBookmarkModalTarget({
       turnId: turn.turn_id,
@@ -246,6 +263,7 @@ export default function ThreadDetailPage() {
         workspaceTitle={workspace?.title ?? null}
         thread={headerThread}
         isLoading={isLoadingThread && !activeThread}
+        onRenameThread={handleRenameThread}
       />
 
       {/* Tầng 2: Vùng danh sách tin nhắn cuộn độc lập */}
@@ -291,6 +309,9 @@ export default function ThreadDetailPage() {
               streamingContent={streamingContent}
               activeIntent={activeIntent}
               activeRunId={activeRunId}
+              activeStep={activeStep}
+              activeToolName={activeToolName}
+              stepsLog={stepsLog}
               onCancelTurn={handleCancelTurn}
               onOpenBookmarkModal={handleOpenBookmarkModal}
               onToggleThumbsUp={handleToggleThumbsUp}

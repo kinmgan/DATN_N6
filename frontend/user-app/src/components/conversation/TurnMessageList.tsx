@@ -1,10 +1,13 @@
 import type {
+  AgentStepLogItem,
   IntentLabel,
+  TerminationReason,
   TurnOut,
   TurnStatus,
   TurnStreamingPhase,
 } from '@shared/index'
 import {
+  AlertTriangle,
   Ban,
   Bookmark,
   BookmarkCheck,
@@ -24,6 +27,7 @@ import {
   StickyNote,
   ThumbsDown,
   ThumbsUp,
+  Wrench,
   XCircle,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
@@ -36,6 +40,9 @@ export interface TurnMessageListProps {
   streamingContent?: string
   activeIntent?: IntentLabel | null
   activeRunId?: string | null
+  activeStep?: number
+  activeToolName?: string | null
+  stepsLog?: AgentStepLogItem[]
   onCancelTurn?: () => void
   onOpenBookmarkModal?: (turn: TurnOut) => void
   onToggleThumbsUp?: (turn: TurnOut) => Promise<void> | void
@@ -80,9 +87,40 @@ function renderInlineMarkdown(text: string): ReactNode[] {
   })
 }
 
+function isMarkdownTableSeparator(line: string): boolean {
+  const trimmed = line.trim()
+  if (!trimmed.includes('|') || !trimmed.includes('-')) return false
+  const cleaned = trimmed.replace(/^\|/, '').replace(/\|$/, '')
+  const cells = cleaned.split('|').map((c) => c.trim())
+  return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c))
+}
+
+function parseMarkdownTableCells(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
+  return trimmed.split('|').map((cell) => cell.trim())
+}
+
+function isBlockStartLine(lines: string[], idx: number): boolean {
+  const trimmed = lines[idx].trim()
+  if (!trimmed) return true
+  if (trimmed.startsWith('>')) return true
+  if (/^#{1,4}\s+/.test(trimmed)) return true
+  if (/^[-*]\s+/.test(trimmed)) return true
+  if (/^\d+\.\s+/.test(trimmed)) return true
+  if (
+    trimmed.includes('|') &&
+    idx + 1 < lines.length &&
+    isMarkdownTableSeparator(lines[idx + 1])
+  ) {
+    return true
+  }
+  return false
+}
+
 /**
  * Bộ parser Markdown gọn nhẹ bằng React thuần cho câu trả lời của Trợ lý AI:
- * Hỗ trợ đoạn văn, trích dẫn (blockquote `>`), danh sách (`- ` / `* `) và định dạng inline.
+ * Hỗ trợ bảng (Markdown Table), tiêu đề (`#`..`####`), trích dẫn (`>`),
+ * danh sách không thứ tự (`- ` / `* `), danh sách có thứ tự (`1. `) và định dạng inline.
  */
 function renderMarkdownContent(content: string): ReactNode {
   const lines = content.split(/\r?\n/)
@@ -98,7 +136,86 @@ function renderMarkdownContent(content: string): ReactNode {
       continue
     }
 
-    // 1. Blockquote (`> ...`)
+    // 1. Markdown Table (`| Col 1 | Col 2 |` kèm dòng phân cách `| --- | --- |`)
+    if (
+      trimmed.includes('|') &&
+      i + 1 < lines.length &&
+      isMarkdownTableSeparator(lines[i + 1])
+    ) {
+      const headers = parseMarkdownTableCells(lines[i])
+      i += 2
+      const rows: string[][] = []
+      while (
+        i < lines.length &&
+        lines[i].trim() !== '' &&
+        lines[i].trim().includes('|')
+      ) {
+        if (!isMarkdownTableSeparator(lines[i])) {
+          rows.push(parseMarkdownTableCells(lines[i]))
+        }
+        i += 1
+      }
+
+      blocks.push(
+        <div
+          key={`table-${i}`}
+          className="overflow-x-auto my-2 rounded-xl border border-line bg-surface/40"
+        >
+          <table className="w-full text-xs sm:text-sm border-collapse">
+            <thead>
+              <tr className="bg-platinum/60 border-b border-line text-left">
+                {headers.map((header, hIdx) => (
+                  <th
+                    key={hIdx}
+                    className="px-3 py-2 font-semibold text-heading whitespace-nowrap"
+                  >
+                    {renderInlineMarkdown(header)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line/60">
+              {rows.map((row, rIdx) => (
+                <tr
+                  key={rIdx}
+                  className="hover:bg-surface/80 transition-colors"
+                >
+                  {headers.map((_, cIdx) => (
+                    <td
+                      key={cIdx}
+                      className="px-3 py-2 text-body align-top leading-relaxed"
+                    >
+                      {renderInlineMarkdown(row[cIdx] ?? '')}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      )
+      continue
+    }
+
+    // 2. Markdown Headings (`#`, `##`, `###`, `####`)
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/)
+    if (headingMatch) {
+      const level = headingMatch[1].length
+      const headingText = headingMatch[2]
+      const headingClass =
+        level <= 2
+          ? 'text-base font-semibold text-heading pt-1'
+          : 'text-sm font-semibold text-heading pt-0.5'
+      blocks.push(
+        <div key={`heading-${i}`} className={headingClass}>
+          {renderInlineMarkdown(headingText)}
+        </div>,
+      )
+      i += 1
+      continue
+    }
+
+    // 3. Blockquote (`> ...`)
     if (trimmed.startsWith('>')) {
       const quoteLines: string[] = []
       while (i < lines.length && lines[i].trim().startsWith('>')) {
@@ -120,7 +237,7 @@ function renderMarkdownContent(content: string): ReactNode {
       continue
     }
 
-    // 2. Unordered list (`- ...` hoặc `* ...`)
+    // 4. Unordered list (`- ...` hoặc `* ...`)
     if (/^[-*]\s+/.test(trimmed)) {
       const items: string[] = []
       while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
@@ -128,7 +245,7 @@ function renderMarkdownContent(content: string): ReactNode {
         i += 1
       }
       blocks.push(
-        <ul key={`list-${i}`} className="list-disc pl-5 space-y-1 text-body">
+        <ul key={`ulist-${i}`} className="list-disc pl-5 space-y-1 text-body">
           {items.map((item, itemIdx) => (
             <li key={itemIdx} className="leading-relaxed">
               {renderInlineMarkdown(item)}
@@ -139,14 +256,29 @@ function renderMarkdownContent(content: string): ReactNode {
       continue
     }
 
-    // 3. Đoạn văn bản thường
-    const paragraphLines: string[] = []
-    while (
-      i < lines.length &&
-      lines[i].trim() !== '' &&
-      !lines[i].trim().startsWith('>') &&
-      !/^[-*]\s+/.test(lines[i].trim())
-    ) {
+    // 5. Ordered list (`1. ...`, `2. ...`)
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items: string[] = []
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+\.\s+/, ''))
+        i += 1
+      }
+      blocks.push(
+        <ol key={`olist-${i}`} className="list-decimal pl-5 space-y-1 text-body">
+          {items.map((item, itemIdx) => (
+            <li key={itemIdx} className="leading-relaxed">
+              {renderInlineMarkdown(item)}
+            </li>
+          ))}
+        </ol>,
+      )
+      continue
+    }
+
+    // 6. Đoạn văn bản thường
+    const paragraphLines: string[] = [lines[i]]
+    i += 1
+    while (i < lines.length && !isBlockStartLine(lines, i)) {
       paragraphLines.push(lines[i])
       i += 1
     }
@@ -212,8 +344,13 @@ function getTurnModeBadge(turn: TurnOut): {
   className: string
 } {
   if (turn.investigation_run_id !== null) {
+    const stepsCount = turn.iteration_steps
+    const label =
+      typeof stepsCount === 'number' && stepsCount > 0
+        ? `Điều tra AI (${stepsCount} bước)`
+        : 'Điều tra AI'
     return {
-      label: 'Điều tra AI (Bước 0)',
+      label,
       icon: <Brain className="w-2.5 h-2.5 text-accent" />,
       className: 'bg-champagne-light text-heading border-accent/40',
     }
@@ -232,17 +369,69 @@ function getTurnModeBadge(turn: TurnOut): {
   }
 }
 
+function getTerminationBadge(
+  reason?: TerminationReason | string | null,
+): {
+  label: string
+  icon: ReactNode
+  className: string
+} | null {
+  if (!reason) return null
+
+  switch (reason) {
+    case 'GOAL_REACHED':
+      return {
+        label: 'Đủ bằng chứng',
+        icon: <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />,
+        className: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      }
+    case 'ANSWERED_FROM_CONTEXT':
+      return {
+        label: 'Trả lời từ ngữ cảnh',
+        icon: <Sparkles className="w-2.5 h-2.5 text-accent" />,
+        className: 'bg-surface text-body border-line',
+      }
+    case 'INSUFFICIENT_EVIDENCE':
+      return {
+        label: 'Thiếu căn cứ',
+        icon: <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />,
+        className: 'bg-amber-50 text-amber-800 border-amber-200',
+      }
+    case 'MAX_STEPS_EXCEEDED':
+    case 'MAX_STEPS_REACHED':
+    case 'TOOL_CALL_LIMIT_REACHED':
+    case 'TIMEOUT':
+    case 'TIMEOUT_REACHED':
+      return {
+        label: 'Chạm giới hạn bước',
+        icon: <Clock className="w-2.5 h-2.5 text-amber-600" />,
+        className: 'bg-amber-50 text-amber-800 border-amber-200',
+      }
+    case 'EXTERNAL_SOURCE_ERROR':
+      return {
+        label: 'Lỗi nguồn tra cứu',
+        icon: <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />,
+        className: 'bg-amber-50 text-amber-800 border-amber-200',
+      }
+    default:
+      return null
+  }
+}
+
 function getStreamingModeBadge(
   activeIntent: IntentLabel | null,
   activeRunId: string | null,
+  activeStep: number,
 ): {
   label: string
   icon: ReactNode
   className: string
 } {
   if (activeRunId || activeIntent === 'INVESTIGATE') {
+    const label =
+      activeStep > 0 ? `Điều tra AI (Bước ${activeStep})` : 'Điều tra AI'
     return {
-      label: 'Điều tra AI (Bước 0)',
+      label,
       icon: <Brain className="w-2.5 h-2.5 text-accent" />,
       className: 'bg-champagne-light text-heading border-accent/40',
     }
@@ -271,6 +460,8 @@ function getStreamingModeBadge(
 function getStreamingPhaseMeta(
   phase: TurnStreamingPhase,
   statusMessage: string | null,
+  activeStep: number,
+  activeToolName: string | null,
 ): {
   stepLabel: string
   message: string
@@ -306,6 +497,32 @@ function getStreamingPhaseMeta(
           'Bước 0: Đang suy luận và phân tích yêu cầu với mô hình AI...',
         icon: <Brain className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
       }
+    case 'thinking_step':
+      return {
+        stepLabel: `Bước ${activeStep} · Suy luận AI`,
+        message:
+          statusMessage ||
+          `Bước ${activeStep}: Đang suy luận tiếp theo với mô hình AI...`,
+        icon: <Brain className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
+      }
+    case 'tool_execution':
+      return {
+        stepLabel: activeToolName
+          ? `Bước ${activeStep} · Công cụ ${activeToolName}`
+          : `Bước ${activeStep} · Tra cứu công cụ`,
+        message:
+          statusMessage ||
+          `Bước ${activeStep}: Đang thực thi công cụ truy vấn dữ liệu thẩm định...`,
+        icon: <Wrench className="w-3.5 h-3.5 animate-spin text-accent shrink-0" />,
+      }
+    case 'force_final_synthesis':
+      return {
+        stepLabel: `Bước ${activeStep} · Tổng hợp kết luận`,
+        message:
+          statusMessage ||
+          'Đang tổng hợp toàn bộ bằng chứng để đưa ra kết luận cuối cùng...',
+        icon: <Sparkles className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
+      }
     case 'streaming_answer':
       return {
         stepLabel: 'Đang trả lời',
@@ -336,6 +553,9 @@ export function TurnMessageList({
   streamingContent = '',
   activeIntent = null,
   activeRunId = null,
+  activeStep = 0,
+  activeToolName = null,
+  stepsLog = [],
   onCancelTurn,
   onOpenBookmarkModal,
   onToggleThumbsUp,
@@ -360,7 +580,14 @@ export function TurnMessageList({
   useEffect(() => {
     if (highlightedTurnId) return
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [turns.length, pendingQuery, streamingPhase, streamingContent, highlightedTurnId])
+  }, [
+    turns.length,
+    pendingQuery,
+    streamingPhase,
+    streamingContent,
+    stepsLog.length,
+    highlightedTurnId,
+  ])
 
   useEffect(() => {
     if (!highlightedTurnId || turns.length === 0) return
@@ -412,8 +639,17 @@ export function TurnMessageList({
     )
   }
 
-  const streamingBadge = getStreamingModeBadge(activeIntent, activeRunId)
-  const phaseMeta = getStreamingPhaseMeta(streamingPhase, statusMessage)
+  const streamingBadge = getStreamingModeBadge(
+    activeIntent,
+    activeRunId,
+    activeStep,
+  )
+  const phaseMeta = getStreamingPhaseMeta(
+    streamingPhase,
+    statusMessage,
+    activeStep,
+    activeToolName,
+  )
 
   return (
     <div className="space-y-6">
@@ -421,6 +657,10 @@ export function TurnMessageList({
         const timeStr = formatTurnTime(turn.created_at)
         const statusMeta = getTurnStatusMeta(turn.status)
         const modeBadge = getTurnModeBadge(turn)
+        const terminationBadge =
+          turn.investigation_run_id !== null
+            ? getTerminationBadge(turn.termination_reason)
+            : null
         const isCompletedOrOutOfScope =
           turn.status === 'COMPLETED' || turn.status === 'OUT_OF_SCOPE'
         const isBookmarked = Boolean(turn.bookmark)
@@ -486,6 +726,14 @@ export function TurnMessageList({
                     {modeBadge.icon}
                     <span>{modeBadge.label}</span>
                   </span>
+                  {terminationBadge && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${terminationBadge.className}`}
+                    >
+                      {terminationBadge.icon}
+                      <span>{terminationBadge.label}</span>
+                    </span>
+                  )}
                   <span className={`inline-flex items-center gap-1 ${statusMeta.className}`}>
                     {statusMeta.icon}
                     <span>{statusMeta.label}</span>
@@ -701,6 +949,54 @@ export function TurnMessageList({
                     </button>
                   )}
                 </div>
+
+                {/* Timeline Chuỗi Hành động ReAct Đa bước (stepsLog) */}
+                {stepsLog.length > 0 && (
+                  <div className="rounded-xl border border-line/80 bg-surface/60 px-3 py-2.5 space-y-1.5">
+                    <div className="text-[11px] font-semibold text-muted uppercase tracking-wider">
+                      Tiến trình suy luận & tra cứu ReAct ({stepsLog.length} bước)
+                    </div>
+                    <ol className="space-y-1.5">
+                      {stepsLog.map((item, idx) => {
+                        const isLatestStep =
+                          idx === stepsLog.length - 1 &&
+                          streamingPhase !== 'streaming_answer'
+                        return (
+                          <li
+                            key={`${item.step}-${item.phase}-${idx}`}
+                            className="flex items-start gap-2 text-xs"
+                          >
+                            {isLatestStep ? (
+                              item.phase === 'tool_execution' ? (
+                                <Wrench className="w-3.5 h-3.5 mt-0.5 text-accent animate-spin shrink-0" />
+                              ) : (
+                                <Brain className="w-3.5 h-3.5 mt-0.5 text-accent animate-pulse shrink-0" />
+                              )
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 text-emerald-600 shrink-0" />
+                            )}
+                            <div className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={
+                                  isLatestStep
+                                    ? 'font-medium text-heading'
+                                    : 'text-body'
+                                }
+                              >
+                                {item.message}
+                              </span>
+                              {item.tool && (
+                                <code className="px-1.5 py-0.5 rounded bg-surface-elevated border border-line font-mono text-[10px] text-heading">
+                                  {item.tool}
+                                </code>
+                              )}
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ol>
+                  </div>
+                )}
 
                 {/* Nội dung token đang stream theo thời gian thực */}
                 {streamingContent && (
