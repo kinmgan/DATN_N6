@@ -25,10 +25,10 @@ interface KpiCard {
 
 function SkeletonCard() {
   return (
-    <div className="bg-page border border-line rounded-xl p-4 space-y-2 animate-pulse">
-      <div className="w-8 h-8 rounded-lg bg-surface" />
-      <div className="h-6 w-16 bg-surface rounded" />
-      <div className="h-3 w-20 bg-surface rounded" />
+    <div className="bg-page border border-line rounded-lg px-3 py-2 flex items-center gap-2.5 animate-pulse">
+      <div className="w-7 h-7 rounded-md bg-surface" />
+      <div className="h-5 w-12 bg-surface rounded" />
+      
     </div>
   )
 }
@@ -56,7 +56,7 @@ export function AuditSummaryCards({ filter }: Props) {
 
   if (loading) {
     return (
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
         {Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)}
       </div>
     )
@@ -118,21 +118,23 @@ export function AuditSummaryCards({ filter }: Props) {
   ]
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
       {cards.map((card) => {
         const Icon = card.icon
         return (
           <div
             key={card.label}
-            className="bg-page border border-line rounded-xl p-4 space-y-1 shadow-2xs"
+            className="bg-page border border-line rounded-lg px-3 py-2 flex items-center gap-2.5 shadow-2xs"
           >
-            <div className={`w-8 h-8 rounded-lg ${card.bgCls} flex items-center justify-center`}>
+            <div className={`w-7 h-7 shrink-0 rounded-md ${card.bgCls} flex items-center justify-center`}>
               <Icon className={`w-4 h-4 ${card.iconCls}`} />
             </div>
-            <div className="text-xl font-bold text-heading font-heading">
+            <div className="min-w-0 leading-tight">
+            <div className="text-lg font-bold text-heading font-heading">
               {card.value.toLocaleString('vi-VN')}
             </div>
-            <div className="text-xs text-muted">{card.label}</div>
+            <div className="text-xs text-muted truncate">{card.label}</div>
+            </div>
           </div>
         )
       })}

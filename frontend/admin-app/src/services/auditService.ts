@@ -4,7 +4,7 @@
  * Ánh xạ 1-1 với backend AuditController:
  *   GET /audit/external-queries          → listLogs()
  *   GET /audit/external-queries/summary  → getSummary()
- *   GET /audit/external-queries/export   → exportCsv()
+ *   GET /audit/external-queries/export   → exportFile()
  *   GET /audit/external-queries/{id}     → getDetail()
  *
  * Dùng apiClient (axios) từ @/lib/api-client.
@@ -92,16 +92,17 @@ export const auditService = {
   },
 
   /**
-   * Xuất CSV nhật ký (streaming download).
+   * Xuất nhật ký ra Excel (.xlsx) hoặc CSV.
    * Endpoint: GET /audit/external-queries/export
    *
    * Trả về Blob — caller tự trigger download, ví dụ:
    *   const url = URL.createObjectURL(blob)
    *   const a = document.createElement('a'); a.href = url; a.click()
    */
-  async exportCsv(filter: AuditLogFilter = {}): Promise<Blob> {
+  async exportFile(filter: AuditLogFilter = {}, format: 'xlsx' | 'csv' = 'xlsx'): Promise<Blob> {
     const token = localStorage.getItem(ADMIN_ACCESS_TOKEN_KEY)
     const params = new URLSearchParams()
+    params.append('format', format)
 
     // Build URLSearchParams thủ công vì axios không serialize mảng đúng alias
     const p = buildParams(filter)
@@ -118,7 +119,10 @@ export const auditService = {
       {
         method: 'GET',
         headers: {
-          Accept: 'text/csv',
+          Accept:
+            format === 'xlsx'
+              ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+              : 'text/csv',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       },

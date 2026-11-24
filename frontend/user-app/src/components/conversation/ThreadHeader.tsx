@@ -8,7 +8,6 @@ import {
   MessageSquare,
   Pencil,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
@@ -232,21 +231,16 @@ export function ThreadHeader({
             onClick={onToggleSidePanel}
             aria-pressed={isSidePanelOpen}
             title="Tra cứu nguồn (Ctrl+K)"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-2 min-w-[220px] px-5 py-2 rounded-full text-sm font-semibold border shadow-sm transition-colors cursor-pointer ${
               isSidePanelOpen
                 ? 'bg-brand text-brand-foreground border-brand'
-                : 'bg-surface text-body border-line hover:text-heading hover:bg-platinum/70'
+                : 'bg-champagne-light text-heading border-accent/60 hover:bg-accent/20 hover:border-accent'
             }`}
           >
-            <Search className="w-3 h-3 shrink-0" />
+            <Search className="w-4 h-4 shrink-0" />
             <span>Tra cứu nguồn (Ctrl+K)</span>
           </button>
         )}
-
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-champagne-light text-heading border border-accent/40">
-          <Sparkles className="w-3 h-3 text-accent shrink-0" />
-          <span>Trợ lý Thẩm định ReAct AI</span>
-        </span>
       </div>
     </header>
   )

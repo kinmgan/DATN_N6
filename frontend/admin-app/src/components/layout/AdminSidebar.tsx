@@ -39,9 +39,9 @@ export function AdminSidebar() {
   const location = useLocation()
 
   return (
-    <aside className="w-64 bg-surface border-r border-line flex flex-col shrink-0 min-h-screen">
+    <aside className="w-64 bg-surface border-r border-line flex flex-col shrink-0 sticky top-0 h-screen">
       {/* Brand / Logo Header */}
-      <div className="h-16 border-b border-line flex items-center px-6 gap-3">
+      <div className="h-16 border-b border-line flex items-center px-6 gap-3 shrink-0">
         <div className="w-8 h-8 rounded-lg bg-brand flex items-center justify-center text-brand-foreground shadow-xs font-bold">
           <Shield className="w-4 h-4" />
         </div>
@@ -52,7 +52,7 @@ export function AdminSidebar() {
       </div>
 
       {/* Nav List */}
-      <nav className="flex-1 py-4 px-3 space-y-1">
+      <nav className="flex-1 py-4 px-3 space-y-1 overflow-y-auto">
         {NAV_ITEMS.map((item) => {
           const isActive = location.pathname.startsWith(item.path)
           const Icon = item.icon

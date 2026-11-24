@@ -2,7 +2,7 @@
  * Trang Nhật ký Kiểm toán — /audit
  *
  * Layout:
- *   Header: "Nhật ký Kiểm toán" + badge 🔒 + [Làm mới] [Xuất CSV]
+ *   Header: "Nhật ký Kiểm toán" + badge 🔒 + [Làm mới] [Xuất Excel]
  *   <AuditSummaryCards filter={filter} />
  *   <AuditFilterBar filter={filter} onChange={...} />
  *   <AuditLogTable ... />
@@ -12,7 +12,7 @@
  *   - filter ↔ URL query string (useSearchParams)
  *   - Đổi filter → reset offset về 0
  *   - listLogs fetch khi filter thay đổi
- *   - Export CSV: auditService.exportCsv(filter) → blob URL → auto download
+ *   - Export Excel: modal chọn khoảng thời gian → auditService.exportFile() → blob URL → auto download
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -21,6 +21,7 @@ import { Download, Lock, RefreshCw } from 'lucide-react'
 import type { AuditLogFilter, AuditLogItem, AuditLogListResponse } from '@shared/index'
 import { AdminLayout } from '@/components/layout/AdminLayout'
 import { AuditFilterBar } from '@/components/audit/AuditFilterBar'
+import { AuditExportModal } from '@/components/audit/AuditExportModal'
 import { AuditLogDetailDrawer } from '@/components/audit/AuditLogDetailDrawer'
 import { AuditLogTable } from '@/components/audit/AuditLogTable'
 import { AuditSummaryCards } from '@/components/audit/AuditSummaryCards'
@@ -101,6 +102,7 @@ export default function AuditLogsPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
 
   // Drawer
   const [selectedItem, setSelectedItem] = useState<AuditLogItem | null>(null)
@@ -152,21 +154,24 @@ export default function AuditLogsPage() {
     setFilter((prev) => ({ ...prev, offset }))
   }
 
-  async function handleExport() {
+  async function handleExport(since: string, until: string) {
     setExporting(true)
     try {
-      const blob = await auditService.exportCsv(filter)
-      const today = new Date().toISOString().slice(0, 10)
+      const blob = await auditService.exportFile(
+        { ...filter, since: `${since}T00:00:00`, until: `${until}T23:59:59`, offset: 0 },
+        'xlsx',
+      )
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `audit_export_${today}.csv`
+      a.download = `nhat-ky-kiem-toan_${since}_${until}.xlsx`
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
+      setExportOpen(false)
     } catch (e: unknown) {
-      setError(getErrorMessage(e, 'Xuất CSV thất bại'))
+      setError(getErrorMessage(e, 'Xuất Excel thất bại'))
     } finally {
       setExporting(false)
     }
@@ -176,10 +181,10 @@ export default function AuditLogsPage() {
 
   return (
     <AdminLayout>
-      <div className="max-w-7xl mx-auto space-y-5">
+      <div className="max-w-7xl mx-auto space-y-3">
 
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-3">
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight font-heading text-heading">
               Nhật ký Kiểm toán
@@ -204,12 +209,12 @@ export default function AuditLogsPage() {
             </button>
             <button
               type="button"
-              onClick={() => void handleExport()}
-              disabled={exporting || loading}
+              onClick={() => setExportOpen(true)}
+              disabled={loading}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-brand text-brand-foreground hover:bg-brand-hover transition shadow-2xs disabled:opacity-50 cursor-pointer"
             >
-              <Download className={`w-4 h-4 ${exporting ? 'animate-bounce' : ''}`} />
-              {exporting ? 'Đang xuất...' : 'Xuất CSV'}
+              <Download className="w-4 h-4" />
+              Xuất Excel
             </button>
           </div>
         </div>
@@ -234,9 +239,7 @@ export default function AuditLogsPage() {
         {/* Filter Bar */}
         <AuditFilterBar
           filter={filter}
-          loading={loading}
           onChange={handleFilterChange}
-          onRefresh={handleRefresh}
         />
 
         {/* Log Table */}
@@ -252,6 +255,16 @@ export default function AuditLogsPage() {
         />
 
       </div>
+
+      {exportOpen && (
+        <AuditExportModal
+          initialSince={filter.since}
+          initialUntil={filter.until}
+          exporting={exporting}
+          onClose={() => setExportOpen(false)}
+          onExport={(s, e) => void handleExport(s, e)}
+        />
+      )}
 
       {/* Detail Drawer */}
       <AuditLogDetailDrawer

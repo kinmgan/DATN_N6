@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Minus, Plus, X } from 'lucide-react'
 import { getErrorMessage } from '@/lib/api-client'
 import { workspaceService } from '@/services/workspace.service'
@@ -286,7 +286,7 @@ export function PhysicalDocumentViewer({
                       width: `${widthPct}%`,
                       height: `${heightPct}%`,
                     }}
-                    className="absolute animate-pulse rounded-xs bg-amber-300/35 shadow-[0_0_12px_rgba(245,158,11,0.45)] ring-2 ring-amber-500"
+                    className="absolute rounded-xs ring-2 ring-amber-500"
                   />
                 )
               })}
