@@ -1,12 +1,11 @@
 /**
  * AdminDashboardPage — "Situational Awareness Dashboard"
  *
- * Layout 4 vùng:
- *   HEADER  → Greeting + trạng thái hệ thống
- *   Zone A  → 4 KPI Cards (data thực từ API)
- *   Zone B  → Action Required / Alert Panel
- *   Zone C  → Recent Activity (Hồ sơ + Audit)
- *   Zone D  → System Health (Document Pipeline + Knowledge Base)
+ * Layout gọn, vừa 1 màn hình (không cuộn trang trên desktop):
+ *   HEADER → 1 dòng
+ *   KPI    → 4 thẻ nhỏ
+ *   GRID   → 3 cột x 2 hàng: Hồ sơ (2 cột) | Cần xử lý
+ *                            Audit | Feedback AI | Sức khỏe hệ thống
  */
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -220,99 +219,94 @@ export default function AdminDashboardPage() {
   })
 
   return (
-    <div className="min-h-screen bg-page text-body p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="text-body flex flex-col gap-3 lg:h-[calc(100vh-4rem)] lg:min-h-[640px]">
 
-        {/* ── HEADER ──────────────────────────────────────────────────── */}
-        <header className="bg-surface border border-line rounded-xl p-6 flex items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-brand/10 text-brand border border-brand/30">
-                <ShieldAlert className="w-3.5 h-3.5" />
-                ADMIN PORTAL
-              </span>
-              <span className="text-xs text-muted">{now}</span>
-            </div>
-            <h1 className="text-2xl font-bold font-heading text-heading mt-2">
-              Trung tâm Quản trị & Giám sát
+      {/* ── HEADER (gọn 1 dòng) ───────────────────────────────────────── */}
+      <header className="bg-gradient-to-r from-blue-50 via-white to-white border border-blue-100 shadow-sm rounded-xl px-4 py-2.5 flex items-center justify-between gap-4 shrink-0">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h1 className="text-lg font-bold font-heading text-heading truncate">
+              Trung tâm Quản trị &amp; Giám sát
             </h1>
-            <p className="text-sm text-muted mt-0.5">
-              Xin chào, <strong className="text-heading">{user?.username ?? 'Admin'}</strong>
-              {' '}— Dưới đây là tổng quan hệ thống hiện tại.
-            </p>
+            <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-600 text-white">
+              <ShieldAlert className="w-3 h-3" />
+              ADMIN
+            </span>
           </div>
+          <p className="text-xs text-muted truncate">
+            Xin chào, <strong className="text-heading">{user?.username ?? 'Admin'}</strong> · {now}
+          </p>
+        </div>
 
-          <div className="flex items-center gap-3 shrink-0">
-            {user && (
-              <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-page text-body text-xs font-medium border border-line">
-                <User className="w-3.5 h-3.5 text-brand" />
-                <span className="text-heading font-semibold">{user.username}</span>
-                <span className="text-muted">•</span>
-                <span className="text-muted">{user.email}</span>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium bg-page text-body border border-line hover:bg-surface hover:text-heading transition-colors cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Đăng xuất</span>
-            </button>
-          </div>
-        </header>
+        <div className="flex items-center gap-2 shrink-0">
+          {user && (
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white text-xs border border-slate-200">
+              <User className="w-3.5 h-3.5 text-blue-600" />
+              <span className="text-heading font-semibold">{user.username}</span>
+              <span className="text-muted">{user.email}</span>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-body border border-slate-200 hover:bg-slate-50 hover:text-heading transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Đăng xuất
+          </button>
+        </div>
+      </header>
 
-        {/* ── ZONE A — KPI Cards ────────────────────────────────────── */}
-        <section>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <KpiCard
-              icon={FileText}
-              label="Hồ sơ vay"
-              value={kpi.totalApplications}
-              sublabel="Tổng hồ sơ trong hệ thống"
-              linkTo="/applications"
-              colorClass="text-blue-600"
-              iconBg="bg-blue-100 text-blue-600"
-              loading={kpi.loading}
-            />
-            <KpiCard
-              icon={Users}
-              label="Chuyên viên"
-              value={kpi.totalAnalysts}
-              sublabel="Tổng tài khoản Analyst"
-              linkTo="/users"
-              colorClass="text-green-600"
-              iconBg="bg-green-100 text-green-600"
-              loading={kpi.loading}
-            />
-            <KpiCard
-              icon={Database}
-              label="Văn bản KB"
-              value={kpi.totalKbDocs}
-              sublabel="Tài liệu trong Knowledge Base"
-              linkTo="/knowledge"
-              colorClass="text-purple-600"
-              iconBg="bg-purple-100 text-purple-600"
-              loading={kpi.loading}
-            />
-            <KpiCard
-              icon={Activity}
-              label="Audit Log"
-              value={kpi.totalAuditToday}
-              sublabel="Tổng lượt truy vấn nguồn ngoài"
-              linkTo="/audit"
-              colorClass="text-orange-600"
-              iconBg="bg-orange-100 text-orange-600"
-              loading={kpi.loading}
-            />
-          </div>
-        </section>
+      {/* ── KPI ROW ───────────────────────────────────────────────────── */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
+        <KpiCard
+          icon={FileText}
+          label="Hồ sơ vay"
+          value={kpi.totalApplications}
+          sublabel="Tổng hồ sơ trong hệ thống"
+          linkTo="/applications"
+          colorClass="text-blue-600"
+          iconBg="bg-blue-100 text-blue-600"
+          loading={kpi.loading}
+        />
+        <KpiCard
+          icon={Users}
+          label="Chuyên viên"
+          value={kpi.totalAnalysts}
+          sublabel="Tài khoản Analyst"
+          linkTo="/users"
+          colorClass="text-green-600"
+          iconBg="bg-green-100 text-green-600"
+          loading={kpi.loading}
+        />
+        <KpiCard
+          icon={Database}
+          label="Văn bản KB"
+          value={kpi.totalKbDocs}
+          sublabel="Tài liệu Knowledge Base"
+          linkTo="/knowledge"
+          colorClass="text-purple-600"
+          iconBg="bg-purple-100 text-purple-600"
+          loading={kpi.loading}
+        />
+        <KpiCard
+          icon={Activity}
+          label="Audit Log"
+          value={kpi.totalAuditToday}
+          sublabel="Lượt truy vấn nguồn ngoài"
+          linkTo="/audit"
+          colorClass="text-orange-600"
+          iconBg="bg-orange-100 text-orange-600"
+          loading={kpi.loading}
+        />
+      </section>
 
-        {/* ── ZONE B — Action Required ──────────────────────────────── */}
-        <section>
-          <h2 className="text-xs font-semibold text-muted uppercase tracking-wider mb-3">
-            Cần xử lý
-          </h2>
+      {/* ── MAIN GRID: 3 cột x 2 hàng, vừa khít 1 màn hình ──────────── */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-2 gap-3 flex-1 min-h-0">
+        <div className="lg:col-span-2 min-h-[240px] lg:min-h-0">
+          <RecentApplicationsTable items={recent.recentApps} loading={recent.loadingApps} />
+        </div>
+        <div className="min-h-[200px] lg:min-h-0">
           <ActionRequiredPanel
             pendingApps={action.pendingApps}
             pendingTotal={action.pendingTotal}
@@ -320,50 +314,22 @@ export default function AdminDashboardPage() {
             loadingPending={action.loadingPending}
             loadingPipeline={action.loadingPipeline}
           />
-        </section>
-
-        {/* ── ZONE — AI Feedback Quality ────────────────────────────── */}
-        <section>
-          <h2 className="text-xs font-semibold text-muted uppercase tracking-wider mb-3">
-            Chất lượng phản hồi AI (Feedback chuyên viên)
-          </h2>
-          <FeedbackQualityPanel
-            data={feedback.summary}
-            loading={feedback.loading}
-          />
-        </section>
-
-        {/* ── ZONE C — Recent Activity ──────────────────────────────── */}
-        <section>
-          <h2 className="text-xs font-semibold text-muted uppercase tracking-wider mb-3">
-            Hoạt động gần đây
-          </h2>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <RecentApplicationsTable
-              items={recent.recentApps}
-              loading={recent.loadingApps}
-            />
-            <RecentAuditTable
-              data={recent.recentAudit}
-              loading={recent.loadingAudit}
-            />
-          </div>
-        </section>
-
-        {/* ── ZONE D — System Health ────────────────────────────────── */}
-        <section>
-          <h2 className="text-xs font-semibold text-muted uppercase tracking-wider mb-3">
-            Sức khỏe hệ thống
-          </h2>
+        </div>
+        <div className="min-h-[240px] lg:min-h-0">
+          <RecentAuditTable data={recent.recentAudit} loading={recent.loadingAudit} />
+        </div>
+        <div className="min-h-[240px] lg:min-h-0">
+          <FeedbackQualityPanel data={feedback.summary} loading={feedback.loading} />
+        </div>
+        <div className="min-h-[240px] lg:min-h-0">
           <SystemHealthPanel
             processingApps={health.processingApps}
             loadingProcessing={health.loadingProcessing}
             kbData={health.kbData}
             loadingKb={health.loadingKb}
           />
-        </section>
-
-      </div>
+        </div>
+      </section>
     </div>
   )
 }

@@ -1,10 +1,10 @@
 /**
- * ActionRequiredPanel — Zone B: Panel cảnh báo & hành động cần xử lý ngay.
- * B1: Hồ sơ ONBOARDED chờ tạo Workspace
- * B2: Hồ sơ IN_PROCESSING có tài liệu lỗi
+ * ActionRequiredPanel — Card "Cần xử lý" gọn: 2 dòng cảnh báo xếp dọc.
+ *  - Hồ sơ ONBOARDED chờ tạo Workspace
+ *  - Hồ sơ IN_PROCESSING có tài liệu lỗi
  */
 import type { CreditApplicationListItem } from '@/services/applicationsService'
-import { AlertTriangle, CheckCircle, Clock, Loader2, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle, ChevronRight, Loader2, XCircle } from 'lucide-react'
 import { Link } from 'react-router'
 
 interface ActionRequiredPanelProps {
@@ -15,6 +15,44 @@ interface ActionRequiredPanelProps {
   loadingPipeline: boolean
 }
 
+function Row({
+  tone,
+  loading,
+  text,
+  to,
+  title,
+}: {
+  tone: 'warn' | 'danger' | 'ok'
+  loading: boolean
+  text: React.ReactNode
+  to?: string
+  title: string
+}) {
+  const toneClass = {
+    warn: 'bg-yellow-50 border-yellow-200 text-yellow-800',
+    danger: 'bg-red-50 border-red-200 text-red-800',
+    ok: 'bg-green-50 border-green-200 text-green-700',
+  }[tone]
+  const Icon = tone === 'warn' ? AlertTriangle : tone === 'danger' ? XCircle : CheckCircle
+
+  const body = (
+    <div className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border text-sm ${toneClass}`}>
+      {loading ? (
+        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+      ) : (
+        <Icon className="w-4 h-4 shrink-0" />
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="text-[11px] uppercase tracking-wide opacity-70">{title}</div>
+        <div className="font-medium truncate">{loading ? 'Đang kiểm tra...' : text}</div>
+      </div>
+      {to && !loading && <ChevronRight className="w-4 h-4 shrink-0 opacity-60" />}
+    </div>
+  )
+
+  return to && !loading ? <Link to={to} className="block hover:opacity-90">{body}</Link> : body
+}
+
 export function ActionRequiredPanel({
   pendingApps,
   pendingTotal,
@@ -23,87 +61,43 @@ export function ActionRequiredPanel({
   loadingPipeline,
 }: ActionRequiredPanelProps) {
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      {/* B1 — Hồ sơ chờ xử lý */}
-      <div className="bg-surface border border-line rounded-xl p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <Clock className="w-4 h-4 text-yellow-600" />
-          <h3 className="font-semibold font-heading text-heading text-sm">Hồ sơ chờ tạo Workspace</h3>
-        </div>
+    <div className="bg-white border border-slate-200/80 shadow-sm rounded-xl p-4 flex flex-col gap-3 h-full min-h-0">
+      <h3 className="font-semibold font-heading text-heading text-sm">Cần xử lý</h3>
 
-        {loadingPending ? (
-          <div className="flex items-center gap-2 text-sm text-muted animate-pulse">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Đang tải...</span>
-          </div>
-        ) : pendingTotal > 0 ? (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm font-medium">
-              <AlertTriangle className="w-4 h-4 text-yellow-600 shrink-0" />
-              <span>Có <strong>{pendingTotal}</strong> hồ sơ đang chờ xử lý</span>
-            </div>
-            <ul className="space-y-1">
-              {pendingApps.slice(0, 3).map((app) => (
-                <li key={app.application_id} className="flex items-center justify-between text-xs py-1 px-2 rounded hover:bg-page transition-colors">
-                  <div>
-                    <span className="font-medium text-heading">{app.company_name}</span>
-                    <span className="text-muted ml-1">#{app.display_id}</span>
-                  </div>
-                  <Link
-                    to={`/applications/${app.application_id}`}
-                    className="text-brand hover:underline shrink-0 ml-2"
-                  >
-                    Xem
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            <Link
-              to="/applications?status=ONBOARDED"
-              className="inline-flex items-center gap-1 text-xs font-medium text-brand hover:underline"
-            >
-              → Xem tất cả {pendingTotal} hồ sơ
-            </Link>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-green-50 border border-green-200 text-green-700 text-sm">
-            <CheckCircle className="w-4 h-4 shrink-0" />
-            <span>Không có hồ sơ chờ xử lý</span>
-          </div>
-        )}
-      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5">
+        <Row
+          title="Chờ tạo Workspace"
+          tone={pendingTotal > 0 ? 'warn' : 'ok'}
+          loading={loadingPending}
+          to={pendingTotal > 0 ? '/applications?status=ONBOARDED' : undefined}
+          text={
+            pendingTotal > 0
+              ? `${pendingTotal} hồ sơ đang chờ xử lý`
+              : 'Không có hồ sơ chờ xử lý'
+          }
+        />
+        {!loadingPending && pendingApps.slice(0, 2).map((app) => (
+          <Link
+            key={app.application_id}
+            to={`/applications/${app.application_id}`}
+            className="flex items-center justify-between text-xs px-2 py-1 rounded hover:bg-slate-50"
+          >
+            <span className="truncate text-heading font-medium">{app.company_name}</span>
+            <span className="text-blue-600 shrink-0 ml-2">Xem</span>
+          </Link>
+        ))}
 
-      {/* B2 — Trạng thái pipeline xử lý tài liệu */}
-      <div className="bg-surface border border-line rounded-xl p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <XCircle className="w-4 h-4 text-red-500" />
-          <h3 className="font-semibold font-heading text-heading text-sm">Pipeline xử lý tài liệu</h3>
-        </div>
-
-        {loadingPipeline ? (
-          <div className="flex items-center gap-2 text-sm text-muted animate-pulse">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Đang kiểm tra...</span>
-          </div>
-        ) : failedWorkspacesCount > 0 ? (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm font-medium">
-              <XCircle className="w-4 h-4 text-red-600 shrink-0" />
-              <span><strong>{failedWorkspacesCount}</strong> workspace có tài liệu lỗi xử lý</span>
-            </div>
-            <Link
-              to="/applications?status=IN_PROCESSING"
-              className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline"
-            >
-              → Kiểm tra ngay
-            </Link>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-sm">
-            <CheckCircle className="w-4 h-4 shrink-0" />
-            <span>Pipeline đang hoạt động bình thường</span>
-          </div>
-        )}
+        <Row
+          title="Pipeline tài liệu"
+          tone={failedWorkspacesCount > 0 ? 'danger' : 'ok'}
+          loading={loadingPipeline}
+          to={failedWorkspacesCount > 0 ? '/applications?status=IN_PROCESSING' : undefined}
+          text={
+            failedWorkspacesCount > 0
+              ? `${failedWorkspacesCount} workspace có tài liệu lỗi`
+              : 'Pipeline hoạt động bình thường'
+          }
+        />
       </div>
     </div>
   )

@@ -1,6 +1,5 @@
 /**
- * KpiCard — Zone A: Thẻ số liệu tổng hợp.
- * Hiển thị icon, label, giá trị số, và phụ đề tùy chọn.
+ * KpiCard — Thẻ số liệu gọn: icon trái, số + nhãn phải.
  * Hỗ trợ skeleton loading state.
  */
 import type { LucideIcon } from 'lucide-react'
@@ -12,7 +11,7 @@ interface KpiCardProps {
   value: number | null
   sublabel?: string
   linkTo?: string
-  colorClass: string   // e.g. "text-blue-600 bg-blue-50 border-blue-200"
+  colorClass: string   // e.g. "text-blue-600"
   iconBg: string       // e.g. "bg-blue-100 text-blue-600"
   loading?: boolean
 }
@@ -28,28 +27,23 @@ export function KpiCard({
   loading = false,
 }: KpiCardProps) {
   const inner = (
-    <div className="bg-surface border border-line rounded-xl p-5 flex flex-col gap-3 hover:border-opacity-80 transition-colors h-full">
-      <div className="flex items-start justify-between">
-        <div className={`p-2.5 rounded-lg ${iconBg}`}>
-          <Icon className="w-5 h-5" />
-        </div>
-        {linkTo && (
-          <span className="text-xs text-muted">→ Xem</span>
-        )}
+    <div className="bg-white border border-slate-200/80 shadow-sm rounded-xl px-4 py-3 flex items-center gap-3 hover:border-blue-300 hover:shadow-md transition h-full">
+      <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}>
+        <Icon className="w-5 h-5" />
       </div>
 
       {loading ? (
-        <div className="space-y-2 animate-pulse">
-          <div className="h-8 w-24 bg-line rounded" />
-          <div className="h-4 w-32 bg-line rounded" />
+        <div className="space-y-2 animate-pulse flex-1">
+          <div className="h-6 w-16 bg-slate-100 rounded" />
+          <div className="h-3 w-24 bg-slate-100 rounded" />
         </div>
       ) : (
-        <div>
-          <div className={`text-3xl font-bold font-heading ${colorClass.split(' ')[0]}`}>
+        <div className="min-w-0">
+          <div className={`text-2xl leading-none font-bold font-heading ${colorClass.split(' ')[0]}`}>
             {value !== null ? value.toLocaleString() : '—'}
           </div>
-          <div className="text-sm font-medium text-heading mt-0.5">{label}</div>
-          {sublabel && <div className="text-xs text-muted mt-0.5">{sublabel}</div>}
+          <div className="text-sm font-medium text-heading mt-1 truncate">{label}</div>
+          {sublabel && <div className="text-[11px] text-muted truncate">{sublabel}</div>}
         </div>
       )}
     </div>
@@ -57,7 +51,7 @@ export function KpiCard({
 
   if (linkTo) {
     return (
-      <Link to={linkTo} className="block">
+      <Link to={linkTo} className="block h-full">
         {inner}
       </Link>
     )
