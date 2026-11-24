@@ -1,4 +1,4 @@
-import { Database, FileText, LayoutDashboard, Shield, ShieldCheck } from 'lucide-react'
+import { Database, FileText, LayoutDashboard, ScrollText, Shield, ShieldCheck } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 
 interface NavItem {
@@ -27,6 +27,11 @@ const NAV_ITEMS: NavItem[] = [
     name: 'Quản lý người dùng',
     path: '/users',
     icon: ShieldCheck,
+  },
+  {
+    name: 'Nhật ký kiểm toán',
+    path: '/audit',
+    icon: ScrollText,
   },
 ]
 

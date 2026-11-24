@@ -6,3 +6,4 @@ export * from './conversation'
 
 export * from './investigation'
 export * from './external_query'
+export * from './audit'
