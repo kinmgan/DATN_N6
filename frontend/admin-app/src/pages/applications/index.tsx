@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router'
 import type { ApplicationStatus } from '@shared/index'
 import { Button, ErrorAlert, Spinner } from '@/components/ui/primitives'
 import { AdminLayout } from '@/components/layout/AdminLayout'
@@ -11,6 +12,8 @@ import type { CreditApplicationListItem, ListApplicationsParams } from '@/servic
 import { applicationsService } from '@/services/applicationsService'
 
 export default function ApplicationsManagementPage() {
+  const { applicationId: routeApplicationId } = useParams<{ applicationId: string }>()
+  const navigate = useNavigate()
   // Step 2 & 7: Danh sách hồ sơ
   const [items, setItems] = useState<CreditApplicationListItem[]>([])
   const [total, setTotal] = useState(0)
@@ -216,11 +219,14 @@ export default function ApplicationsManagementPage() {
       </div>
 
       {/* Step 15-16: :ApplicationDetailView */}
-      {selectedApp && (
+      {(selectedApp || routeApplicationId) && (
         <ApplicationDetailView
-          applicationId={selectedApp.application_id}
-          initialItem={selectedApp}
-          onClose={() => setSelectedApp(null)}
+          applicationId={selectedApp?.application_id ?? routeApplicationId!}
+          initialItem={selectedApp ?? undefined}
+          onClose={() => {
+            setSelectedApp(null)
+            if (routeApplicationId) navigate('/applications', { replace: true })
+          }}
           onProcessed={() => {
             handleRefresh()
           }}

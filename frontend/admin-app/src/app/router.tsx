@@ -29,6 +29,7 @@ export function AppRouter() {
             }
           />
           <Route path="/applications" element={<ApplicationsManagementPage />} />
+          <Route path="/applications/:applicationId" element={<ApplicationsManagementPage />} />
           <Route
             path="/users"
             element={
