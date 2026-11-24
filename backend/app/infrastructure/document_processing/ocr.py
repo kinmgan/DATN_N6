@@ -91,7 +91,7 @@ def _is_companion_seal_box(box: Box, sig_boxes: list[Box]) -> bool:
 
 
 def _is_narrow_seal_block(box: Box, text: str) -> bool:
-    """Khung con dấu/tên đơn vị hẹp nhiều dòng ngắn (예: 'CONG TY\\nCO PHAN\\nNAM VIET')."""
+    """Khung con dấu/tên đơn vị hẹp nhiều dòng ngắn (vd: 'CONG TY\\nCO PHAN\\nNAM VIET')."""
     bw = box[2] - box[0]
     bh = box[3] - box[1]
     if bw <= 0 or bh <= 0 or bw > 100 or bh > 100 or len(text) > 50:

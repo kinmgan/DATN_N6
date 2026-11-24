@@ -37,7 +37,7 @@
 
 ### 2.1. Nâng cấp Tầng Bóc tách Tài liệu (`backend/app/infrastructure/document_processing/`)
 
-1. **Kiến trúc OCR Lai (Hybrid Text-Layer + PaddleOCR 3.x) tại [`ocr.py`](file:///c:/Users/ngant/DATN_N6/backend/app/infrastructure/document_processing/ocr.py):**
+1. **Kiến trúc OCR Lai (Hybrid Text-Layer + PaddleOCR 3.x) tại [`ocr.py`](../../../backend/app/infrastructure/document_processing/ocr.py):**
    - **Với file PDF (`PdfEngine`):** Đọc từng trang bằng `PyMuPDF`. Trang nào có sẵn text layer ($\ge 20$ ký tự thực sau khi lọc bỏ chữ ký số/con dấu) thì trích xuất trực tiếp từ text layer; trang nào là ảnh scan (thiếu chữ) thì tự động render ra ảnh RGB ở `200 DPI` (giới hạn cạnh dài tối đa `4000px`) và đưa qua `PaddleOcrModel` (`PP-OCRv5`, ngôn ngữ `vi`, khóa `threading.Lock` an toàn).
    - **Bộ lọc nhiễu Chữ ký số CA & Con dấu tiếng Việt (`_is_ca_signature_text`, `_is_companion_seal_box`, `_is_narrow_seal_block`, `_clean_ocr_text`):**
      - Tự động nhận diện và loại bỏ các khung chữ ký điện tử (`Digitally signed`, `Ký bởi:`, `Chữ ký số`, `OID.0.9.2342`, `adbe.pkcs7`) và các khung con dấu đỏ nằm cạnh chữ ký số.
@@ -46,20 +46,20 @@
    - **Hỗ trợ Hủy Tác vụ Giữa Chừng (Cooperative Cancellation):**
      - `PdfEngine` và `ImageEngine` chạy trích xuất đồng bộ trong `asyncio.to_thread` kèm một `threading.Event` (`cancel_event`). Nếu ARQ Worker timeout hoặc hủy task (`asyncio.CancelledError`), `cancel_event.set()` được bật để vòng lặp trang trong thread dừng ngay ở trang tiếp theo (`raise OcrCancelledError`), không chạy ngầm tốn CPU.
 
-2. **Chuẩn hóa Hệ Tọa Độ & Gom Đoạn Văn theo Ngữ Cảnh Pháp Lý tại [`layout.py`](file:///c:/Users/ngant/DATN_N6/backend/app/infrastructure/document_processing/layout.py):**
+2. **Chuẩn hóa Hệ Tọa Độ & Gom Đoạn Văn theo Ngữ Cảnh Pháp Lý tại [`layout.py`](../../../backend/app/infrastructure/document_processing/layout.py):**
    - Mọi bounding box từ OCR (đơn vị pixel ảnh) đều được quy đổi ngược về **hệ tọa độ Point (1/72 inch) của trang gốc** qua `scale_box` và chuẩn hóa thêm `bbox_norm = [x0/w, y0/h, x1/w, y1/h]` trong đoạn `[0..1]` để Frontend highlight không phụ thuộc DPI.
    - Hàm `group_lines_into_paragraphs` nhận diện regex đầu mục văn bản pháp lý/tín dụng tiếng Việt (`Điều \d+`, `Khoản \d+`, `Mục \d+`, `Chương \d+`, `I.`, `1.`, `a)`) để chủ động ngắt thành đoạn văn mới, không gộp dính các điều khoản vào nhau.
 
-3. **Trích xuất Cấu trúc Bảng (Báo cáo tài chính / Phụ lục) tại [`table_parser.py`](file:///c:/Users/ngant/DATN_N6/backend/app/infrastructure/document_processing/table_parser.py):**
+3. **Trích xuất Cấu trúc Bảng (Báo cáo tài chính / Phụ lục) tại [`table_parser.py`](../../../backend/app/infrastructure/document_processing/table_parser.py):**
    - **Từ PDF Text Layer (`extract_pdf_tables`):** Dùng `page.find_tables()` của PyMuPDF, đọc lại text từng ô theo `clip=cbox`, và tự động loại bỏ các cột rỗng ảo (do đường kẻ dọc dày 1-2pt tạo ra).
    - **Từ Dòng OCR (`detect_tables_from_lines`):** Thuật toán heuristic gom hàng theo độ chồng lấn trục $Y$, gom dải cột (`_column_bands`) theo độ chồng lấn trục $X$; khi có $\ge 3$ hàng liên tiếp và đa số hàng có $\ge 2$ cột thì dựng thành `TableData`.
    - Mọi bảng đều được xuất ra **Markdown Table** (`to_markdown`) để LLM dễ đọc, đồng thời lưu cấu trúc từng cell + tọa độ vào `ocr/{content_id}.json`.
 
-4. **Chunking Bảo toàn Ngữ cảnh Bảng & Từ Tiếng Việt tại [`chunker.py`](file:///c:/Users/ngant/DATN_N6/backend/app/infrastructure/document_processing/chunker.py):**
+4. **Chunking Bảo toàn Ngữ cảnh Bảng & Từ Tiếng Việt tại [`chunker.py`](../../../backend/app/infrastructure/document_processing/chunker.py):**
    - Khối văn bản thường: gom các đoạn liên tiếp trong cùng 1 trang tới `max_chars = 1200` (overlap `150` ký tự), luôn cắt tại khoảng trắng gần nhất để không làm đứt âm tiết tiếng Việt.
    - Khối bảng (`block_type == "table"`): luôn tách thành chunk riêng. Nếu bảng quá dài vượt `max_chars`, hàm `_chunk_table` cắt bảng theo từng nhóm hàng (`rows`) và **tự động lặp lại dòng Header (`| Col 1 | Col 2 |`) ở đầu mỗi chunk** để bất kỳ chunk nào được truy hồi cũng giữ nguyên tên cột.
 
-5. **Embedding Tự động Cắt & Chuẩn hóa Vector (Matryoshka Truncation & L2 Normalization) tại [`embedder.py`](file:///c:/Users/ngant/DATN_N6/backend/app/infrastructure/document_processing/embedder.py):**
+5. **Embedding Tự động Cắt & Chuẩn hóa Vector (Matryoshka Truncation & L2 Normalization) tại [`embedder.py`](../../../backend/app/infrastructure/document_processing/embedder.py):**
    - Gọi OpenAI-compatible API theo từng batch (`embedding_batch_size`).
    - Nếu model trả về vector có số chiều lớn hơn `self.dim` (1024 chiều theo cột `vector(1024)` trong DB), hàm `_truncate_and_normalize` tự động cắt lấy 1024 chiều đầu và chuẩn hóa lại độ dài vector về 1 (L2 norm) để tìm kiếm khoảng cách Cosine chính xác.
 
@@ -67,7 +67,7 @@
 
 ### 2.2. Backend Phân hệ Kho Tri Thức (`backend/app/modules/knowledge/`)
 
-Xây dựng đầy đủ 3 lớp Controller - Service - Repository tại [`knowledge_controller.py`](file:///c:/Users/ngant/DATN_N6/backend/app/modules/knowledge/controllers/knowledge_controller.py), [`knowledge_service.py`](file:///c:/Users/ngant/DATN_N6/backend/app/modules/knowledge/services/knowledge_service.py), và [`knowledge_repository.py`](file:///c:/Users/ngant/DATN_N6/backend/app/modules/knowledge/repositories/knowledge_repository.py):
+Xây dựng đầy đủ 3 lớp Controller - Service - Repository tại [`knowledge_controller.py`](../../../backend/app/modules/knowledge/controllers/knowledge_controller.py), [`knowledge_service.py`](../../../backend/app/modules/knowledge/services/knowledge_service.py), và [`knowledge_repository.py`](../../../backend/app/modules/knowledge/repositories/knowledge_repository.py):
 
 | Nhóm chức năng | Các API Endpoint đã triển khai | Logic nghiệp vụ & Ràng buộc đáng chú ý |
 | :--- | :--- | :--- |
@@ -81,12 +81,12 @@ Xây dựng đầy đủ 3 lớp Controller - Service - Repository tại [`knowl
 ### 2.3. Giao diện Quản trị Kho Tri Thức (`frontend/admin-app/src/pages/knowledge/` & `components/knowledge/`)
 
 Xây dựng trọn bộ trang `/knowledge` trên Admin Portal gồm 1 trang chính, 1 service và 6 component chuyên biệt:
-1. **[`services/knowledgeService.ts`](file:///c:/Users/ngant/DATN_N6/frontend/admin-app/src/services/knowledgeService.ts):** Ánh xạ 1-1 toàn bộ 13 endpoints của `knowledge_controller.py` (hỗ trợ `FormData` upload file và helper `getApiErrorMessage` bóc thông báo lỗi tiếng Việt từ cấu trúc `{ error: { message } }` của Backend).
-2. **[`pages/knowledge/index.tsx`](file:///c:/Users/ngant/DATN_N6/frontend/admin-app/src/pages/knowledge/index.tsx):** Trang quản lý chính với thanh công cụ, bộ lọc, bảng dữ liệu, phân trang và điều phối 5 hộp thoại (Modal).
-3. **[`KnowledgeFilterBar.tsx`](file:///c:/Users/ngant/DATN_N6/frontend/admin-app/src/components/knowledge/KnowledgeFilterBar.tsx) & [`KnowledgeDocumentTable.tsx`](file:///c:/Users/ngant/DATN_N6/frontend/admin-app/src/components/knowledge/KnowledgeDocumentTable.tsx):** Bộ lọc theo từ khóa, danh mục, trạng thái xử lý (`INDEXED`, `PENDING`, `TEXT_EXTRACTED`, `FAILED`), checkbox "Đang hiệu lực"; bảng hiển thị rõ phiên bản mới nhất `vN (M bản)`, khoảng ngày hiệu lực, dung lượng KB và badge màu trạng thái.
-4. **[`CategoryManagerModal.tsx`](file:///c:/Users/ngant/DATN_N6/frontend/admin-app/src/components/knowledge/CategoryManagerModal.tsx):** Quản lý CRUD danh mục trực tiếp trong modal (thêm mới, sửa tên inline, xóa danh mục có hiển thị số lượng tài liệu).
-5. **[`UploadDocumentModal.tsx`](file:///c:/Users/ngant/DATN_N6/frontend/admin-app/src/components/knowledge/UploadDocumentModal.tsx), [`EditDocumentModal.tsx`](file:///c:/Users/ngant/DATN_N6/frontend/admin-app/src/components/knowledge/EditDocumentModal.tsx), [`DeleteKnowledgeModal.tsx`](file:///c:/Users/ngant/DATN_N6/frontend/admin-app/src/components/knowledge/DeleteKnowledgeModal.tsx):** Các modal tải lên tài liệu mới (v1), chuyển danh mục và xác nhận xóa tài liệu.
-6. **[`DocumentDetailModal.tsx`](file:///c:/Users/ngant/DATN_N6/frontend/admin-app/src/components/knowledge/DocumentDetailModal.tsx):** Xem lịch sử toàn bộ phiên bản (`v1`, `v2`, ...) của một tài liệu, tải lên phiên bản mới, sửa thông tin/ngày hiệu lực của từng phiên bản, xóa phiên bản cũ, và có nút **Thử lại xử lý (`RotateCw`)** ngay trên các phiên bản có trạng thái `FAILED`.
+1. **[`services/knowledgeService.ts`](../../../frontend/admin-app/src/services/knowledgeService.ts):** Ánh xạ 1-1 toàn bộ 13 endpoints của `knowledge_controller.py` (hỗ trợ `FormData` upload file và helper `getApiErrorMessage` bóc thông báo lỗi tiếng Việt từ cấu trúc `{ error: { message } }` của Backend).
+2. **[`pages/knowledge/index.tsx`](../../../frontend/admin-app/src/pages/knowledge/index.tsx):** Trang quản lý chính với thanh công cụ, bộ lọc, bảng dữ liệu, phân trang và điều phối 5 hộp thoại (Modal).
+3. **[`KnowledgeFilterBar.tsx`](../../../frontend/admin-app/src/components/knowledge/KnowledgeFilterBar.tsx) & [`KnowledgeDocumentTable.tsx`](../../../frontend/admin-app/src/components/knowledge/KnowledgeDocumentTable.tsx):** Bộ lọc theo từ khóa, danh mục, trạng thái xử lý (`INDEXED`, `PENDING`, `TEXT_EXTRACTED`, `FAILED`), checkbox "Đang hiệu lực"; bảng hiển thị rõ phiên bản mới nhất `vN (M bản)`, khoảng ngày hiệu lực, dung lượng KB và badge màu trạng thái.
+4. **[`CategoryManagerModal.tsx`](../../../frontend/admin-app/src/components/knowledge/CategoryManagerModal.tsx):** Quản lý CRUD danh mục trực tiếp trong modal (thêm mới, sửa tên inline, xóa danh mục có hiển thị số lượng tài liệu).
+5. **[`UploadDocumentModal.tsx`](../../../frontend/admin-app/src/components/knowledge/UploadDocumentModal.tsx), [`EditDocumentModal.tsx`](../../../frontend/admin-app/src/components/knowledge/EditDocumentModal.tsx), [`DeleteKnowledgeModal.tsx`](../../../frontend/admin-app/src/components/knowledge/DeleteKnowledgeModal.tsx):** Các modal tải lên tài liệu mới (v1), chuyển danh mục và xác nhận xóa tài liệu.
+6. **[`DocumentDetailModal.tsx`](../../../frontend/admin-app/src/components/knowledge/DocumentDetailModal.tsx):** Xem lịch sử toàn bộ phiên bản (`v1`, `v2`, ...) của một tài liệu, tải lên phiên bản mới, sửa thông tin/ngày hiệu lực của từng phiên bản, xóa phiên bản cũ, và có nút **Thử lại xử lý (`RotateCw`)** ngay trên các phiên bản có trạng thái `FAILED`.
 
 ---
 
@@ -96,6 +96,6 @@ Xây dựng trọn bộ trang `/knowledge` trên Admin Portal gồm 1 trang chí
    - Toàn bộ thay đổi nằm gọn trong `backend/app/infrastructure/document_processing/`, `backend/app/modules/knowledge/` và `frontend/admin-app/src/{pages,components,services}/knowledge*`.
    - Hoàn toàn không can thiệp vào `frontend/user-app` hay các module `conversation` / `investigation` của nhánh Chuyên viên Thẩm định.
 2. **Tuân thủ Bảo mật & Xác thực (Authentication & Authorization):**
-   - Toàn bộ các endpoint ghi/sửa/xóa/retry trong [`knowledge_controller.py`](file:///c:/Users/ngant/DATN_N6/backend/app/modules/knowledge/controllers/knowledge_controller.py) đều bắt buộc sử dụng dependency `Depends(require_admin)`.
+   - Toàn bộ các endpoint ghi/sửa/xóa/retry trong [`knowledge_controller.py`](../../../backend/app/modules/knowledge/controllers/knowledge_controller.py) đều bắt buộc sử dụng dependency `Depends(require_admin)`.
 3. **Điểm lưu ý khi vận hành (Cập nhật trạng thái xử lý trên `/knowledge`):**
    - Khác với trang Hồ sơ vay (`/applications`) có kết nối SSE tự động cập nhật thanh tiến trình, trang Quản lý Kho tri thức (`/knowledge`) hiện sử dụng cơ chế làm mới qua REST API. Khi Admin vừa upload văn bản pháp lý mới lên Kho tri thức, trạng thái hiển thị ban đầu là `PENDING` (Đang chờ xử lý); Admin có thể bấm nút **Làm mới (`RefreshCw`)** hoặc mở lại `DocumentDetailModal` sau vài giây để thấy trạng thái chuyển sang `INDEXED`.

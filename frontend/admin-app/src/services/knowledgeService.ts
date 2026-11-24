@@ -96,6 +96,32 @@ export interface UpdateVersionInput {
   expiry_date?: string | null
 }
 
+export interface SearchKnowledgeParams {
+  q: string
+  category_id?: string
+  active_only?: boolean
+  top_k?: number
+}
+
+export interface KnowledgeSearchHitOut {
+  chunk_id: string
+  content_id: string
+  doc_id: string | null
+  version_id: string | null
+  document_title: string | null
+  chunk_text: string
+  page_number: number | null
+  distance: number
+}
+
+export interface KnowledgeSearchResponse {
+  query: string
+  items: KnowledgeSearchHitOut[]
+}
+
+/** Trạng thái còn đang xử lý ở worker (cần làm mới để thấy kết quả cuối). */
+export const PROCESSING_STATUSES: readonly DocumentProcessingStatus[] = ['PENDING', 'TEXT_EXTRACTED']
+
 export function getApiErrorMessage(err: unknown, fallback = 'Có lỗi xảy ra, vui lòng thử lại.'): string {
   return (
     (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error
@@ -194,6 +220,16 @@ export const knowledgeService = {
 
   retryIngestVersion: async (versionId: string): Promise<DocumentContentOut> => {
     const { data } = await apiClient.post<DocumentContentOut>(`/knowledge/versions/${versionId}/retry-ingest`)
+    return data
+  },
+
+  // Semantic Search
+  search: async (params: SearchKnowledgeParams): Promise<KnowledgeSearchResponse> => {
+    const p: Record<string, string | number | boolean> = { q: params.q }
+    if (params.category_id) p.category_id = params.category_id
+    if (params.active_only !== undefined) p.active_only = params.active_only
+    if (params.top_k !== undefined) p.top_k = params.top_k
+    const { data } = await apiClient.get<KnowledgeSearchResponse>('/knowledge/search', { params: p })
     return data
   },
 }

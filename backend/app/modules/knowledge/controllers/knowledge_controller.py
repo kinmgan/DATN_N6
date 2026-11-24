@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_admin
 from app.core.enums import DocumentProcessingStatus
+from app.core.exceptions import BadRequestError
 from app.infrastructure.database import get_session
 from app.modules.identity.models import User
 from app.modules.knowledge.dtos.knowledge import (
@@ -30,9 +31,21 @@ from app.modules.knowledge.dtos.knowledge import (
     KnowledgeVersionUpdateRequest,
 )
 from app.modules.knowledge.models import DocumentContent, KnowledgeDocumentVersion
-from app.modules.knowledge.services.knowledge_service import KnowledgeService
+from app.modules.knowledge.services.knowledge_service import MAX_UPLOAD_BYTES, KnowledgeService
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
+
+_READ_CHUNK_BYTES = 1024 * 1024
+
+
+async def _read_upload_limited(file: UploadFile, max_bytes: int = MAX_UPLOAD_BYTES) -> bytes:
+    """Đọc tệp upload theo từng khối, dừng ngay khi vượt giới hạn (không nạp cả tệp lớn vào RAM)."""
+    buf = bytearray()
+    while chunk := await file.read(_READ_CHUNK_BYTES):
+        buf.extend(chunk)
+        if len(buf) > max_bytes:
+            raise BadRequestError(f"Kích thước tệp vượt quá giới hạn {max_bytes // (1024 * 1024)} MB.")
+    return bytes(buf)
 
 
 def _svc(session: AsyncSession = Depends(get_session)) -> KnowledgeService:
@@ -171,8 +184,8 @@ async def create_document(
     session: AsyncSession = Depends(get_session),
 ):
     svc = KnowledgeService(session)
-    data = await file.read()
-    doc, ver, content, created_content = await svc.create_document_with_upload(
+    data = await _read_upload_limited(file)
+    doc, ver, content, _created_content = await svc.create_document_with_upload(
         knowledge_category_id=knowledge_category_id,
         title=title,
         data=data,
@@ -183,8 +196,7 @@ async def create_document(
     )
     cat = await svc.categories.get_or_raise(knowledge_category_id)
     await session.commit()
-    if created_content:
-        await svc.content_service.enqueue_ingest(content.content_id)
+    await svc.dispatch_pending_ingests()
 
     return KnowledgeDocumentDetailOut(
         doc_id=doc.doc_id,
@@ -225,8 +237,8 @@ async def upload_new_version(
     session: AsyncSession = Depends(get_session),
 ):
     svc = KnowledgeService(session)
-    data = await file.read()
-    ver, content, created_content = await svc.upload_new_version(
+    data = await _read_upload_limited(file)
+    ver, content, _created_content = await svc.upload_new_version(
         doc_id,
         title=title,
         data=data,
@@ -236,8 +248,7 @@ async def upload_new_version(
         expiry_date=expiry_date,
     )
     await session.commit()
-    if created_content:
-        await svc.content_service.enqueue_ingest(content.content_id)
+    await svc.dispatch_pending_ingests()
     return _to_version_detail(ver, content)
 
 
@@ -277,7 +288,7 @@ async def retry_ingest_version(
     svc = KnowledgeService(session)
     content = await svc.prepare_retry_ingest(version_id)
     await session.commit()
-    await svc.content_service.enqueue_ingest(content.content_id, force=True)
+    await svc.dispatch_pending_ingests()
     return DocumentContentOut.model_validate(content)
 
 
