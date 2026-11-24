@@ -9,7 +9,7 @@ import csv
 import io
 import uuid
 from collections.abc import AsyncGenerator
-from datetime import date
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -188,6 +188,119 @@ class AuditService:
             output.seek(0)
             output.truncate(0)
 
+    async def export_xlsx(self, f: AuditLogFilter) -> bytes:
+        """Xuất Excel (.xlsx) có định dạng: tiêu đề, header màu, freeze, auto-filter, tô màu trạng thái."""
+        from openpyxl import Workbook  # noqa: PLC0415
+        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side  # noqa: PLC0415
+        from openpyxl.utils import get_column_letter  # noqa: PLC0415
+
+        rows = await self._eq.list_records_enriched(f)
+        vn_tz = timezone(timedelta(hours=7))
+
+        columns = [
+            ("STT", 6), ("Thời gian", 20), ("Hệ thống", 11), ("Chủ thể", 14),
+            ("Tên người dùng", 18), ("Công ty / Hồ sơ", 38), ("Mã số thuế", 15),
+            ("Mã tra cứu", 20), ("Từ ngày", 12), ("Đến ngày", 12),
+            ("Trạng thái", 16), ("Run ID", 38), ("Record ID", 38),
+        ]
+        status_vi = {
+            "SUCCESS": ("Thành công", "C6EFCE", "006100"),
+            "FAILED": ("Lỗi", "FFC7CE", "9C0006"),
+            "NOT_FOUND": ("Không tìm thấy", "FFEB9C", "9C5700"),
+            "TIMEOUT": ("Timeout", "FCE4D6", "C65911"),
+        }
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Nhật ký kiểm toán"
+        n_cols = len(columns)
+        last_col = get_column_letter(n_cols)
+
+        def fmt_dt(v: Any) -> str:
+            return v.astimezone(vn_tz).strftime("%d/%m/%Y %H:%M:%S") if v else ""
+
+        def fmt_d(v: Any) -> str:
+            if isinstance(v, date):
+                return v.strftime("%d/%m/%Y")
+            return v or ""
+
+        range_txt = (
+            f"{f.since.astimezone(vn_tz).strftime('%d/%m/%Y') if f.since else '...'}"
+            f" → {f.until.astimezone(vn_tz).strftime('%d/%m/%Y') if f.until else '...'}"
+        )
+
+        ws.merge_cells(f"A1:{last_col}1")
+        ws["A1"] = "NHẬT KÝ KIỂM TOÁN TRUY VẤN NGUỒN NGOÀI"
+        ws["A1"].font = Font(bold=True, size=15, color="1F2937")
+        ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+        ws.row_dimensions[1].height = 28
+
+        ws.merge_cells(f"A2:{last_col}2")
+        ws["A2"] = (
+            f"Khoảng thời gian: {range_txt}   |   Tổng số bản ghi: {len(rows)}   |   "
+            f"Xuất lúc: {datetime.now(UTC).astimezone(vn_tz).strftime('%d/%m/%Y %H:%M')}"
+        )
+        ws["A2"].font = Font(italic=True, size=10, color="6B7280")
+        ws["A2"].alignment = Alignment(horizontal="center")
+
+        header_row = 4
+        thin = Side(style="thin", color="D1D5DB")
+        border = Border(left=thin, right=thin, top=thin, bottom=thin)
+        head_fill = PatternFill("solid", fgColor="1F2937")
+        for idx, (name, width) in enumerate(columns, start=1):
+            c = ws.cell(row=header_row, column=idx, value=name)
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = head_fill
+            c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            c.border = border
+            ws.column_dimensions[get_column_letter(idx)].width = width
+        ws.row_dimensions[header_row].height = 24
+
+        zebra = PatternFill("solid", fgColor="F9FAFB")
+        center_cols = {1, 2, 3, 4, 9, 10, 11}
+        for i, row in enumerate(rows, start=1):
+            is_user = row.user_id is not None
+            label, bg, fg = status_vi.get(row.response_status or "", (row.response_status or "", None, None))
+            values = [
+                i,
+                fmt_dt(row.queried_at),
+                row.system_code,
+                "Chuyên viên" if is_user else "AI Agent",
+                (row.username or "") if is_user else "",
+                row.company_name,
+                str(row.tax_code or ""),
+                str(row.lookup_key or ""),
+                fmt_d(row.start_date),
+                fmt_d(row.end_date),
+                label,
+                str(row.run_id) if row.run_id else "",
+                str(row.record_id),
+            ]
+            r = header_row + i
+            for col, val in enumerate(values, start=1):
+                c = ws.cell(row=r, column=col, value=val)
+                c.border = border
+                c.alignment = Alignment(
+                    horizontal="center" if col in center_cols else "left", vertical="center"
+                )
+                if i % 2 == 0:
+                    c.fill = zebra
+            if bg:
+                sc = ws.cell(row=r, column=11)
+                sc.fill = PatternFill("solid", fgColor=bg)
+                sc.font = Font(bold=True, color=fg)
+
+        ws.freeze_panes = ws.cell(row=header_row + 1, column=1)
+        ws.auto_filter.ref = f"A{header_row}:{last_col}{header_row + max(len(rows), 1)}"
+        ws.sheet_view.showGridLines = False
+        ws.page_setup.orientation = "landscape"
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
 
 async def _gather_list_and_count(
     eq: ExternalQueryService, f: AuditLogFilter

@@ -3,7 +3,7 @@
 Endpoints (tất cả require_admin):
   GET /audit/external-queries          → AuditLogListOut    (thay response_model cũ)
   GET /audit/external-queries/summary  → AuditSummaryOut    (mới)
-  GET /audit/external-queries/export   → StreamingResponse  (mới, CSV)
+  GET /audit/external-queries/export   → xlsx (mặc định) | csv
   GET /audit/external-queries/{record_id} → AuditLogDetailOut (mới)
 
 [IMPORTANT] Thứ tự route: /summary và /export phải khai báo TRƯỚC /{record_id}
@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_admin
@@ -73,35 +74,36 @@ async def get_external_queries_summary(
 
 
 @router.get("/external-queries/export")
-async def export_external_queries_csv(
+async def export_external_queries(
     f: AuditLogFilter = Depends(),
+    fmt: Literal["xlsx", "csv"] = Query("xlsx", alias="format"),
     session: AsyncSession = Depends(get_session),
-) -> StreamingResponse:
-    """Xuất CSV nhật ký kiểm toán (không có cột response_result).
+) -> Response:
+    """Xuất nhật ký kiểm toán (Excel mặc định, hoặc CSV) theo filter + khoảng thời gian.
 
-    - Giới hạn 10 000 dòng. Tên file: audit_export_<ISO date>.csv.
-    - Streaming response — không giữ toàn bộ trong RAM.
+    - Không có cột response_result. Tối đa 10 000 dòng (bỏ qua limit/offset phân trang).
+    - Tên file: audit_export_<ISO date>.<xlsx|csv>.
     """
     _validate_date_range(f.since, f.until)
-    if f.limit > 10_000:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Giới hạn export tối đa 10 000 dòng (limit <= 10000)",
-        )
-    # Cho phép limit lớn hơn khi export
-    f.limit = min(f.limit, 10_000)
+    f.offset = 0
+    f.limit = 10_000
 
     today = datetime.now(UTC).date().isoformat()
-    filename = f"audit_export_{today}.csv"
-
+    filename = f"audit_export_{today}.{fmt}"
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
     svc = AuditService(session)
 
-    return StreamingResponse(
-        svc.export_csv(f),
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    if fmt == "csv":
+        return StreamingResponse(
+            svc.export_csv(f),
+            media_type="text/csv; charset=utf-8",
+            headers=headers,
+        )
+    return Response(
+        content=await svc.export_xlsx(f),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers=headers,
     )
-
 
 # ---------------------------------------------------------------------------
 # GET /audit/external-queries/{record_id}  — phải sau /summary và /export
