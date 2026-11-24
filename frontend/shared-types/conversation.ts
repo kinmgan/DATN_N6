@@ -1,4 +1,10 @@
-import type { FeedbackReason, RatingEnum, TerminationReason, TurnStatus } from './enums'
+import type {
+  FeedbackReason,
+  RatingEnum,
+  RunStatus,
+  TerminationReason,
+  TurnStatus,
+} from './enums'
 import type { ThreadOut } from './workspace'
 
 export type IntentLabel = 'INVESTIGATE' | 'CHITCHAT' | 'OUT_OF_SCOPE'
@@ -9,8 +15,22 @@ export type TurnStreamingPhase =
   | 'intent_routing'
   | 'run_starting'
   | 'thinking_step_0'
+  | 'thinking_step'
+  | 'tool_execution'
+  | 'force_final_synthesis'
   | 'streaming_answer'
   | 'canceling'
+
+export interface AgentStepLogItem {
+  step: number
+  phase: string
+  tool?: string
+  message: string
+}
+
+export interface ThreadUpdateRequest {
+  title: string
+}
 
 export interface BookmarkOut {
   bookmark_id: string
@@ -49,6 +69,9 @@ export interface TurnOut {
   final_answer: string | null
   status: TurnStatus
   created_at: string
+  run_status?: RunStatus | null
+  termination_reason?: TerminationReason | null
+  iteration_steps?: number | null
   bookmark?: BookmarkOut | null
   feedback?: FeedbackOut | null
 }
@@ -93,6 +116,7 @@ export type TurnSseEvent =
     type: 'step'
     step: number
     phase?: string
+    tool?: string
     message?: string
   }
   | {

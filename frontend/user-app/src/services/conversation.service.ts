@@ -5,6 +5,8 @@ import type {
   FeedbackOut,
   ThreadCreate,
   ThreadDetailOut,
+  ThreadOut,
+  ThreadUpdateRequest,
   TurnCreate,
   TurnOut,
   TurnSseEvent,
@@ -50,6 +52,18 @@ export const conversationService = {
   ): Promise<ThreadDetailOut> {
     const { data } = await apiClient.get<ThreadDetailOut>(
       `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}`,
+    )
+    return data
+  },
+
+  async updateThread(
+    workspaceId: string,
+    threadId: string,
+    payload: ThreadUpdateRequest,
+  ): Promise<ThreadOut> {
+    const { data } = await apiClient.patch<ThreadOut>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}`,
+      payload,
     )
     return data
   },

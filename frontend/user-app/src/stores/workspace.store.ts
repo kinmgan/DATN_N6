@@ -126,11 +126,32 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
     set((state) => {
       const existing = state.threadsByWorkspace[workspaceId] ?? []
       const filtered = existing.filter((item) => item.thread_id !== thread.thread_id)
+      const next = [thread, ...filtered].sort(
+        (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
+      )
+
+      const existingBookmarks = state.bookmarksByWorkspace[workspaceId]
+      const nextBookmarks = existingBookmarks
+        ? existingBookmarks.map((bm) =>
+            bm.thread_id === thread.thread_id
+              ? { ...bm, thread_title: thread.title }
+              : bm,
+          )
+        : undefined
+
       return {
         threadsByWorkspace: {
           ...state.threadsByWorkspace,
-          [workspaceId]: [thread, ...filtered],
+          [workspaceId]: next,
         },
+        ...(nextBookmarks
+          ? {
+              bookmarksByWorkspace: {
+                ...state.bookmarksByWorkspace,
+                [workspaceId]: nextBookmarks,
+              },
+            }
+          : {}),
       }
     })
   },

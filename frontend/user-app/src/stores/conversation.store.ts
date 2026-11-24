@@ -1,4 +1,5 @@
 import type {
+  AgentStepLogItem,
   BookmarkCreate,
   BookmarkOut,
   FeedbackCreate,
@@ -34,12 +35,32 @@ function upsertTurnInList(turns: TurnOut[], incomingTurn: TurnOut): TurnOut[] {
   return next
 }
 
+function appendOrUpdateStepLog(
+  stepsLog: AgentStepLogItem[],
+  item: AgentStepLogItem,
+): AgentStepLogItem[] {
+  const last = stepsLog[stepsLog.length - 1]
+  if (
+    last &&
+    last.step === item.step &&
+    last.phase === item.phase &&
+    last.tool === item.tool &&
+    last.message === item.message
+  ) {
+    return stepsLog
+  }
+  return [...stepsLog, item]
+}
+
 const idleStreamingState = {
   pendingQuery: null as string | null,
   activeTurnId: null as string | null,
   activeRunId: null as string | null,
   activeIntent: null as IntentLabel | null,
   streamingPhase: 'idle' as TurnStreamingPhase,
+  activeStep: 0,
+  activeToolName: null as string | null,
+  stepsLog: [] as AgentStepLogItem[],
   statusMessage: null as string | null,
   streamingContent: '',
   abortController: null as AbortController | null,
@@ -57,10 +78,18 @@ interface ConversationState {
   activeRunId: string | null
   activeIntent: IntentLabel | null
   streamingPhase: TurnStreamingPhase
+  activeStep: number
+  activeToolName: string | null
+  stepsLog: AgentStepLogItem[]
   statusMessage: string | null
   streamingContent: string
   abortController: AbortController | null
   loadThread: (workspaceId: string, threadId: string) => Promise<ThreadDetailOut>
+  renameThread: (
+    workspaceId: string,
+    threadId: string,
+    title: string,
+  ) => Promise<ThreadOut>
   sendMessage: (
     workspaceId: string,
     threadId: string,
@@ -186,6 +215,33 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
     }
   },
 
+  async renameThread(workspaceId: string, threadId: string, title: string) {
+    const updated = await conversationService.updateThread(workspaceId, threadId, {
+      title,
+    })
+
+    set((state) => {
+      if (
+        !state.currentThread ||
+        state.currentThread.workspace_id !== workspaceId ||
+        state.currentThread.thread_id !== threadId
+      ) {
+        return {}
+      }
+
+      return {
+        currentThread: {
+          ...state.currentThread,
+          title: updated.title,
+          updated_at: updated.updated_at,
+        },
+      }
+    })
+
+    useWorkspaceStore.getState().upsertWorkspaceThread(workspaceId, updated)
+    return updated
+  },
+
   async sendMessage(workspaceId: string, threadId: string, query: string) {
     const prevController = get().abortController
     if (prevController) {
@@ -201,6 +257,9 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
       activeRunId: null,
       activeIntent: null,
       streamingPhase: 'receiving',
+      activeStep: 0,
+      activeToolName: null,
+      stepsLog: [],
       statusMessage: 'Đang tiếp nhận câu hỏi...',
       streamingContent: '',
       abortController: controller,
@@ -249,17 +308,41 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
                 })
                 break
 
-              case 'step':
-                set({
-                  streamingPhase: 'thinking_step_0',
-                  statusMessage:
-                    ev.message ?? 'Bước 0: Đang suy luận với mô hình AI...',
-                })
+              case 'step': {
+                let nextPhase: TurnStreamingPhase = 'thinking_step'
+                if (ev.phase === 'tool_execution') {
+                  nextPhase = 'tool_execution'
+                } else if (ev.phase === 'force_final_synthesis') {
+                  nextPhase = 'force_final_synthesis'
+                } else if (ev.step === 0) {
+                  nextPhase = 'thinking_step_0'
+                }
+
+                const stepMessage =
+                  ev.message ??
+                  (ev.step === 0
+                    ? 'Bước 0: Đang suy luận với mô hình AI...'
+                    : `Bước ${ev.step}: Đang suy luận với mô hình AI...`)
+
+                set((state) => ({
+                  streamingPhase: nextPhase,
+                  activeStep: ev.step,
+                  activeToolName: ev.tool ?? null,
+                  statusMessage: stepMessage,
+                  stepsLog: appendOrUpdateStepLog(state.stepsLog, {
+                    step: ev.step,
+                    phase: ev.phase ?? nextPhase,
+                    tool: ev.tool,
+                    message: stepMessage,
+                  }),
+                }))
                 break
+              }
 
               case 'token':
                 set((state) => ({
                   streamingPhase: 'streaming_answer',
+                  activeToolName: null,
                   statusMessage: 'Đang xuất phản hồi từ mô hình...',
                   streamingContent: state.streamingContent + ev.delta,
                 }))
