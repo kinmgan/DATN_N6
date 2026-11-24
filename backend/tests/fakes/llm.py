@@ -95,9 +95,24 @@ class FakeLLMGateway:
 
     @staticmethod
     def tool_call(name: str, **arguments: Any) -> ChatResult:
+        return FakeLLMGateway.tool_calls([(name, arguments)])
+
+    @staticmethod
+    def tool_calls(
+        calls: Sequence[tuple[str, dict[str, Any]]],
+        *,
+        content: str = "",
+        id_prefix: str = "call",
+    ) -> ChatResult:
+        """Helper cấu hình nhanh kết quả gọi song song nhiều tool trong cùng 1 lượt."""
+        if not calls:
+            raise ValueError("calls không được rỗng khi tạo ChatResult tool_calls.")
         return ChatResult(
-            content="",
-            tool_calls=[ToolCall(id="call_1", name=name, arguments=arguments)],
+            content=content,
+            tool_calls=[
+                ToolCall(id=f"{id_prefix}_{i}", name=name, arguments=dict(args))
+                for i, (name, args) in enumerate(calls, start=1)
+            ],
             finish_reason="tool_calls",
         )
 
