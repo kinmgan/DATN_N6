@@ -1,0 +1,318 @@
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Minus, Plus, X } from 'lucide-react'
+import { getErrorMessage } from '@/lib/api-client'
+import { workspaceService } from '@/services/workspace.service'
+
+export interface PhysicalDocumentViewerProps {
+  workspaceId: string
+  contentId: string
+  docTitle?: string | null
+  documentType?: string | null
+  sourceScope?: 'WORKSPACE' | 'KNOWLEDGE' | null
+  initialPageNumber?: number | null
+  highlightChunkId?: string | null
+  highlightBoxes?: Array<Record<string, unknown>> | null
+  quoteSnippet?: string | null
+  onBackToSearch: () => void
+  onClose: () => void
+}
+
+interface PageImage {
+  objectUrl: string
+  pageWidth: number
+  pageHeight: number
+  totalPages: number
+}
+
+interface NormalizedBox {
+  page: number | null
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+  pageWidth: number | null
+  pageHeight: number | null
+}
+
+const ZOOM_STEPS = [75, 100, 125, 150, 200]
+
+function toNumber(value: unknown): number | null {
+  const n = typeof value === 'string' ? Number(value) : value
+  return typeof n === 'number' && Number.isFinite(n) ? n : null
+}
+
+function normalizeBoxes(raw: Array<Record<string, unknown>> | null | undefined): NormalizedBox[] {
+  if (!raw) return []
+  const result: NormalizedBox[] = []
+  for (const item of raw) {
+    const x0 = toNumber(item.x0)
+    const y0 = toNumber(item.y0)
+    const x1 = toNumber(item.x1)
+    const y1 = toNumber(item.y1)
+    if (x0 === null || y0 === null || x1 === null || y1 === null) continue
+    result.push({
+      page: toNumber(item.page),
+      x0,
+      y0,
+      x1,
+      y1,
+      pageWidth: toNumber(item.page_width),
+      pageHeight: toNumber(item.page_height),
+    })
+  }
+  return result
+}
+
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
+
+export function PhysicalDocumentViewer({
+  workspaceId,
+  contentId,
+  docTitle,
+  documentType,
+  sourceScope,
+  initialPageNumber,
+  highlightBoxes,
+  quoteSnippet,
+  onBackToSearch,
+  onClose,
+}: PhysicalDocumentViewerProps) {
+  const startPage = initialPageNumber && initialPageNumber > 0 ? initialPageNumber : 1
+  const [currentPage, setCurrentPage] = useState(startPage)
+  const [zoom, setZoom] = useState(100)
+  const [pageImage, setPageImage] = useState<PageImage | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [quoteOpen, setQuoteOpen] = useState(true)
+  const firstHighlightRef = useRef<HTMLDivElement | null>(null)
+
+  // Lưu ý: parent cần đặt `key` theo tài liệu/trang/chunk để reset khi đổi trích dẫn (xem WorkspaceSidePanel)
+  // Tải ảnh trang; revoke object URL cũ khi đổi trang / unmount
+  useEffect(() => {
+    let cancelled = false
+    let createdUrl: string | null = null
+    workspaceService
+      .fetchRenderedPageBlob(workspaceId, contentId, currentPage)
+      .then((img) => {
+        if (cancelled) {
+          URL.revokeObjectURL(img.objectUrl)
+          return
+        }
+        createdUrl = img.objectUrl
+        setError(null)
+        setPageImage(img)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setPageImage(null)
+          setError(getErrorMessage(err, 'Không tải được trang tài liệu gốc'))
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+      if (createdUrl) URL.revokeObjectURL(createdUrl)
+    }
+  }, [workspaceId, contentId, currentPage])
+
+  const totalPages = pageImage?.totalPages || 0
+
+  const activeBoxes = useMemo(
+    () =>
+      normalizeBoxes(highlightBoxes).filter((box) => (box.page ?? startPage) === currentPage),
+    [highlightBoxes, currentPage, startPage],
+  )
+
+  const scrollToFirstHighlight = useCallback(() => {
+    firstHighlightRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [])
+
+  const goPage = (delta: number) => {
+    setCurrentPage((p) => {
+      const next = p + delta
+      if (next < 1) return 1
+      if (totalPages > 0 && next > totalPages) return totalPages
+      return next
+    })
+  }
+
+  const changeZoom = (dir: 1 | -1) => {
+    const idx = ZOOM_STEPS.indexOf(zoom)
+    const next = ZOOM_STEPS[clamp(idx + dir, 0, ZOOM_STEPS.length - 1)]
+    setZoom(next)
+  }
+
+  const openRawFile = async () => {
+    try {
+      const url = await workspaceService.fetchRawDocumentBlob(workspaceId, contentId)
+      window.open(url, '_blank', 'noopener')
+      // Cho tab mới đủ thời gian đọc blob rồi mới giải phóng
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (err) {
+      setError(getErrorMessage(err, 'Không mở được file gốc'))
+    }
+  }
+
+  const scopeLabel =
+    sourceScope === 'KNOWLEDGE' ? 'Quy định nội bộ' : sourceScope === 'WORKSPACE' ? 'Hồ sơ vay DMS' : null
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-surface">
+      {/* Toolbar */}
+      <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-line bg-surface-elevated px-3 py-2">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onBackToSearch}
+            className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-body hover:bg-surface"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Tra cứu nguồn
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-heading" title={docTitle ?? undefined}>
+              {docTitle || 'Tài liệu gốc'}
+            </p>
+            <p className="truncate text-[11px] text-muted">{documentType ?? ''}</p>
+          </div>
+          {scopeLabel && (
+            <span className="shrink-0 rounded-full bg-champagne-light px-2 py-0.5 text-[11px] font-medium text-bronze">
+              {scopeLabel}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="rounded-md p-1 text-muted hover:bg-surface hover:text-heading"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => goPage(-1)}
+              disabled={currentPage <= 1}
+              className="inline-flex items-center rounded-md border border-line px-1.5 py-1 disabled:opacity-40"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" /> Trang trước
+            </button>
+            <span className="px-1 text-body">
+              Trang {currentPage}
+              {totalPages > 0 ? ` / ${totalPages}` : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => goPage(1)}
+              disabled={totalPages > 0 && currentPage >= totalPages}
+              className="inline-flex items-center rounded-md border border-line px-1.5 py-1 disabled:opacity-40"
+            >
+              Trang sau <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="inline-flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => changeZoom(-1)}
+              disabled={zoom <= ZOOM_STEPS[0]}
+              aria-label="Thu nhỏ"
+              className="rounded-md border border-line p-1 disabled:opacity-40"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <span className="w-10 text-center text-body">{zoom}%</span>
+            <button
+              type="button"
+              onClick={() => changeZoom(1)}
+              disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+              aria-label="Phóng to"
+              className="rounded-md border border-line p-1 disabled:opacity-40"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={openRawFile}
+            className="ml-auto inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-body hover:bg-surface"
+          >
+            <ExternalLink className="h-3.5 w-3.5" /> Mở PDF gốc
+          </button>
+        </div>
+      </div>
+
+      {/* Page area */}
+      <div className="min-h-0 flex-1 overflow-auto p-3">
+        {loading && !pageImage && <p className="py-10 text-center text-sm text-muted">Đang tải trang…</p>}
+        {error && (
+          <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+        {pageImage && (
+          <div
+            className="relative mx-auto border border-line bg-white shadow-md"
+            style={{ width: `${zoom}%` }}
+          >
+            <img
+              src={pageImage.objectUrl}
+              alt={`Trang ${currentPage}`}
+              className="block h-auto w-full select-none"
+              draggable={false}
+              onLoad={scrollToFirstHighlight}
+            />
+            <div className="pointer-events-none absolute inset-0">
+              {activeBoxes.map((box, idx) => {
+                const pw = box.pageWidth || pageImage.pageWidth
+                const ph = box.pageHeight || pageImage.pageHeight
+                if (!pw || !ph) return null
+                const leftPct = clamp((box.x0 / pw) * 100, 0, 100)
+                const topPct = clamp((box.y0 / ph) * 100, 0, 100)
+                const widthPct = clamp(((box.x1 - box.x0) / pw) * 100, 1, 100 - leftPct)
+                const heightPct = clamp(((box.y1 - box.y0) / ph) * 100, 1, 100 - topPct)
+                return (
+                  <div
+                    key={`${idx}-${box.x0}-${box.y0}`}
+                    ref={idx === 0 ? firstHighlightRef : undefined}
+                    style={{
+                      left: `${leftPct}%`,
+                      top: `${topPct}%`,
+                      width: `${widthPct}%`,
+                      height: `${heightPct}%`,
+                    }}
+                    className="absolute animate-pulse rounded-xs bg-amber-300/35 shadow-[0_0_12px_rgba(245,158,11,0.45)] ring-2 ring-amber-500"
+                  />
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Quote footer */}
+      {quoteSnippet && (
+        <div className="border-t border-line bg-surface-elevated">
+          <button
+            type="button"
+            onClick={() => setQuoteOpen((v) => !v)}
+            className="flex w-full items-center justify-between px-3 py-1.5 text-xs font-medium text-heading"
+          >
+            <span>Trích dẫn nguyên văn</span>
+            <span className="text-muted">{quoteOpen ? 'Thu gọn' : 'Mở rộng'}</span>
+          </button>
+          {quoteOpen && (
+            <p className="max-h-32 overflow-auto border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-xs text-body select-text">
+              {quoteSnippet}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
