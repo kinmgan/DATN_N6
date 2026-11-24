@@ -75,6 +75,7 @@ from app.infrastructure.document_processing.table_parser import (  # noqa: E402
     TableCell,
     TableData,
     detect_tables_from_lines,
+    extract_pdf_tables,
 )
 
 
@@ -298,3 +299,148 @@ async def test_embedder_truncates_larger_vectors_in_batches():
 async def test_embedder_rejects_smaller_vectors():
     with pytest.raises(ValueError):
         await _fake_embedder(dim_returned=2).embed(["a"])
+
+
+# ---- W9: các kịch bản đặc tả kiểm thử tự động bổ sung (mục 3.1) -----------------------------
+def test_ca_signature_and_seal_filtering():
+    """Kiểm chứng bộ lọc chữ ký số CA, khung con dấu đi kèm và làm sạch rác CJK."""
+    assert _is_ca_signature_text("Digitally signed by CONG TY CO PHAN THEP HOA BINH")
+    assert _is_ca_signature_text("Ký bởi: CÔNG TY TNHH MTV ABC")
+    assert _is_ca_signature_text("OID.0.9.2342.19200300.100.1.1=MST:0101234567")
+    assert not _is_ca_signature_text("Doanh thu thuần về bán hàng và cung cấp dịch vụ: 410.000.000.000 đồng")
+
+    sig_box = (320.0, 680.0, 520.0, 740.0)
+    assert _is_companion_seal_box((210.0, 685.0, 305.0, 735.0), [sig_box])
+    assert _is_narrow_seal_block((10.0, 10.0, 85.0, 70.0), "CONG TY\nCO PHAN\nHOA BINH")
+    assert _clean_ocr_text("Lợi nhuận sau thuế 利润 28.500 triệu ★ đồng") == "Lợi nhuận sau thuế 28.500 triệu đồng"
+
+
+def test_cooperative_cancellation_stops_extraction():
+    cancel_event = threading.Event()
+    cancel_event.set()
+    with pytest.raises(OcrCancelledError):
+        PdfEngine()._extract_sync(_pdf_bytes("Bảng cân đối kế toán năm 2025"), cancel_event)
+
+
+def test_scale_box_and_bbox_norm():
+    scaled = scale_box((144.0, 288.0, 432.0, 576.0), 72.0 / 144.0)
+    assert scaled == (72.0, 144.0, 216.0, 288.0)
+    bbox = make_bbox(scaled, 595.0, 842.0)
+    norm = normalize_bbox(bbox)
+    assert norm is not None and len(norm) == 4
+    assert all(0.0 <= coord <= 1.0 for coord in norm)
+
+
+def test_group_lines_splits_on_vietnamese_legal_headings():
+    lines = [
+        TextLine("Chương II. QUY ĐỊNH CẤP TÍN DỤNG", (0, 0, 400, 12)),
+        TextLine("Mục I. Nguyên tắc chung", (0, 16, 400, 28)),
+        TextLine("Điều 1. Phạm vi áp dụng", (0, 32, 400, 44)),
+        TextLine("Áp dụng cho khách hàng doanh nghiệp.", (0, 46, 400, 58)),
+        TextLine("Khoản 2. Điều kiện vay vốn", (0, 62, 400, 74)),
+        TextLine("a) Có năng lực pháp luật dân sự", (0, 78, 400, 90)),
+    ]
+    paras = group_lines_into_paragraphs(lines)
+    headings = [p.text.splitlines()[0] for p in paras]
+    assert headings == [
+        "Chương II. QUY ĐỊNH CẤP TÍN DỤNG",
+        "Mục I. Nguyên tắc chung",
+        "Điều 1. Phạm vi áp dụng",
+        "Khoản 2. Điều kiện vay vốn",
+        "a) Có năng lực pháp luật dân sự",
+    ]
+
+
+def test_detect_tables_from_lines_and_to_markdown():
+    lines = [
+        TextLine("Chỉ tiêu", (10, 0, 80, 10)),
+        TextLine("Năm 2024", (180, 0, 240, 10)),
+        TextLine("Năm 2025", (320, 0, 380, 10)),
+        TextLine("Doanh thu thuần", (10, 16, 110, 26)),
+        TextLine("350.000", (180, 16, 235, 26)),
+        TextLine("410.000", (320, 16, 375, 26)),
+        TextLine("Lợi nhuận sau thuế", (10, 32, 120, 42)),
+        TextLine("22.000", (180, 32, 230, 42)),
+        TextLine("28.500", (320, 32, 370, 42)),
+    ]
+    tables, rest = detect_tables_from_lines(lines)
+    assert len(tables) == 1 and not rest
+    md = tables[0].to_markdown()
+    assert "| Chỉ tiêu | Năm 2024 | Năm 2025 |" in md
+    assert "| --- | --- | --- |" in md
+    assert "| Doanh thu thuần | 350.000 | 410.000 |" in md
+
+
+def test_extract_pdf_tables_removes_empty_phantom_columns():
+    """Bảng PyMuPDF có cột rỗng ảo (do nét kẻ đôi hoặc merged cell) phải được lọc bỏ."""
+    fake_tab = SimpleNamespace(
+        bbox=(50.0, 100.0, 500.0, 220.0),
+        rows=[
+            SimpleNamespace(
+                cells=[
+                    (50.0, 100.0, 200.0, 130.0),
+                    (200.0, 100.0, 202.0, 130.0),  # cột rỗng ảo rộng 2pt
+                    (202.0, 100.0, 350.0, 130.0),
+                ]
+            ),
+            SimpleNamespace(
+                cells=[
+                    (50.0, 130.0, 200.0, 160.0),
+                    (200.0, 130.0, 202.0, 160.0),
+                    (202.0, 130.0, 350.0, 160.0),
+                ]
+            ),
+        ],
+        extract=lambda: [
+            ["Chỉ tiêu", "", "Số cuối năm"],
+            ["Tổng tài sản", None, "850.000"],
+        ],
+    )
+    fake_page = SimpleNamespace(
+        find_tables=lambda: SimpleNamespace(tables=[fake_tab]),
+    )
+    tables = extract_pdf_tables(fake_page)
+    assert len(tables) == 1
+    t = tables[0]
+    assert t.n_rows == 2 and t.n_cols == 2  # cột rỗng giữa đã bị loại bỏ
+    assert t.to_grid() == [
+        ["Chỉ tiêu", "Số cuối năm"],
+        ["Tổng tài sản", "850.000"],
+    ]
+
+
+def test_chunk_table_repeats_header_when_split():
+    table = _long_table(50)
+    block = OcrBlock(
+        page_number=1,
+        paragraph_index=0,
+        text=table.to_markdown(),
+        block_type="table",
+        table=table,
+    )
+    chunks = chunk_blocks([block], max_chars=1200, overlap_chars=150)
+    assert len(chunks) >= 2
+    for c in chunks:
+        lines = c.text.splitlines()
+        assert lines[0] == "| Chỉ tiêu | Giá trị |"
+        assert lines[1] == "| --- | --- |"
+
+
+def test_chunker_never_splits_mid_vietnamese_word():
+    sentence = "Công ty Cổ phần Thép Hòa Bình đề nghị cấp hạn mức tín dụng ngắn hạn phục vụ sản xuất kinh doanh"
+    long_text = " ".join([sentence] * 30)
+    chunks = chunk_blocks([_block(1, 0, long_text)], max_chars=250, overlap_chars=40)
+    valid_tokens = set(sentence.split())
+    assert len(chunks) > 5
+    for c in chunks:
+        for tok in c.text.split():
+            assert tok in valid_tokens
+
+
+def test_truncate_and_normalize_vector_to_1024_dim():
+    raw_vec = [float((i % 7) + 1) for i in range(1536)]
+    out = _truncate_and_normalize(raw_vec, 1024)
+    assert len(out) == 1024
+    l2_norm = math.sqrt(sum(v * v for v in out))
+    assert l2_norm == pytest.approx(1.0, rel=1e-6)
+
