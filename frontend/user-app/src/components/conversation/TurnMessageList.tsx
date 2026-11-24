@@ -6,20 +6,27 @@ import type {
 } from '@shared/index'
 import {
   Ban,
+  Bookmark,
+  BookmarkCheck,
   Bot,
   Brain,
+  Check,
   CheckCircle2,
   Clock,
   Compass,
+  Copy,
   Loader2,
   MessageCircle,
   Search,
   ShieldAlert,
   Sparkles,
   Square,
+  StickyNote,
+  ThumbsDown,
+  ThumbsUp,
   XCircle,
 } from 'lucide-react'
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 export interface TurnMessageListProps {
   turns: TurnOut[]
@@ -30,6 +37,10 @@ export interface TurnMessageListProps {
   activeIntent?: IntentLabel | null
   activeRunId?: string | null
   onCancelTurn?: () => void
+  onOpenBookmarkModal?: (turn: TurnOut) => void
+  onToggleThumbsUp?: (turn: TurnOut) => Promise<void> | void
+  onOpenFeedbackModal?: (turn: TurnOut) => void
+  highlightedTurnId?: string | null
   userDisplayName?: string
   userInitial?: string
 }
@@ -326,14 +337,64 @@ export function TurnMessageList({
   activeIntent = null,
   activeRunId = null,
   onCancelTurn,
+  onOpenBookmarkModal,
+  onToggleThumbsUp,
+  onOpenFeedbackModal,
+  highlightedTurnId = null,
   userDisplayName = 'Chuyên viên',
   userInitial = 'A',
 }: TurnMessageListProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null)
+  const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null)
+  const [submittingThumbsUpId, setSubmittingThumbsUpId] = useState<string | null>(null)
+  const copyTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (highlightedTurnId) return
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [turns.length, pendingQuery, streamingPhase, streamingContent])
+  }, [turns.length, pendingQuery, streamingPhase, streamingContent, highlightedTurnId])
+
+  useEffect(() => {
+    if (!highlightedTurnId || turns.length === 0) return
+    const targetEl = document.getElementById(`turn-${highlightedTurnId}`)
+    if (targetEl) {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [highlightedTurnId, turns.length])
+
+  async function handleCopyAnswer(turnId: string, answer: string | null) {
+    if (!answer) return
+    try {
+      await navigator.clipboard.writeText(answer)
+      setCopiedTurnId(turnId)
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedTurnId((curr) => (curr === turnId ? null : curr))
+      }, 2000)
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn quyền clipboard
+    }
+  }
+
+  async function handleThumbsUpClick(turn: TurnOut) {
+    if (!onToggleThumbsUp || submittingThumbsUpId === turn.turn_id) return
+    setSubmittingThumbsUpId(turn.turn_id)
+    try {
+      await onToggleThumbsUp(turn)
+    } finally {
+      setSubmittingThumbsUpId((curr) => (curr === turn.turn_id ? null : curr))
+    }
+  }
 
   if (turns.length === 0 && !pendingQuery) {
     return (
@@ -360,9 +421,27 @@ export function TurnMessageList({
         const timeStr = formatTurnTime(turn.created_at)
         const statusMeta = getTurnStatusMeta(turn.status)
         const modeBadge = getTurnModeBadge(turn)
+        const isCompletedOrOutOfScope =
+          turn.status === 'COMPLETED' || turn.status === 'OUT_OF_SCOPE'
+        const isBookmarked = Boolean(turn.bookmark)
+        const bookmarkNote = turn.bookmark?.note ?? null
+        const feedbackRating = turn.feedback?.rating ?? null
+        const badReasonsCount =
+          feedbackRating === 'BAD' ? (turn.feedback?.reasons?.length ?? 0) : 0
+        const isHighlighted = highlightedTurnId === turn.turn_id
+        const isCopied = copiedTurnId === turn.turn_id
+        const isSubmittingGood = submittingThumbsUpId === turn.turn_id
 
         return (
-          <div key={turn.turn_id} className="space-y-4">
+          <div
+            key={turn.turn_id}
+            id={`turn-${turn.turn_id}`}
+            className={`space-y-4 rounded-2xl transition-all duration-300 ${
+              isHighlighted
+                ? 'p-3 -mx-3 ring-2 ring-accent/60 bg-champagne-light/25'
+                : ''
+            }`}
+          >
             {/* 1. Bong bóng Chuyên viên (User) - Căn phải */}
             <div className="flex items-start justify-end gap-3">
               <div className="max-w-[85%] sm:max-w-[75%] space-y-1">
@@ -398,7 +477,7 @@ export function TurnMessageList({
                 <Bot className="w-4 h-4 text-accent" />
               </div>
 
-              <div className="max-w-[88%] sm:max-w-[78%] space-y-1">
+              <div className="max-w-[88%] sm:max-w-[78%] space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted px-1">
                   <span className="font-semibold text-heading">Trợ lý Thẩm định AI</span>
                   <span
@@ -428,6 +507,125 @@ export function TurnMessageList({
                     </p>
                   )}
                 </div>
+
+                {/* Thẻ ghi chú đánh dấu (nếu lượt này đã được bookmark kèm note) */}
+                {isBookmarked && bookmarkNote && (
+                  <div className="flex items-start gap-2 rounded-xl bg-earth-soft border border-earth-sand px-3.5 py-2 text-xs text-heading">
+                    <StickyNote className="w-3.5 h-3.5 mt-0.5 text-accent shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <span className="font-semibold">Ghi chú đánh dấu: </span>
+                      <span className="text-body whitespace-pre-wrap break-words">
+                        {bookmarkNote}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Thanh công cụ lượt hỏi đáp (Turn Action Bar) - Chỉ hiển thị khi COMPLETED hoặc OUT_OF_SCOPE */}
+                {isCompletedOrOutOfScope && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5 px-0.5">
+                    {/* 1. Nút Sao chép */}
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyAnswer(turn.turn_id, turn.final_answer)}
+                      disabled={!turn.final_answer}
+                      title="Sao chép nội dung trả lời"
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer disabled:opacity-40 ${
+                        isCopied
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                          : 'bg-surface/80 text-muted border-line/80 hover:text-heading hover:bg-surface'
+                      }`}
+                    >
+                      {isCopied ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-600" />
+                          <span>Đã chép</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Sao chép</span>
+                        </>
+                      )}
+                    </button>
+
+                    {/* 2. Nút Đánh dấu (UC-08 - Phương án A: Luôn mở BookmarkModal) */}
+                    {onOpenBookmarkModal && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenBookmarkModal(turn)}
+                        title={
+                          isBookmarked
+                            ? 'Chỉnh sửa ghi chú hoặc gỡ đánh dấu'
+                            : 'Lưu đánh dấu lượt hỏi đáp này'
+                        }
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                          isBookmarked
+                            ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100/80'
+                            : 'bg-surface/80 text-muted border-line/80 hover:text-heading hover:bg-surface'
+                        }`}
+                      >
+                        {isBookmarked ? (
+                          <>
+                            <BookmarkCheck className="w-3 h-3 text-amber-600" />
+                            <span>Đã đánh dấu</span>
+                          </>
+                        ) : (
+                          <>
+                            <Bookmark className="w-3 h-3" />
+                            <span>Lưu đánh dấu</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {/* 3. Cụm nút Đánh giá GOOD / BAD (UC-09) */}
+                    {onToggleThumbsUp && (
+                      <button
+                        type="button"
+                        onClick={() => void handleThumbsUpClick(turn)}
+                        disabled={isSubmittingGood}
+                        title={
+                          feedbackRating === 'GOOD'
+                            ? 'Bấm lại để rút đánh giá Tốt'
+                            : 'Đánh giá câu trả lời Tốt'
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer disabled:opacity-50 ${
+                          feedbackRating === 'GOOD'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100/80'
+                            : 'bg-surface/80 text-muted border-line/80 hover:text-heading hover:bg-surface'
+                        }`}
+                      >
+                        {isSubmittingGood ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <ThumbsUp className="w-3 h-3" />
+                        )}
+                        <span>Tốt</span>
+                      </button>
+                    )}
+
+                    {onOpenFeedbackModal && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenFeedbackModal(turn)}
+                        title="Báo cáo câu trả lời chưa tốt (chọn mã lỗi)"
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                          feedbackRating === 'BAD'
+                            ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100/80'
+                            : 'bg-surface/80 text-muted border-line/80 hover:text-heading hover:bg-surface'
+                        }`}
+                      >
+                        <ThumbsDown className="w-3 h-3" />
+                        <span>
+                          {feedbackRating === 'BAD' && badReasonsCount > 0
+                            ? `Chưa tốt (${badReasonsCount} mã lỗi)`
+                            : 'Chưa tốt'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -520,4 +718,3 @@ export function TurnMessageList({
     </div>
   )
 }
-

@@ -1,9 +1,19 @@
+import type { FeedbackReason, TurnOut } from '@shared/index'
 import { AlertCircle, Loader2, RefreshCw, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
+import {
+  BookmarkModal,
+  type BookmarkModalTarget,
+} from '@/components/conversation/BookmarkModal'
+import {
+  FeedbackModal,
+  type FeedbackModalTarget,
+} from '@/components/conversation/FeedbackModal'
 import { ThreadHeader } from '@/components/conversation/ThreadHeader'
 import { TurnMessageList } from '@/components/conversation/TurnMessageList'
 import { ChatPromptBox } from '@/components/workspace/ChatPromptBox'
+import { getErrorMessage } from '@/lib/api-client'
 import { useAuthStore } from '@/stores/auth.store'
 import { useConversationStore } from '@/stores/conversation.store'
 import { useWorkspaceStore } from '@/stores/workspace.store'
@@ -14,6 +24,8 @@ export default function ThreadDetailPage() {
     threadId: string
   }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const targetTurnIdFromQuery = searchParams.get('turnId')
 
   const user = useAuthStore((state) => state.user)
   const { workspaces, threadsByWorkspace, fetchWorkspaceThreads } = useWorkspaceStore()
@@ -32,9 +44,20 @@ export default function ThreadDetailPage() {
     loadThread,
     sendMessage,
     cancelActiveTurn,
+    saveTurnBookmark,
+    removeTurnBookmark,
+    submitTurnFeedback,
+    removeTurnFeedback,
     clearSendTurnError,
     resetCurrentThread,
   } = useConversationStore()
+
+  const [bookmarkModalTarget, setBookmarkModalTarget] =
+    useState<BookmarkModalTarget | null>(null)
+  const [feedbackModalTarget, setFeedbackModalTarget] =
+    useState<FeedbackModalTarget | null>(null)
+  const [highlightedTurnId, setHighlightedTurnId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   // Tải chi tiết Thread và đồng bộ danh sách Threads ở Sidebar khi vào thẳng bằng URL (F5 / Deep-link)
   useEffect(() => {
@@ -53,6 +76,31 @@ export default function ThreadDetailPage() {
       })
     }
   }, [workspaceId, threadId, loadThread, fetchWorkspaceThreads])
+
+  const isCurrentMatched =
+    currentThread !== null &&
+    currentThread.workspace_id === workspaceId &&
+    currentThread.thread_id === threadId
+
+  const activeThread = isCurrentMatched ? currentThread : null
+
+  // Kích hoạt cuộn & highlight lượt hỏi đáp khi điều hướng từ Tab Đánh dấu (?turnId=...)
+  useEffect(() => {
+    if (!targetTurnIdFromQuery || !activeThread) return
+    const exists = activeThread.turns.some(
+      (turn) => turn.turn_id === targetTurnIdFromQuery,
+    )
+    if (!exists) return
+
+    setHighlightedTurnId(targetTurnIdFromQuery)
+    const timer = window.setTimeout(() => {
+      setHighlightedTurnId((curr) =>
+        curr === targetTurnIdFromQuery ? null : curr,
+      )
+    }, 4500)
+
+    return () => window.clearTimeout(timer)
+  }, [targetTurnIdFromQuery, activeThread])
 
   const isMountedRef = useRef(false)
 
@@ -75,12 +123,6 @@ export default function ThreadDetailPage() {
   }
 
   const workspace = workspaces.find((ws) => ws.workspace_id === workspaceId) ?? null
-  const isCurrentMatched =
-    currentThread !== null &&
-    currentThread.workspace_id === workspaceId &&
-    currentThread.thread_id === threadId
-
-  const activeThread = isCurrentMatched ? currentThread : null
   const fallbackSidebarThread = (threadsByWorkspace[workspaceId] ?? []).find(
     (item) => item.thread_id === threadId,
   )
@@ -89,9 +131,9 @@ export default function ThreadDetailPage() {
     activeThread ??
     (fallbackSidebarThread
       ? {
-        ...fallbackSidebarThread,
-        turns: [],
-      }
+          ...fallbackSidebarThread,
+          turns: [],
+        }
       : null)
 
   const userDisplayName = user?.username ?? 'Chuyên viên'
@@ -105,6 +147,95 @@ export default function ThreadDetailPage() {
   function handleCancelTurn() {
     if (!workspaceId || !threadId) return
     void cancelActiveTurn(workspaceId, threadId)
+  }
+
+  function handleOpenBookmarkModal(turn: TurnOut) {
+    setBookmarkModalTarget({
+      turnId: turn.turn_id,
+      threadId: turn.thread_id,
+      userQuery: turn.user_query,
+      finalAnswer: turn.final_answer,
+      existingNote: turn.bookmark?.note ?? null,
+      isBookmarked: Boolean(turn.bookmark),
+    })
+  }
+
+  async function handleSaveBookmark(note: string | null) {
+    if (!workspaceId || !bookmarkModalTarget) return
+    setActionError(null)
+    await saveTurnBookmark(
+      workspaceId,
+      bookmarkModalTarget.threadId,
+      bookmarkModalTarget.turnId,
+      { note },
+    )
+  }
+
+  async function handleRemoveBookmark() {
+    if (!workspaceId || !bookmarkModalTarget) return
+    setActionError(null)
+    await removeTurnBookmark(
+      workspaceId,
+      bookmarkModalTarget.threadId,
+      bookmarkModalTarget.turnId,
+    )
+  }
+
+  async function handleToggleThumbsUp(turn: TurnOut) {
+    if (!workspaceId) return
+    setActionError(null)
+    try {
+      if (turn.feedback?.rating === 'GOOD') {
+        await removeTurnFeedback(workspaceId, turn.thread_id, turn.turn_id)
+      } else {
+        await submitTurnFeedback(workspaceId, turn.thread_id, turn.turn_id, {
+          rating: 'GOOD',
+          reasons: [],
+          comment: null,
+        })
+      }
+    } catch (error) {
+      setActionError(
+        getErrorMessage(error, 'Không thể cập nhật đánh giá cho lượt hỏi đáp này.'),
+      )
+    }
+  }
+
+  function handleOpenFeedbackModal(turn: TurnOut) {
+    setFeedbackModalTarget({
+      turnId: turn.turn_id,
+      threadId: turn.thread_id,
+      userQuery: turn.user_query,
+      existingFeedback: turn.feedback ?? null,
+    })
+  }
+
+  async function handleSubmitBadFeedback(payload: {
+    reasons: FeedbackReason[]
+    comment: string | null
+  }) {
+    if (!workspaceId || !feedbackModalTarget) return
+    setActionError(null)
+    await submitTurnFeedback(
+      workspaceId,
+      feedbackModalTarget.threadId,
+      feedbackModalTarget.turnId,
+      {
+        rating: 'BAD',
+        reasons: payload.reasons,
+        comment: payload.comment,
+      },
+    )
+  }
+
+  async function handleRemoveBadFeedback() {
+    if (!workspaceId || !feedbackModalTarget) return
+    setActionError(null)
+    await removeTurnFeedback(
+      workspaceId,
+      feedbackModalTarget.threadId,
+      feedbackModalTarget.turnId,
+    )
   }
 
   return (
@@ -135,7 +266,7 @@ export default function ThreadDetailPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    void loadThread(workspaceId, threadId).catch(() => { })
+                    void loadThread(workspaceId, threadId).catch(() => {})
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
                 >
@@ -161,6 +292,10 @@ export default function ThreadDetailPage() {
               activeIntent={activeIntent}
               activeRunId={activeRunId}
               onCancelTurn={handleCancelTurn}
+              onOpenBookmarkModal={handleOpenBookmarkModal}
+              onToggleThumbsUp={handleToggleThumbsUp}
+              onOpenFeedbackModal={handleOpenFeedbackModal}
+              highlightedTurnId={highlightedTurnId}
               userDisplayName={userDisplayName}
               userInitial={userInitial}
             />
@@ -171,18 +306,21 @@ export default function ThreadDetailPage() {
       {/* Tầng 3: Thanh nhập câu hỏi dính đáy màn hình */}
       <div className="shrink-0 border-t border-line/70 bg-page/95 backdrop-blur-xs px-4 sm:px-8 py-3.5">
         <div className="max-w-3xl mx-auto space-y-2.5">
-          {sendTurnError && (
+          {(sendTurnError || actionError) && (
             <div
               role="alert"
               className="rounded-xl border border-red-200 bg-red-50/90 px-3.5 py-2 text-xs text-red-700 flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                <span className="truncate">{sendTurnError}</span>
+                <span className="truncate">{sendTurnError ?? actionError}</span>
               </div>
               <button
                 type="button"
-                onClick={clearSendTurnError}
+                onClick={() => {
+                  clearSendTurnError()
+                  setActionError(null)
+                }}
                 aria-label="Đóng thông báo lỗi"
                 className="p-0.5 rounded-md text-red-600 hover:bg-red-100 transition-colors cursor-pointer shrink-0"
               >
@@ -203,8 +341,28 @@ export default function ThreadDetailPage() {
           />
         </div>
       </div>
+
+      {/* Modal Đánh dấu (UC-08) */}
+      <BookmarkModal
+        isOpen={bookmarkModalTarget !== null}
+        target={bookmarkModalTarget}
+        onClose={() => setBookmarkModalTarget(null)}
+        onSave={handleSaveBookmark}
+        onRemove={bookmarkModalTarget?.isBookmarked ? handleRemoveBookmark : undefined}
+      />
+
+      {/* Modal Đánh giá Phản hồi BAD (UC-09) */}
+      <FeedbackModal
+        isOpen={feedbackModalTarget !== null}
+        target={feedbackModalTarget}
+        onClose={() => setFeedbackModalTarget(null)}
+        onSubmit={handleSubmitBadFeedback}
+        onRemove={
+          feedbackModalTarget?.existingFeedback?.rating === 'BAD'
+            ? handleRemoveBadFeedback
+            : undefined
+        }
+      />
     </div>
   )
 }
-
-
