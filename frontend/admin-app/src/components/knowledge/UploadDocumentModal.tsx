@@ -101,11 +101,11 @@ export function UploadDocumentModal({ categories, onClose, onCreated }: Props) {
 
         <div className="space-y-1">
           <label className="block text-xs font-medium text-muted">
-            Tệp đính kèm (PDF, PNG/JPEG/TIFF, TXT/MD/CSV — tối đa 25 MB)
+            Tệp đính kèm (PDF, Word/DOCX, PNG/JPEG/TIFF, TXT/MD/CSV — tối đa 25 MB)
           </label>
           <input
             type="file"
-            accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.txt,.md,.csv"
+            accept=".pdf,.docx,.doc,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.txt,.md,.csv"
             onChange={(e) => {
               const selected = e.target.files?.[0] ?? null
               setFile(selected)

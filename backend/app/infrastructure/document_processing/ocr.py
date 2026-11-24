@@ -694,6 +694,109 @@ class PlainTextEngine:
         )
 
 
+_WORD_MIMES = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/msword",
+}
+
+
+class WordEngine:
+    """Trích xuất văn bản từ DOCX/DOC bằng python-docx.
+
+    Mỗi paragraph trong tài liệu Word được ánh xạ thành một OcrBlock (page_number=1).
+    DOC (binary) không được python-docx hỗ trợ trực tiếp — nếu gặp DOC sẽ thử
+    convert sang DOCX qua LibreOffice (nếu có), còn không thì raise UnsupportedDocumentError.
+    """
+
+    def supports(self, mime_type: str) -> bool:
+        return mime_type in _WORD_MIMES
+
+    async def extract(
+        self,
+        data: bytes,
+        mime_type: str,
+        *,
+        on_progress: ProgressCallback | None = None,
+    ) -> OcrResult:
+        return await asyncio.to_thread(self._extract_sync, data, mime_type, on_progress)
+
+    def _extract_sync(
+        self,
+        data: bytes,
+        mime_type: str,
+        on_progress: ProgressCallback | None,
+    ) -> OcrResult:
+        import io
+
+        try:
+            import docx  # python-docx
+        except ImportError as exc:
+            raise UnsupportedDocumentError(
+                "Thư viện python-docx chưa được cài đặt. Chạy: pip install python-docx"
+            ) from exc
+
+        # DOC (binary) — thử dùng LibreOffice convert sang DOCX trong memory
+        if mime_type == "application/msword":
+            data = self._convert_doc_to_docx(data)
+
+        try:
+            document = docx.Document(io.BytesIO(data))
+        except Exception as exc:
+            raise UnsupportedDocumentError(f"Không thể đọc tệp Word: {exc}") from exc
+
+        paragraphs = [p.text.strip() for p in document.paragraphs if p.text.strip()]
+
+        # Thêm nội dung từ các bảng
+        for table in document.tables:
+            for row in table.rows:
+                row_text = " | ".join(cell.text.strip() for cell in row.cells if cell.text.strip())
+                if row_text:
+                    paragraphs.append(row_text)
+
+        if on_progress is not None:
+            try:
+                on_progress(1, 1)
+            except Exception:  # noqa: BLE001
+                pass
+
+        return OcrResult(
+            page_count=1,
+            blocks=[
+                OcrBlock(page_number=1, paragraph_index=i, text=p, source="word")
+                for i, p in enumerate(paragraphs)
+            ],
+            pages=[OcrPage(page_number=1, extraction="word")],
+            engine="word",
+        )
+
+    def _convert_doc_to_docx(self, data: bytes) -> bytes:
+        """Chuyển DOC sang DOCX bằng LibreOffice headless (nếu có)."""
+        import shutil
+        import subprocess
+        import tempfile
+
+        if not shutil.which("soffice"):
+            raise UnsupportedDocumentError(
+                "Định dạng DOC (cũ) yêu cầu LibreOffice để chuyển đổi. "
+                "Vui lòng tải lên định dạng DOCX thay thế."
+            )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            import os
+
+            src = os.path.join(tmpdir, "input.doc")
+            with open(src, "wb") as f:
+                f.write(data)
+            subprocess.run(  # noqa: S603
+                ["soffice", "--headless", "--convert-to", "docx", "--outdir", tmpdir, src],
+                check=True,
+                capture_output=True,
+                timeout=60,
+            )
+            out = os.path.join(tmpdir, "input.docx")
+            with open(out, "rb") as f:
+                return f.read()
+
+
 class CompositeOcrEngine:
     def __init__(self, engines: list[OcrEngine]):
         self._engines = engines
@@ -726,4 +829,4 @@ def get_ocr_engine(model: OcrModel | None = None, opts: OcrOptions | None = None
     if model is None and s.ocr_engine == "paddle" and s.env != "test":
         model = get_paddle_model(s.ocr_lang, s.ocr_device, s.ocr_enable_mkldnn)
     opts = opts or OcrOptions.from_settings()
-    return CompositeOcrEngine([PdfEngine(model, opts), ImageEngine(model, opts), PlainTextEngine()])
+    return CompositeOcrEngine([PdfEngine(model, opts), ImageEngine(model, opts), WordEngine(), PlainTextEngine()])

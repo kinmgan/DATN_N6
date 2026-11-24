@@ -46,6 +46,8 @@ _EXT_TO_MIME: dict[str, str] = {
     ".txt": "text/plain",
     ".md": "text/markdown",
     ".csv": "text/csv",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".doc": "application/msword",
 }
 
 _ALLOWED_IMAGE_MIMES = {
@@ -56,16 +58,21 @@ _ALLOWED_IMAGE_MIMES = {
     "image/webp",
 }
 
+_ALLOWED_WORD_MIMES = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/msword",
+}
+
 
 def _normalize_mime_type(mime_type: str | None, filename: str | None) -> str:
     mt = (mime_type or "").split(";")[0].strip().lower()
     if mt in ("", "application/octet-stream") and filename:
         ext = Path(filename).suffix.lower()
         mt = _EXT_TO_MIME.get(ext, mt)
-    if mt == "application/pdf" or mt in _ALLOWED_IMAGE_MIMES or mt.startswith("text/"):
+    if mt == "application/pdf" or mt in _ALLOWED_IMAGE_MIMES or mt.startswith("text/") or mt in _ALLOWED_WORD_MIMES:
         return mt
     raise UnsupportedDocumentError(
-        f"Định dạng tệp không được hỗ trợ ({mt or 'unknown'}). Chỉ hỗ trợ PDF, ảnh (PNG/JPEG/TIFF/BMP/WEBP) và văn bản (TXT/MD/CSV)."
+        f"Định dạng tệp không được hỗ trợ ({mt or 'unknown'}). Chỉ hỗ trợ PDF, Word (DOCX/DOC), ảnh (PNG/JPEG/TIFF/BMP/WEBP) và văn bản (TXT/MD/CSV)."
     )
 
 
