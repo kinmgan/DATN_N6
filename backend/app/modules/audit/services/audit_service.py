@@ -23,7 +23,11 @@ from app.modules.audit.dtos.audit import (
     AuditSummaryOut,
     AuditUserRef,
     AuditWorkspaceRef,
+    FeedbackReasonStatOut,
+    FeedbackSummaryOut,
+    RecentBadFeedbackOut,
 )
+from app.modules.audit.repositories.feedback_audit_repository import FeedbackAuditRepository
 from app.modules.external_query.services.external_query_service import ExternalQueryService
 
 
@@ -76,6 +80,40 @@ class AuditService:
 
     def __init__(self, session: AsyncSession):
         self._eq = ExternalQueryService(session)
+        self._fb_repo = FeedbackAuditRepository(session)
+
+    async def get_feedback_summary(self, *, recent_limit: int = 5) -> FeedbackSummaryOut:
+        """Thống kê đánh giá chất lượng phản hồi AI từ chuyên viên."""
+        rating_counts = await self._fb_repo.count_by_rating()
+        good_count = rating_counts.get("GOOD", 0)
+        bad_count = rating_counts.get("BAD", 0)
+        total = good_count + bad_count
+        good_rate = round((good_count / total) * 100, 1) if total > 0 else 0.0
+
+        reason_rows = await self._fb_repo.count_by_reason()
+        top_reasons = [FeedbackReasonStatOut(reason=code, count=cnt) for code, cnt in reason_rows]
+
+        recent_rows = await self._fb_repo.list_recent_bad(limit=recent_limit)
+        recent_bad = [
+            RecentBadFeedbackOut(
+                feedback_id=row.feedback_id,
+                username=row.username,
+                user_query=row.user_query,
+                reasons=[r.value if hasattr(r, "value") else str(r) for r in (row.reasons or [])],
+                comment=row.comment,
+                created_at=row.created_at,
+            )
+            for row in recent_rows
+        ]
+
+        return FeedbackSummaryOut(
+            total=total,
+            good_count=good_count,
+            bad_count=bad_count,
+            good_rate=good_rate,
+            top_reasons=top_reasons,
+            recent_bad=recent_bad,
+        )
 
     async def list_external_access_logs(self, **filters: Any) -> list[Any]:
         """Backward-compat cho controller cũ (chưa migrate sang list_logs)."""

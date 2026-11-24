@@ -91,6 +91,33 @@ export interface AuditSummary {
 }
 
 // ---------------------------------------------------------------------------
+// Feedback Quality Summary (Admin Dashboard)
+// ---------------------------------------------------------------------------
+
+export interface FeedbackReasonStat {
+  reason: string
+  count: number
+}
+
+export interface RecentBadFeedbackItem {
+  feedback_id: string
+  username: string
+  user_query: string
+  reasons: string[]
+  comment: string | null
+  created_at: string
+}
+
+export interface FeedbackSummary {
+  total: number
+  good_count: number
+  bad_count: number
+  good_rate: number
+  top_reasons: FeedbackReasonStat[]
+  recent_bad: RecentBadFeedbackItem[]
+}
+
+// ---------------------------------------------------------------------------
 // Filter params — dùng cho cả listLogs, getSummary, exportCsv
 // ---------------------------------------------------------------------------
 

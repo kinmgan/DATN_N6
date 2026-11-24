@@ -17,10 +17,11 @@ import { applicationsService, type CreditApplicationListItem } from '@/services/
 import { usersService } from '@/services/usersService'
 import { knowledgeService, type KnowledgeDocumentListResponse } from '@/services/knowledgeService'
 import { auditService } from '@/services/auditService'
-import type { AuditLogListResponse } from '@shared/index'
+import type { AuditLogListResponse, FeedbackSummary } from '@shared/index'
 
 import { KpiCard } from './components/KpiCard'
 import { ActionRequiredPanel } from './components/ActionRequiredPanel'
+import { FeedbackQualityPanel } from './components/FeedbackQualityPanel'
 import { RecentApplicationsTable } from './components/RecentApplicationsTable'
 import { RecentAuditTable } from './components/RecentAuditTable'
 import { SystemHealthPanel } from './components/SystemHealthPanel'
@@ -55,6 +56,11 @@ interface HealthState {
   loadingProcessing: boolean
   kbData: KnowledgeDocumentListResponse | null
   loadingKb: boolean
+}
+
+interface FeedbackState {
+  summary: FeedbackSummary | null
+  loading: boolean
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -95,6 +101,12 @@ export default function AdminDashboardPage() {
     loadingProcessing: true,
     kbData: null,
     loadingKb: true,
+  })
+
+  // Feedback Quality state
+  const [feedback, setFeedback] = useState<FeedbackState>({
+    summary: null,
+    loading: true,
   })
 
   // ── Fetch tất cả dữ liệu song song ────────────────────────────────────────
@@ -181,6 +193,15 @@ export default function AdminDashboardPage() {
       })
       .catch(() => {
         setHealth((prev) => ({ ...prev, loadingKb: false }))
+      })
+
+    // Zone E — AI Feedback Quality
+    auditService.getFeedbackSummary()
+      .then((res) => {
+        setFeedback({ summary: res, loading: false })
+      })
+      .catch(() => {
+        setFeedback((prev) => ({ ...prev, loading: false }))
       })
   }, [])
 
@@ -298,6 +319,17 @@ export default function AdminDashboardPage() {
             failedWorkspacesCount={action.failedWorkspacesCount}
             loadingPending={action.loadingPending}
             loadingPipeline={action.loadingPipeline}
+          />
+        </section>
+
+        {/* ── ZONE — AI Feedback Quality ────────────────────────────── */}
+        <section>
+          <h2 className="text-xs font-semibold text-muted uppercase tracking-wider mb-3">
+            Chất lượng phản hồi AI (Feedback chuyên viên)
+          </h2>
+          <FeedbackQualityPanel
+            data={feedback.summary}
+            loading={feedback.loading}
           />
         </section>
 

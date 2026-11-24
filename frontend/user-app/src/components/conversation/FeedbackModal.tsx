@@ -1,5 +1,5 @@
 import type { FeedbackOut, FeedbackReason } from '@shared/index'
-import { AlertCircle, Check, Loader2, ThumbsDown, Trash2, X } from 'lucide-react'
+import { AlertCircle, Loader2, ThumbsDown, Trash2, X } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { getErrorMessage } from '@/lib/api-client'
 
@@ -176,7 +176,7 @@ export function FeedbackModal({
         }
       }}
     >
-      <div className="w-full max-w-xl max-h-[90vh] flex flex-col rounded-2xl bg-surface-elevated border border-line shadow-xl overflow-hidden">
+      <div className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl bg-surface-elevated border border-line shadow-xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-line/80 bg-surface/60 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -191,7 +191,7 @@ export function FeedbackModal({
                 Báo cáo phản hồi chưa chính xác
               </h2>
               <p className="text-xs text-muted">
-                Chọn ít nhất 1 mã nguyên nhân lỗi để hệ thống cải thiện chất lượng thẩm định
+                Chọn ít nhất 1 nguyên nhân để hệ thống cải thiện chất lượng thẩm định
               </p>
             </div>
           </div>
@@ -207,105 +207,113 @@ export function FeedbackModal({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
-          {errorMessage && (
-            <div
-              role="alert"
-              className="rounded-xl border border-red-200 bg-red-50/90 px-3.5 py-2.5 text-xs text-red-700 flex items-start gap-2"
-            >
-              <AlertCircle className="w-3.5 h-3.5 mt-0.5 text-red-600 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
+        {/* Form */}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            {errorMessage && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50/90 px-3.5 py-2.5 text-xs text-red-700 flex items-start gap-2"
+              >
+                <AlertCircle className="w-3.5 h-3.5 mt-0.5 text-red-600 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
 
-          {/* Preview câu hỏi */}
-          <div className="rounded-xl bg-surface border border-line/80 px-3.5 py-2.5 space-y-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Lượt hỏi đáp đang đánh giá
-            </span>
-            <p className="text-xs sm:text-sm font-medium text-heading line-clamp-2">
-              {target.userQuery}
-            </p>
-          </div>
-
-          {/* Danh sách 10 mã lỗi chuẩn hóa */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-heading">
-                Nguyên nhân lỗi <span className="text-red-600">*</span>
+            {/* Preview câu hỏi */}
+            <div className="rounded-xl bg-surface border border-line/80 px-3.5 py-2.5 space-y-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Lượt hỏi đáp đang đánh giá
               </span>
-              <span className="text-[11px] text-muted">
-                Đã chọn {selectedReasons.length} mã lỗi
-              </span>
+              <p className="text-xs sm:text-sm font-medium text-heading line-clamp-2">
+                {target.userQuery}
+              </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {FEEDBACK_REASON_OPTIONS.map((option) => {
-                const isSelected = selectedReasons.includes(option.code)
-                return (
-                  <button
-                    key={option.code}
-                    type="button"
-                    onClick={() => toggleReason(option.code)}
-                    disabled={isBusy}
-                    aria-pressed={isSelected}
-                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-red-50/90 border-red-300 text-red-900 font-medium shadow-2xs'
-                        : 'bg-surface/60 border-line text-body hover:border-brand/40 hover:bg-surface'
-                    }`}
-                  >
-                    <span
-                      className={`mt-0.5 w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+            {/* Danh sách nguyên nhân lỗi */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-heading">
+                  Nguyên nhân lỗi <span className="text-red-600">*</span>
+                </span>
+                <span
+                  className={`text-[11px] ${
+                    selectedReasons.length > 0 ? 'text-red-600 font-medium' : 'text-muted'
+                  }`}
+                >
+                  Đã chọn {selectedReasons.length} nguyên nhân
+                </span>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Danh sách nguyên nhân lỗi"
+                className="rounded-xl border border-line bg-surface-elevated divide-y divide-line/60 overflow-hidden"
+              >
+                {FEEDBACK_REASON_OPTIONS.map((option) => {
+                  const isSelected = selectedReasons.includes(option.code)
+                  return (
+                    <button
+                      key={option.code}
+                      type="button"
+                      onClick={() => toggleReason(option.code)}
+                      disabled={isBusy}
+                      aria-pressed={isSelected}
+                      className={`group w-full flex items-center gap-3 px-3.5 py-2.5 text-left text-[13px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                         isSelected
-                          ? 'bg-red-600 border-red-600 text-white'
-                          : 'bg-white border-line text-transparent'
+                          ? 'bg-red-50/70 text-heading font-medium hover:bg-red-50'
+                          : 'bg-surface-elevated text-body hover:bg-surface/80 hover:text-heading'
                       }`}
                     >
-                      <Check className="w-3 h-3" />
-                    </span>
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="leading-snug">{option.label}</p>
-                      <p className="text-[10px] font-mono text-muted opacity-80">
-                        {option.code}
-                      </p>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          {/* Ô nhập nhận xét chi tiết */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="feedback-comment-input"
-                className="text-xs font-semibold text-heading"
-              >
-                Nhận xét chi tiết{' '}
-                <span className="font-normal text-muted">(không bắt buộc)</span>
-              </label>
-              <span className="text-[11px] text-muted">
-                {comment.length}/{MAX_COMMENT_LENGTH}
-              </span>
+                      <span
+                        aria-hidden="true"
+                        className={`w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center shrink-0 transition-colors ${
+                          isSelected
+                            ? 'border-red-600 bg-white'
+                            : 'border-silver bg-surface-elevated group-hover:border-brand/60'
+                        }`}
+                      >
+                        {isSelected && (
+                          <span className="w-2 h-2 rounded-full bg-red-600" />
+                        )}
+                      </span>
+                      <span className="leading-snug">{option.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
 
-            <textarea
-              id="feedback-comment-input"
-              rows={3}
-              maxLength={MAX_COMMENT_LENGTH}
-              value={comment}
-              onChange={(ev) => setComment(ev.target.value)}
-              disabled={isBusy}
-              placeholder="Mô tả cụ thể điểm sai lệch (ví dụ: sai số liệu cột năm 2024 tại trang 5 BCTC)..."
-              className="w-full rounded-xl border border-line bg-surface-elevated px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45 focus:border-accent transition-all resize-y"
-            />
+            {/* Ô nhập nhận xét chi tiết */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="feedback-comment-input"
+                  className="text-xs font-semibold text-heading"
+                >
+                  Nhận xét chi tiết{' '}
+                  <span className="font-normal text-muted">(không bắt buộc)</span>
+                </label>
+                <span className="text-[11px] text-muted">
+                  {comment.length}/{MAX_COMMENT_LENGTH}
+                </span>
+              </div>
+
+              <textarea
+                id="feedback-comment-input"
+                rows={3}
+                maxLength={MAX_COMMENT_LENGTH}
+                value={comment}
+                onChange={(ev) => setComment(ev.target.value)}
+                disabled={isBusy}
+                placeholder="Mô tả cụ thể điểm sai lệch (ví dụ: sai số liệu cột năm 2024 tại trang 5 BCTC)..."
+                className="w-full rounded-xl border border-line bg-surface-elevated px-3.5 py-2.5 text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45 focus:border-accent transition-all resize-y"
+              />
+            </div>
           </div>
 
           {/* Footer actions */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-line/70">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-line/80 bg-surface/60 shrink-0">
             <div>
               {hasExistingBadFeedback && onRemove && (
                 <button

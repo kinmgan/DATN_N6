@@ -26,6 +26,7 @@ from app.modules.audit.dtos.audit import (
     AuditLogFilter,
     AuditLogListOut,
     AuditSummaryOut,
+    FeedbackSummaryOut,
 )
 from app.modules.audit.services.audit_service import AuditService
 
@@ -114,6 +115,19 @@ async def get_external_query_detail(
 ) -> AuditLogDetailOut:
     """Chi tiết 1 bản ghi nhật ký — có response_result và run_turn."""
     return await AuditService(session).get_log_detail(record_id)
+
+
+# ---------------------------------------------------------------------------
+# GET /audit/feedback-summary — Thống kê đánh giá chất lượng AI (Admin Dashboard)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/feedback-summary", response_model=FeedbackSummaryOut)
+async def get_feedback_summary(
+    session: AsyncSession = Depends(get_session),
+) -> FeedbackSummaryOut:
+    """Thống kê tỉ lệ Tốt/Chưa tốt, top mã lỗi phổ biến và danh sách đánh giá Chưa tốt gần nhất."""
+    return await AuditService(session).get_feedback_summary()
 
 
 # ---------------------------------------------------------------------------

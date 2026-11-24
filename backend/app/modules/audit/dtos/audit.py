@@ -106,6 +106,34 @@ class AuditSummaryOut(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Feedback Quality Summary (Admin Dashboard)
+# ---------------------------------------------------------------------------
+
+
+class FeedbackReasonStatOut(BaseModel):
+    reason: str
+    count: int
+
+
+class RecentBadFeedbackOut(BaseModel):
+    feedback_id: uuid.UUID
+    username: str
+    user_query: str
+    reasons: list[str]
+    comment: str | None = None
+    created_at: datetime
+
+
+class FeedbackSummaryOut(BaseModel):
+    total: int
+    good_count: int
+    bad_count: int
+    good_rate: float
+    top_reasons: list[FeedbackReasonStatOut]
+    recent_bad: list[RecentBadFeedbackOut]
+
+
+# ---------------------------------------------------------------------------
 # Filter — FastAPI Depends injection
 # ---------------------------------------------------------------------------
 
