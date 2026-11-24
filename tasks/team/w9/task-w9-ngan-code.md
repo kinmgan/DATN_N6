@@ -12,7 +12,7 @@
 3. **UC-09 (Submit Answer Feedback):** Đánh giá chất lượng câu trả lời (`GOOD` / `BAD`), bắt buộc chọn ít nhất 1 trong 10 mã lỗi chuẩn hóa (`FeedbackReason`) kèm nhận xét khi chọn `BAD`, và đồng bộ điểm đánh giá (`score`) trực tiếp lên Langfuse Trace.
 4. **UC-05b (Search & Inspect Documents in DMS / Knowledge Base):** Tìm kiếm tài liệu theo từ khóa/ngữ nghĩa và duyệt danh mục tài liệu hồ sơ vay (`SourceDocument`) + quy định nội bộ ngay trên giao diện Workspace.
 5. **UC-05a (Query Direct Credit Information — CIC & T24):** Giao diện tra cứu trực tiếp dữ liệu CIC (theo MST) và Core Banking T24 (theo mã CIF & khoảng thời gian), kiểm tra quyền Workspace, gắn cờ cảnh báo nếu định danh CIC không khớp MST hồ sơ, và bắt buộc ghi nhật ký kiểm toán bất biến (`ExternalQueryRecord` với `user_id`).
-6. **UC-10 (Manage Workspaces and Conversations):** Đổi tên luồng hội thoại (`ConversationThread`), xóa luồng hội thoại, tìm kiếm nhanh hội thoại và đồng bộ hiển thị tiến trình suy luận đa bước ReAct trên giao diện chat.
+6. **UC-10 (Manage Workspaces and Conversations):** Đổi tên luồng hội thoại (`ConversationThread`), tìm kiếm nhanh hội thoại và đồng bộ hiển thị tiến trình suy luận đa bước ReAct trên giao diện chat (không hỗ trợ xóa luồng hội thoại để bảo toàn lịch sử thẩm định).
 
 ---
 
@@ -28,7 +28,7 @@
 | **UC-09** *(Submit Answer Feedback)* | Đã có model `Feedback` và DTO `FeedbackCreate`/`FeedbackOut`, nhưng chưa có API Controller/Service và chưa có nút đánh giá trên UI. | Xây dựng API `PUT` / `DELETE` feedback cho Turn (kiểm tra ràng buộc `rating == BAD` bắt buộc có `reasons`, đẩy score lên Langfuse); thêm cụm nút `ThumbsUp` / `ThumbsDown` và `FeedbackModal` với 10 mã lỗi chuẩn hóa. |
 | **UC-05b** *(Search Documents in DMS)* | Backend đã có `SearchDocumentsTool` và `ListDocumentsTool` cho Agent, nhưng chưa mở REST API tra cứu tài liệu cấp Workspace cho Chuyên viên trên UI. | Mở API liệt kê & tìm kiếm tài liệu trong phạm vi Workspace (`GET /workspaces/{id}/documents`, `/documents/search`, `/documents/{content_id}/chunks`, `/documents/{content_id}/file`); xây dựng Tab **Tài liệu & Tra cứu DMS** trên `workspace.tsx`. |
 | **UC-05a** *(Query Direct Credit Info CIC/T24)* | `external_query_controller.py` đang để trống (`# TODO(ban): UC-05`). Chuyên viên chưa có màn hình tra cứu trực tiếp CIC/T24. | Hoàn thiện `external_query_controller.py` & `external_query_service.py` (`POST /cic`, `POST /t24`, `GET /history` kèm cờ cảnh báo lệch MST và ghi `ExternalQueryRecord`); xây dựng Tab **Tra cứu Trực tiếp CIC / T24** trên `workspace.tsx`. |
-| **UC-10** *(Manage Conversations)* | Đã có tạo Thread và xem danh sách Thread. Chưa có đổi tên Thread, xóa Thread và tìm kiếm Thread. | Bổ sung API `PATCH` (đổi tên) và `DELETE` (xóa) Thread; cập nhật `ThreadHeader.tsx`, `WorkspaceSidebar.tsx` và `workspace.tsx` hỗ trợ đổi tên, xóa và lọc tìm kiếm cuộc trò chuyện. |
+| **UC-10** *(Manage Conversations)* | Đã có tạo Thread và xem danh sách Thread. Chưa có đổi tên Thread và tìm kiếm Thread. | Bổ sung API `PATCH` (đổi tên) Thread; cập nhật `ThreadHeader.tsx`, `WorkspaceSidebar.tsx` và `workspace.tsx` hỗ trợ đổi tên và lọc tìm kiếm cuộc trò chuyện. |
 
 ### 1.2. Ranh giới Phân hệ (`AGENTS.md` Compliance)
 - **In-Scope (Phạm vi được phép chỉnh sửa):**
@@ -56,7 +56,7 @@ flowchart TD
     Analyst --> ThreadView["Màn hình Hội thoại Điều tra<br/>(/workspaces/:workspaceId/threads/:threadId)"]
 
     subgraph WorkspacePortal ["4 Không gian Công cụ trên Workspace Overview"]
-        WsOverview --> TabThreads["Tab 1: Cuộc trò chuyện (UC-10)<br/>Tìm kiếm, Đổi tên, Xóa, Mở Thread"]
+        WsOverview --> TabThreads["Tab 1: Cuộc trò chuyện (UC-10)<br/>Tìm kiếm, Đổi tên, Mở Thread"]
         WsOverview --> TabBookmarks["Tab 2: Đánh dấu - Saved Q&A (UC-08)<br/>Lọc ghi chú, Sửa/Xóa, Nhảy tới đúng Turn"]
         WsOverview --> TabDocs["Tab 3: Tài liệu Hồ sơ & Tìm kiếm DMS (UC-05b)<br/>Danh mục tài liệu, Tìm kiếm từ khóa/Vector, Xem trang gốc"]
         WsOverview --> TabExt["Tab 4: Tra cứu Trực tiếp CIC & T24 (UC-05a)<br/>Tra cứu MST/CIF, Cảnh báo lệch MST, Ghi Audit Log"]
@@ -129,9 +129,8 @@ flowchart TD
        - Gọi `get_telemetry().score(trace_id=str(turn_id), name="analyst_feedback", value=1.0 if body.rating == RatingEnum.GOOD else 0.0, comment=...)` để phục vụ đánh giá chất lượng mô hình.
   4. **`DELETE /api/v1/workspaces/{workspace_id}/threads/{thread_id}/turns/{turn_id}/feedback` (`status_code=204`):**
      - Cho phép chuyên viên rút lại đánh giá trên `turn_id`.
-  5. **Quản lý Hội thoại (UC-10 — Đổi tên & Xóa Thread):**
-     - `PATCH /api/v1/workspaces/{workspace_id}/threads/{thread_id}` (`ThreadUpdateRequest(title: str)` $\rightarrow$ `ThreadOut`): Đổi tiêu đề cuộc trò chuyện.
-     - `DELETE /api/v1/workspaces/{workspace_id}/threads/{thread_id}` (`status_code=204`): Xóa cuộc trò chuyện trong Workspace.
+  5. **Quản lý Hội thoại (UC-10 — Đổi tên Thread):**
+     - `PATCH /api/v1/workspaces/{workspace_id}/threads/{thread_id}` (`ThreadUpdateRequest(title: str)` $\rightarrow$ `ThreadOut`): Đổi tiêu đề cuộc trò chuyện (không hỗ trợ xóa cuộc trò chuyện để giữ nguyên tính toàn vẹn của hồ sơ thẩm định).
 
 ### 3.3. API Tra cứu Tài liệu DMS, Xem Chunk & Trích dẫn trong Workspace (UC-05b & UC-07)
 - **Files:**
@@ -278,7 +277,7 @@ flowchart TD
      - Lưu danh sách các bước `stepsLog: Array<{ step: number; phase: string; message: string }>` trong quá trình stream SSE để chuyên viên thấy rõ chuỗi hành động của Agent (VD: *Bước 1: Đang liệt kê danh mục tài liệu... $\rightarrow$ Bước 2: Đang tìm kiếm BCTC & Quy định... $\rightarrow$ Bước 3: Đang tra cứu CIC... $\rightarrow$ Bước 4: Đang tính toán chỉ số tài chính...*).
      - Thay nhãn cứng `"Mô phỏng"` trên `ThreadHeader.tsx` và `"Điều tra AI (Bước 0)"` trên `TurnMessageList.tsx` bằng nhãn thực tế: `"Trợ lý Thẩm định ReAct AI"` và `"Điều tra AI (N bước)"` (kèm badge `termination_reason` như `Đủ bằng chứng`, `Thiếu căn cứ`, `Chạm giới hạn bước`).
   2. **Quản lý Hội thoại (UC-10):**
-     - Cho phép bấm sửa trực tiếp tiêu đề cuộc trò chuyện (Inline Rename) ngay trên `ThreadHeader.tsx` và xóa cuộc trò chuyện (kèm hộp thoại xác nhận).
+     - Cho phép bấm sửa trực tiếp tiêu đề cuộc trò chuyện (Inline Rename) ngay trên `ThreadHeader.tsx`.
      - Bổ sung thanh tìm kiếm nhanh cuộc trò chuyện trong Tab `Cuộc trò chuyện` của `workspace.tsx`.
 
 ---
@@ -289,9 +288,9 @@ flowchart TD
 1. `backend/app/modules/investigation/dtos/investigation.py` *(Chỉnh sửa — bổ sung `EnrichedCitationOut`, `EnrichedEvidenceOut`)*
 2. `backend/app/modules/investigation/services/investigation_service.py` *(Chỉnh sửa — bổ sung hàm `enrich_evidences_for_runs` truy vấn batch thông tin `DocumentChunk` + `SourceDocument`/`KnowledgeDocumentVersion` và `ExternalQueryRecord` cho danh sách turns)*
 3. `backend/app/modules/conversation/dtos/conversation.py` *(Chỉnh sửa — mở rộng `TurnOut` chứa `evidences`, `bookmark`, `feedback`, `iteration_steps`, `termination_reason`; thêm `ThreadUpdate`)*
-4. `backend/app/modules/conversation/repositories/conversation_repository.py` *(Chỉnh sửa — bổ sung batch load bookmarks/feedbacks theo danh sách `turn_ids`, update/delete thread, upsert/delete bookmark & feedback)*
-5. `backend/app/modules/conversation/services/conversation_service.py` *(Chỉnh sửa — tích hợp nạp `evidences`, `bookmark`, `feedback` vào `TurnOut`; triển khai `upsert_bookmark`, `delete_bookmark`, `upsert_feedback` kèm Langfuse score, `delete_feedback`, `update_thread`, `delete_thread`)*
-6. `backend/app/modules/conversation/controllers/conversation_controller.py` *(Chỉnh sửa — mở các endpoints `PATCH/DELETE /threads/{thread_id}`, `PUT/DELETE .../bookmark`, `PUT/DELETE .../feedback`)*
+4. `backend/app/modules/conversation/repositories/conversation_repository.py` *(Chỉnh sửa — bổ sung batch load bookmarks/feedbacks theo danh sách `turn_ids`, update thread, upsert/delete bookmark & feedback)*
+5. `backend/app/modules/conversation/services/conversation_service.py` *(Chỉnh sửa — tích hợp nạp `evidences`, `bookmark`, `feedback` vào `TurnOut`; triển khai `upsert_bookmark`, `delete_bookmark`, `upsert_feedback` kèm Langfuse score, `delete_feedback`, `update_thread`)*
+6. `backend/app/modules/conversation/controllers/conversation_controller.py` *(Chỉnh sửa — mở các endpoints `PATCH /threads/{thread_id}`, `PUT/DELETE .../bookmark`, `PUT/DELETE .../feedback`)*
 7. `backend/app/modules/workspace/dtos/workspace.py` *(Chỉnh sửa — bổ sung DTOs cho danh sách tài liệu Workspace, kết quả tìm kiếm tài liệu DMS và chi tiết chunks của tài liệu)*
 8. `backend/app/modules/workspace/services/workspace_service.py` *(Chỉnh sửa — bổ sung các phương thức read-only cho Analyst: `list_workspace_documents`, `search_workspace_documents`, `get_document_chunks_for_workspace`, `get_document_raw_file_for_workspace`)*
 9. `backend/app/modules/workspace/controllers/workspace_controller.py` *(Chỉnh sửa — mở các endpoints `GET /workspaces/{id}/documents`, `/documents/search`, `/documents/{content_id}/chunks`, `/documents/{content_id}/file`)*
@@ -304,10 +303,10 @@ flowchart TD
 1. `frontend/shared-types/investigation.ts` *(Tạo mới)*
 2. `frontend/shared-types/external_query.ts` *(Tạo mới)*
 3. `frontend/shared-types/conversation.ts`, `workspace.ts`, `index.ts` *(Chỉnh sửa)*
-4. `frontend/user-app/src/services/conversation.service.ts` *(Chỉnh sửa — thêm `updateThread`, `deleteThread`, `upsertBookmark`, `deleteBookmark`, `upsertFeedback`, `deleteFeedback`)*
+4. `frontend/user-app/src/services/conversation.service.ts` *(Chỉnh sửa — thêm `updateThread`, `upsertBookmark`, `deleteBookmark`, `upsertFeedback`, `deleteFeedback`)*
 5. `frontend/user-app/src/services/workspace.service.ts` *(Chỉnh sửa — thêm `listDocuments`, `searchDocuments`, `getDocumentChunks`, `getDocumentFileUrl`)*
 6. `frontend/user-app/src/services/external-query.service.ts` *(Tạo mới — thêm `getContext`, `queryCic`, `queryT24`, `listRecords`, `getRecordDetail`)*
-7. `frontend/user-app/src/stores/conversation.store.ts` & `workspace.store.ts` *(Chỉnh sửa — đồng bộ state cho bookmark, feedback, đổi tên/xóa thread và log các bước điều tra ReAct)*
+7. `frontend/user-app/src/stores/conversation.store.ts` & `workspace.store.ts` *(Chỉnh sửa — đồng bộ state cho bookmark, feedback, đổi tên thread và log các bước điều tra ReAct)*
 8. `frontend/user-app/src/components/investigation/EvidenceCitationPanel.tsx` *(Tạo mới — hiển thị thẻ trích dẫn & bằng chứng dưới câu trả lời AI)*
 9. `frontend/user-app/src/components/investigation/CitationInspectorDrawer.tsx` *(Tạo mới — trình xem tài liệu gốc + highlight trang/đoạn trích & trình xem payload kiểm toán CIC/T24)*
 10. `frontend/user-app/src/components/conversation/BookmarkModal.tsx` *(Tạo mới — modal lưu và chỉnh sửa ghi chú đánh dấu)*
@@ -337,6 +336,6 @@ flowchart TD
    - Bấm **Tra cứu CIC** hoặc **Tra cứu T24** $\rightarrow$ Hiển thị báo cáo trực quan và tự động tạo bản ghi mới trong `external_query_records` với `user_id` của chuyên viên.
    - Khi thử nhập một MST khác với MST của hồ sơ vay (VD: `0309876543`) $\rightarrow$ Hệ thống hiển thị rõ **Cảnh báo chưa xác minh định danh (Identity Mismatch Warning)** đúng đặc tả UC-05a.
 6. **Nghiệm thu UC-10 & Chất lượng Mã nguồn:**
-   - Đổi tên cuộc trò chuyện, xóa cuộc trò chuyện và tìm kiếm cuộc trò chuyện hoạt động mượt mà, đồng bộ tức thời với `WorkspaceSidebar`.
+   - Đổi tên cuộc trò chuyện và tìm kiếm cuộc trò chuyện hoạt động mượt mà, đồng bộ tức thời với `WorkspaceSidebar`.
    - Backend vượt qua 100% `ruff check app tests` và `pytest`.
    - Frontend `frontend/user-app` vượt qua 100% `npm run lint` và `npm run build` với strict TypeScript (0 errors).

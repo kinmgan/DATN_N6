@@ -1,5 +1,6 @@
 import type {
   AgentStepLogItem,
+  EnrichedCitationOut,
   IntentLabel,
   TerminationReason,
   TurnOut,
@@ -31,6 +32,8 @@ import {
   XCircle,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { buildNumberedCitations } from '@/components/investigation/citationUtils'
+import { EvidenceCitationPanel } from '@/components/investigation/EvidenceCitationPanel'
 
 export interface TurnMessageListProps {
   turns: TurnOut[]
@@ -50,6 +53,12 @@ export interface TurnMessageListProps {
   highlightedTurnId?: string | null
   userDisplayName?: string
   userInitial?: string
+  onSelectCitation?: (citation: EnrichedCitationOut) => void
+}
+
+interface CitationRenderContext {
+  byNumber: Map<number, EnrichedCitationOut>
+  onSelect: (citation: EnrichedCitationOut) => void
 }
 
 function formatTurnTime(isoDate: string): string {
@@ -63,9 +72,26 @@ function formatTurnTime(isoDate: string): string {
 /**
  * Render inline formatting (**bold** và `code`) an toàn XSS bằng React nodes thuần
  */
-function renderInlineMarkdown(text: string): ReactNode[] {
-  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+function renderInlineMarkdown(text: string, cites?: CitationRenderContext): ReactNode[] {
+  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[\d+\])/g)
   return tokens.map((token, idx) => {
+    const citeMatch = token.match(/^\[(\d+)\]$/)
+    if (citeMatch && cites) {
+      const citation = cites.byNumber.get(Number(citeMatch[1]))
+      if (citation) {
+        return (
+          <button
+            key={idx}
+            type="button"
+            onClick={() => cites.onSelect(citation)}
+            title={citation.quote_snippet}
+            className="mx-0.5 align-baseline rounded bg-champagne-light px-1 text-[11px] font-semibold text-accent hover:underline cursor-pointer"
+          >
+            {token}
+          </button>
+        )
+      }
+    }
     if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
       return (
         <strong key={idx} className="font-semibold text-heading">
@@ -122,7 +148,7 @@ function isBlockStartLine(lines: string[], idx: number): boolean {
  * Hỗ trợ bảng (Markdown Table), tiêu đề (`#`..`####`), trích dẫn (`>`),
  * danh sách không thứ tự (`- ` / `* `), danh sách có thứ tự (`1. `) và định dạng inline.
  */
-function renderMarkdownContent(content: string): ReactNode {
+function renderMarkdownContent(content: string, cites?: CitationRenderContext): ReactNode {
   const lines = content.split(/\r?\n/)
   const blocks: ReactNode[] = []
 
@@ -169,7 +195,7 @@ function renderMarkdownContent(content: string): ReactNode {
                     key={hIdx}
                     className="px-3 py-2 font-semibold text-heading whitespace-nowrap"
                   >
-                    {renderInlineMarkdown(header)}
+                    {renderInlineMarkdown(header, cites)}
                   </th>
                 ))}
               </tr>
@@ -185,7 +211,7 @@ function renderMarkdownContent(content: string): ReactNode {
                       key={cIdx}
                       className="px-3 py-2 text-body align-top leading-relaxed"
                     >
-                      {renderInlineMarkdown(row[cIdx] ?? '')}
+                      {renderInlineMarkdown(row[cIdx] ?? '', cites)}
                     </td>
                   ))}
                 </tr>
@@ -208,7 +234,7 @@ function renderMarkdownContent(content: string): ReactNode {
           : 'text-sm font-semibold text-heading pt-0.5'
       blocks.push(
         <div key={`heading-${i}`} className={headingClass}>
-          {renderInlineMarkdown(headingText)}
+          {renderInlineMarkdown(headingText, cites)}
         </div>,
       )
       i += 1
@@ -229,7 +255,7 @@ function renderMarkdownContent(content: string): ReactNode {
         >
           {quoteLines.map((qLine, qIdx) => (
             <p key={qIdx} className="leading-relaxed">
-              {renderInlineMarkdown(qLine)}
+              {renderInlineMarkdown(qLine, cites)}
             </p>
           ))}
         </blockquote>,
@@ -248,7 +274,7 @@ function renderMarkdownContent(content: string): ReactNode {
         <ul key={`ulist-${i}`} className="list-disc pl-5 space-y-1 text-body">
           {items.map((item, itemIdx) => (
             <li key={itemIdx} className="leading-relaxed">
-              {renderInlineMarkdown(item)}
+              {renderInlineMarkdown(item, cites)}
             </li>
           ))}
         </ul>,
@@ -267,7 +293,7 @@ function renderMarkdownContent(content: string): ReactNode {
         <ol key={`olist-${i}`} className="list-decimal pl-5 space-y-1 text-body">
           {items.map((item, itemIdx) => (
             <li key={itemIdx} className="leading-relaxed">
-              {renderInlineMarkdown(item)}
+              {renderInlineMarkdown(item, cites)}
             </li>
           ))}
         </ol>,
@@ -288,7 +314,7 @@ function renderMarkdownContent(content: string): ReactNode {
         {paragraphLines.map((line, lIdx) => (
           <span key={lIdx}>
             {lIdx > 0 && <br />}
-            {renderInlineMarkdown(line)}
+            {renderInlineMarkdown(line, cites)}
           </span>
         ))}
       </p>,
@@ -563,6 +589,7 @@ export function TurnMessageList({
   highlightedTurnId = null,
   userDisplayName = 'Chuyên viên',
   userInitial = 'A',
+  onSelectCitation,
 }: TurnMessageListProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null)
   const [copiedTurnId, setCopiedTurnId] = useState<string | null>(null)
@@ -671,6 +698,15 @@ export function TurnMessageList({
         const isHighlighted = highlightedTurnId === turn.turn_id
         const isCopied = copiedTurnId === turn.turn_id
         const isSubmittingGood = submittingThumbsUpId === turn.turn_id
+        const evidences = turn.evidences ?? []
+        const citeCtx: CitationRenderContext | undefined = onSelectCitation
+          ? {
+              byNumber: new Map(
+                buildNumberedCitations(evidences).map((n) => [n.number, n.citation]),
+              ),
+              onSelect: onSelectCitation,
+            }
+          : undefined
 
         return (
           <div
@@ -748,13 +784,21 @@ export function TurnMessageList({
 
                 <div className="rounded-2xl rounded-tl-xs bg-surface-elevated border border-line px-4 py-3.5 shadow-2xs">
                   {turn.final_answer ? (
-                    renderMarkdownContent(turn.final_answer)
+                    renderMarkdownContent(turn.final_answer, citeCtx)
                   ) : (
                     <p className="text-sm text-muted italic">
                       Chưa có nội dung phản hồi cho lượt trao đổi này.
                     </p>
                   )}
                 </div>
+
+                {/* Khối trích dẫn & bằng chứng (UC-07) */}
+                {evidences.length > 0 && onSelectCitation && (
+                  <EvidenceCitationPanel
+                    evidences={evidences}
+                    onSelectCitation={onSelectCitation}
+                  />
+                )}
 
                 {/* Thẻ ghi chú đánh dấu (nếu lượt này đã được bookmark kèm note) */}
                 {isBookmarked && bookmarkNote && (

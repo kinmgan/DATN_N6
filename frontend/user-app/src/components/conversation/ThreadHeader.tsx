@@ -7,6 +7,7 @@ import {
   Loader2,
   MessageSquare,
   Pencil,
+  Search,
   Sparkles,
   X,
 } from 'lucide-react'
@@ -20,6 +21,8 @@ export interface ThreadHeaderProps {
   thread: ThreadDetailOut | null
   isLoading?: boolean
   onRenameThread?: (newTitle: string) => Promise<void> | void
+  isSidePanelOpen?: boolean
+  onToggleSidePanel?: () => void
 }
 
 function formatDateTime(isoDate?: string | null): string {
@@ -39,6 +42,8 @@ export function ThreadHeader({
   thread,
   isLoading = false,
   onRenameThread,
+  isSidePanelOpen = false,
+  onToggleSidePanel,
 }: ThreadHeaderProps) {
   const navigate = useNavigate()
   const isSidebarOpen = useWorkspaceStore((state) => state.isSidebarOpen)
@@ -219,6 +224,23 @@ export function ThreadHeader({
             <MessageSquare className="w-3 h-3 text-muted" />
             <span>{turnCount} lượt trao đổi</span>
           </span>
+        )}
+
+        {onToggleSidePanel && (
+          <button
+            type="button"
+            onClick={onToggleSidePanel}
+            aria-pressed={isSidePanelOpen}
+            title="Tra cứu nguồn (Ctrl+K)"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+              isSidePanelOpen
+                ? 'bg-brand text-brand-foreground border-brand'
+                : 'bg-surface text-body border-line hover:text-heading hover:bg-platinum/70'
+            }`}
+          >
+            <Search className="w-3 h-3 shrink-0" />
+            <span>Tra cứu nguồn (Ctrl+K)</span>
+          </button>
         )}
 
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-champagne-light text-heading border border-accent/40">
