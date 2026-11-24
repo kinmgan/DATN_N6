@@ -483,6 +483,7 @@ export default function WorkspaceDetailPage() {
           {activeTab === 'documents' ? (
             <section aria-label="Tài liệu và tra cứu DMS" className="h-[640px] overflow-hidden rounded-2xl border border-line bg-surface-elevated">
               <WorkspaceDocumentsTab
+                key={workspaceId}
                 workspaceId={workspaceId}
                 onInspectDocument={(payload) =>
                   setSidePanelTarget({ kind: 'DOCUMENT_CHUNK', ...payload })
@@ -491,7 +492,7 @@ export default function WorkspaceDetailPage() {
             </section>
           ) : activeTab === 'external' ? (
             <section aria-label="Tra cứu CIC và T24" className="h-[640px] overflow-hidden rounded-2xl border border-line bg-surface-elevated">
-              <DirectExternalQueryTab workspaceId={workspaceId} />
+              <DirectExternalQueryTab key={workspaceId} workspaceId={workspaceId} />
             </section>
           ) : activeTab === 'threads' ? (
             <section aria-label="Danh sách cuộc trò chuyện" className="space-y-3">

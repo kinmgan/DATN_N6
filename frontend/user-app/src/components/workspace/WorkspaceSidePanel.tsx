@@ -93,6 +93,7 @@ export function WorkspaceSidePanel({
 
         <div className={activeTab === 'documents' ? 'min-h-0 flex-1' : 'hidden'}>
           <WorkspaceDocumentsTab
+            key={workspaceId}
             workspaceId={workspaceId}
             onInspectDocument={(payload) => {
               setViewerTarget({ kind: 'DOCUMENT_CHUNK', ...payload })
@@ -101,7 +102,7 @@ export function WorkspaceSidePanel({
           />
         </div>
         <div className={activeTab === 'external' ? 'min-h-0 flex-1' : 'hidden'}>
-          <DirectExternalQueryTab workspaceId={workspaceId} />
+          <DirectExternalQueryTab key={workspaceId} workspaceId={workspaceId} />
         </div>
       </div>
 
