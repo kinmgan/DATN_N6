@@ -1566,3 +1566,12 @@ async def test_agent_loop_and_service_end_to_end_with_5_tools_and_polymorphic_db
     assert ref_ext.external_query_record_id == cic_record_id
     assert ref_ext.document_chunk_id is None
 
+    # Xác nhận sự kiện SSE final trả về TurnOut có trường evidences đã được làm giàu (UC-07)
+    final_turn_payload = events[-1]["turn"]
+    assert len(final_turn_payload["evidences"]) == 1
+    ev_payload = final_turn_payload["evidences"][0]
+    assert ev_payload["confidence_score"] == 0.99
+    assert len(ev_payload["citations"]) == 2
+    cit_types = {c["source_type"] for c in ev_payload["citations"]}
+    assert cit_types == {"DOCUMENT_CHUNK", "EXTERNAL_RECORD"}
+

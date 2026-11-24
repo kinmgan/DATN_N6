@@ -20,6 +20,7 @@ from app.modules.conversation.dtos.conversation import (
     FeedbackCreate,
     ThreadCreate,
     ThreadDetailOut,
+    ThreadUpdate,
     TurnCreate,
 )
 from app.modules.conversation.models import (
@@ -467,6 +468,9 @@ async def test_stream_turn_branches_and_cancel(monkeypatch: pytest.MonkeyPatch):
     assert run_id_str is not None
     assert events_inv[-1]["turn"]["status"] == "COMPLETED"
     assert events_inv[-1]["turn"]["investigation_run_id"] == run_id_str
+    assert events_inv[-1]["turn"]["run_status"] == "COMPLETED"
+    assert events_inv[-1]["turn"]["termination_reason"] == "ANSWERED_FROM_CONTEXT"
+    assert events_inv[-1]["turn"]["iteration_steps"] == 1
     run_obj = runs_db[uuid.UUID(run_id_str)]
     assert run_obj.status == RunStatus.COMPLETED
     assert run_obj.iteration_steps == 1
@@ -808,4 +812,452 @@ async def test_service_bookmark_and_feedback_uc08_uc09(monkeypatch: pytest.Monke
     with pytest.raises(NotFoundError):
         await svc.delete_feedback(ws_id, uuid.uuid4(), turn_id, user_id)
 
+
+@pytest.mark.asyncio
+async def test_service_update_thread_and_turn_out_run_enrichment(monkeypatch: pytest.MonkeyPatch):
+    from app.core.enums import RunStatus, TerminationReason
+    from app.modules.investigation.models import InvestigationRun
+    from app.modules.investigation.repositories.investigation_repository import (
+        InvestigationRunRepository,
+    )
+
+    session = AsyncMock()
+    svc = ConversationService(session)
+
+    ws_id = uuid.uuid4()
+    thread_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    now = datetime.now(UTC)
+
+    # 1. DTO ThreadUpdate validation
+    with pytest.raises(ValidationError):
+        ThreadUpdate(title="")
+
+    # 2. update_thread: thread không tồn tại hoặc không thuộc workspace -> NotFoundError
+    svc.threads.get_by_id_and_workspace = AsyncMock(return_value=None)
+    with pytest.raises(NotFoundError):
+        await svc.update_thread(ws_id, thread_id, ThreadUpdate(title="Tiêu đề mới"))
+
+    # 3. update_thread: tiêu đề chỉ chứa khoảng trắng -> BadRequestError
+    thread_obj = ConversationThread(
+        thread_id=thread_id,
+        workspace_id=ws_id,
+        title="Tiêu đề cũ",
+        created_at=now,
+        updated_at=now,
+    )
+    svc.threads.get_by_id_and_workspace = AsyncMock(return_value=thread_obj)
+    with pytest.raises(BadRequestError):
+        await svc.update_thread(ws_id, thread_id, ThreadUpdate(title="   \t\n  "))
+
+    # 4. update_thread: thành công -> trim khoảng trắng, cập nhật title và updated_at
+    async def fake_update_thread(obj: ConversationThread, **values):
+        for k, v in values.items():
+            setattr(obj, k, v)
+        return obj
+
+    svc.threads.update = AsyncMock(side_effect=fake_update_thread)
+    updated_out = await svc.update_thread(
+        ws_id, thread_id, ThreadUpdate(title="  Thẩm định BCTC & CIC Quý 4  ")
+    )
+    assert updated_out.thread_id == thread_id
+    assert updated_out.workspace_id == ws_id
+    assert updated_out.title == "Thẩm định BCTC & CIC Quý 4"
+
+    # 5. get_thread_detail: làm giàu run_status, termination_reason, iteration_steps trên TurnOut
+    run_id_1 = uuid.uuid4()
+    run_id_2 = uuid.uuid4()
+    turn_with_run = InteractionTurn(
+        turn_id=uuid.uuid4(),
+        thread_id=thread_id,
+        user_id=user_id,
+        investigation_run_id=run_id_1,
+        user_query="Đối chiếu dư nợ CIC và BCTC?",
+        final_answer="Dư nợ khớp.",
+        status=TurnStatus.COMPLETED,
+        created_at=now,
+    )
+    turn_with_limit_run = InteractionTurn(
+        turn_id=uuid.uuid4(),
+        thread_id=thread_id,
+        user_id=user_id,
+        investigation_run_id=run_id_2,
+        user_query="Tìm hợp đồng thế chấp phụ lục 9?",
+        final_answer="Thiếu tài liệu.",
+        status=TurnStatus.COMPLETED,
+        created_at=now,
+    )
+    turn_chitchat = InteractionTurn(
+        turn_id=uuid.uuid4(),
+        thread_id=thread_id,
+        user_id=user_id,
+        investigation_run_id=None,
+        user_query="Cảm ơn bạn",
+        final_answer="Rất vui được hỗ trợ!",
+        status=TurnStatus.COMPLETED,
+        created_at=now,
+    )
+
+    svc.turns.list_by_thread = AsyncMock(
+        return_value=[turn_with_run, turn_with_limit_run, turn_chitchat]
+    )
+    svc.bookmarks.map_by_turn_ids_for_user = AsyncMock(return_value={})
+    svc.feedbacks.map_by_turn_ids_for_user = AsyncMock(return_value={})
+
+    fake_runs = {
+        run_id_1: InvestigationRun(
+            run_id=run_id_1,
+            status=RunStatus.COMPLETED,
+            termination_reason=TerminationReason.GOAL_REACHED,
+            iteration_steps=4,
+            model_name="qwen3",
+            created_at=now,
+        ),
+        run_id_2: InvestigationRun(
+            run_id=run_id_2,
+            status=RunStatus.COMPLETED,
+            termination_reason=TerminationReason.INSUFFICIENT_EVIDENCE,
+            iteration_steps=3,
+            model_name="qwen3",
+            created_at=now,
+        ),
+    }
+
+    async def fake_map_by_ids(self, rids):
+        return {rid: fake_runs[rid] for rid in rids if rid in fake_runs}
+
+    monkeypatch.setattr(InvestigationRunRepository, "map_by_ids", fake_map_by_ids)
+
+    detail = await svc.get_thread_detail(ws_id, thread_id, user_id=user_id)
+    assert len(detail.turns) == 3
+
+    assert detail.turns[0].investigation_run_id == run_id_1
+    assert detail.turns[0].run_status == RunStatus.COMPLETED
+    assert detail.turns[0].termination_reason == TerminationReason.GOAL_REACHED
+    assert detail.turns[0].iteration_steps == 4
+
+    assert detail.turns[1].investigation_run_id == run_id_2
+    assert detail.turns[1].run_status == RunStatus.COMPLETED
+    assert detail.turns[1].termination_reason == TerminationReason.INSUFFICIENT_EVIDENCE
+    assert detail.turns[1].iteration_steps == 3
+
+    assert detail.turns[2].investigation_run_id is None
+    assert detail.turns[2].run_status is None
+    assert detail.turns[2].termination_reason is None
+    assert detail.turns[2].iteration_steps is None
+    assert detail.turns[2].evidences == []
+
+
+@pytest.mark.asyncio
+async def test_enrich_runs_for_turns_polymorphic_citations_uc07(monkeypatch: pytest.MonkeyPatch):
+    """Kiểm thử Bước 1.1 -> 1.3 (UC-07):
+    - Làm giàu đa hình `DOCUMENT_CHUNK` (tài liệu WORKSPACE + tài liệu KNOWLEDGE kèm `bounding_boxes`, `page_number`, `paragraph_index`)
+      và `EXTERNAL_RECORD` (`CIC` / `T24` kèm `system_code`, `system_name`, `lookup_key`, `queried_at`, `start_date`, `end_date`).
+    - Tích hợp vào `ConversationService.get_thread_detail` và sự kiện SSE `final` của `InvestigationService.execute_step0_for_turn`.
+    """
+    from datetime import date
+    from types import SimpleNamespace
+
+    from app.core.enums import RunStatus, TerminationReason
+    from app.modules.external_query.models import ExternalQueryRecord
+    from app.modules.investigation.dtos.investigation import BoundingBoxOut
+    from app.modules.investigation.models import (
+        Citation,
+        CitationReference,
+        Evidence,
+        InvestigationRun,
+    )
+    from app.modules.investigation.repositories.investigation_repository import (
+        EvidenceRepository,
+        InvestigationRunRepository,
+    )
+    from app.modules.investigation.services.investigation_service import (
+        InvestigationService,
+    )
+    from app.modules.knowledge.models import DocumentChunk
+
+    ws_id = uuid.uuid4()
+    thread_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    run_id = uuid.uuid4()
+    now = datetime.now(UTC)
+
+    # 1. Kiểm thử BoundingBoxOut schema
+    bbox = BoundingBoxOut(
+        page=3,
+        x0=72.0,
+        y0=215.4,
+        x1=523.8,
+        y1=298.1,
+        page_width=595.28,
+        page_height=841.89,
+        type="table",
+    )
+    assert bbox.page == 3
+    assert bbox.x0 == 72.0
+    assert bbox.page_width == 595.28
+
+    # 2. Chuẩn bị dữ liệu giả lập cho 2 DocumentChunk (1 WORKSPACE, 1 KNOWLEDGE) và 1 ExternalQueryRecord (CIC)
+    ws_chunk_id = uuid.uuid4()
+    ws_content_id = uuid.uuid4()
+    ws_doc_id = uuid.uuid4()
+
+    kb_chunk_id = uuid.uuid4()
+    kb_content_id = uuid.uuid4()
+    kb_doc_id = uuid.uuid4()
+
+    cic_record_id = uuid.uuid4()
+
+    ws_chunk = DocumentChunk(
+        chunk_id=ws_chunk_id,
+        content_id=ws_content_id,
+        chunk_text="Tổng nợ vay ngắn hạn và dài hạn tại ngày 31/12/2025 là 150 tỷ đồng.",
+        page_number=8,
+        paragraph_index=2,
+        bounding_boxes=[
+            {
+                "page": 8,
+                "x0": 64.5,
+                "y0": 180.0,
+                "x1": 530.2,
+                "y1": 240.5,
+                "page_width": 595.28,
+                "page_height": 841.89,
+            }
+        ],
+    )
+    kb_chunk = DocumentChunk(
+        chunk_id=kb_chunk_id,
+        content_id=kb_content_id,
+        chunk_text="Tỷ lệ LTV tối đa đối với bất động sản khu công nghiệp là 70%.",
+        page_number=14,
+        paragraph_index=1,
+        bounding_boxes=[
+            {
+                "page": 14,
+                "x0": 70.0,
+                "y0": 310.0,
+                "x1": 510.0,
+                "y1": 360.0,
+                "page_width": 595.28,
+                "page_height": 841.89,
+            }
+        ],
+    )
+
+    ev_id = uuid.uuid4()
+    cit_ws_id = uuid.uuid4()
+    cit_kb_id = uuid.uuid4()
+    cit_cic_id = uuid.uuid4()
+
+    cit_ws = Citation(
+        citation_id=cit_ws_id,
+        evidence_id=ev_id,
+        quote_snippet="Tổng nợ vay ngắn hạn và dài hạn là 150 tỷ đồng.",
+    )
+    cit_ws.reference = CitationReference(
+        source_id=uuid.uuid4(),
+        citation_id=cit_ws_id,
+        document_chunk_id=ws_chunk_id,
+        external_query_record_id=None,
+    )
+
+    cit_kb = Citation(
+        citation_id=cit_kb_id,
+        evidence_id=ev_id,
+        quote_snippet="Tỷ lệ LTV tối đa là 70%.",
+    )
+    cit_kb.reference = CitationReference(
+        source_id=uuid.uuid4(),
+        citation_id=cit_kb_id,
+        document_chunk_id=kb_chunk_id,
+        external_query_record_id=None,
+    )
+
+    cit_cic = Citation(
+        citation_id=cit_cic_id,
+        evidence_id=ev_id,
+        quote_snippet="Báo cáo CIC (MST 0101234567): Tổng dư nợ 210 tỷ đồng, Nhóm nợ 1.",
+    )
+    cit_cic.reference = CitationReference(
+        source_id=uuid.uuid4(),
+        citation_id=cit_cic_id,
+        document_chunk_id=None,
+        external_query_record_id=cic_record_id,
+    )
+
+    ev_obj = Evidence(
+        evidence_id=ev_id,
+        run_id=run_id,
+        extracted_content="Dư nợ CIC (210 tỷ) chênh lệch 60 tỷ so với BCTC (150 tỷ); LTV tuân thủ ngưỡng 70%.",
+        reasoning_notes="Đối chiếu BCTC trang 8, Quy định trang 14 và CIC.",
+        confidence_score=0.97,
+    )
+    ev_obj.citations = [cit_ws, cit_kb, cit_cic]
+
+    run_obj = InvestigationRun(
+        run_id=run_id,
+        status=RunStatus.COMPLETED,
+        termination_reason=TerminationReason.GOAL_REACHED,
+        iteration_steps=3,
+        model_name="qwen3",
+        created_at=now,
+    )
+
+    async def fake_map_runs(self, rids):
+        return {run_id: run_obj} if run_id in rids else {}
+
+    async def fake_list_evidences_by_runs(self, rids):
+        return [ev_obj] if run_id in rids else []
+
+    monkeypatch.setattr(InvestigationRunRepository, "map_by_ids", fake_map_runs)
+    monkeypatch.setattr(
+        EvidenceRepository, "list_by_run_ids_with_citations", fake_list_evidences_by_runs
+    )
+
+    class _DummyScalars:
+        def __init__(self, items):
+            self._items = items
+
+        def all(self):
+            return self._items
+
+    class _DummyExecResult:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def all(self):
+            return self._rows
+
+    cic_record_obj = ExternalQueryRecord(
+        record_id=cic_record_id,
+        workspace_id=ws_id,
+        external_source_system_id=uuid.uuid4(),
+        run_id=run_id,
+        lookup_key="0101234567",
+        response_status="SUCCESS",
+        queried_at=now,
+        start_date=date(2025, 1, 1),
+        end_date=date(2025, 12, 31),
+    )
+
+    session = AsyncMock()
+    session.scalars = AsyncMock(return_value=_DummyScalars([ws_chunk, kb_chunk]))
+    session.execute = AsyncMock(
+        side_effect=[
+            # Query 1: SourceDocument (WORKSPACE)
+            _DummyExecResult(
+                [
+                    SimpleNamespace(
+                        content_id=ws_content_id,
+                        doc_id=ws_doc_id,
+                        doc_title="BCTC Kiểm toán 2025.pdf",
+                        document_type="BCTC",
+                    )
+                ]
+            ),
+            # Query 2: KnowledgeDocumentVersion (KNOWLEDGE)
+            _DummyExecResult(
+                [
+                    SimpleNamespace(
+                        content_id=kb_content_id,
+                        doc_id=kb_doc_id,
+                        doc_title="Quy chế cho vay KHDN 2025.pdf",
+                        category_title="Chính sách tín dụng",
+                    )
+                ]
+            ),
+            # Query 3: ExternalQueryRecord join ExternalSourceSystem
+            _DummyExecResult(
+                [
+                    (
+                        cic_record_obj,
+                        "CIC",
+                        "Trung tâm Thông tin Tín dụng Quốc gia (CIC)",
+                    )
+                ]
+            ),
+        ]
+    )
+
+    svc = ConversationService(session)
+    thread_obj = ConversationThread(
+        thread_id=thread_id,
+        workspace_id=ws_id,
+        title="Đối chiếu đa nguồn UC-07",
+        created_at=now,
+        updated_at=now,
+    )
+    turn_obj = InteractionTurn(
+        turn_id=uuid.uuid4(),
+        thread_id=thread_id,
+        user_id=user_id,
+        investigation_run_id=run_id,
+        user_query="Đối chiếu dư nợ và quy định LTV?",
+        final_answer="Đã đối chiếu đầy đủ [1], [2], [3].",
+        status=TurnStatus.COMPLETED,
+        created_at=now,
+    )
+    svc.threads.get_by_id_and_workspace = AsyncMock(return_value=thread_obj)
+    svc.turns.list_by_thread = AsyncMock(return_value=[turn_obj])
+    svc.bookmarks.map_by_turn_ids_for_user = AsyncMock(return_value={})
+    svc.feedbacks.map_by_turn_ids_for_user = AsyncMock(return_value={})
+
+    detail = await svc.get_thread_detail(ws_id, thread_id, user_id=user_id)
+    assert len(detail.turns) == 1
+    t_out = detail.turns[0]
+    assert t_out.run_status == RunStatus.COMPLETED
+    assert t_out.termination_reason == TerminationReason.GOAL_REACHED
+    assert t_out.iteration_steps == 3
+    assert len(t_out.evidences) == 1
+
+    ev_out = t_out.evidences[0]
+    assert ev_out.evidence_id == ev_id
+    assert ev_out.run_id == run_id
+    assert ev_out.confidence_score == 0.97
+    assert len(ev_out.citations) == 3
+
+    # Trích dẫn 1: Tài liệu Hồ sơ vay (WORKSPACE)
+    c0 = ev_out.citations[0]
+    assert c0.source_type == "DOCUMENT_CHUNK"
+    assert c0.chunk_id == ws_chunk_id
+    assert c0.content_id == ws_content_id
+    assert c0.doc_id == ws_doc_id
+    assert c0.doc_title == "BCTC Kiểm toán 2025.pdf"
+    assert c0.document_type == "BCTC"
+    assert c0.source_scope == "WORKSPACE"
+    assert c0.page_number == 8
+    assert c0.paragraph_index == 2
+    assert c0.bounding_boxes is not None and c0.bounding_boxes[0]["x0"] == 64.5
+    assert "150 tỷ đồng" in (c0.chunk_text or "")
+
+    # Trích dẫn 2: Văn bản Quy định nội bộ (KNOWLEDGE)
+    c1 = ev_out.citations[1]
+    assert c1.source_type == "DOCUMENT_CHUNK"
+    assert c1.chunk_id == kb_chunk_id
+    assert c1.content_id == kb_content_id
+    assert c1.doc_id == kb_doc_id
+    assert c1.doc_title == "Quy chế cho vay KHDN 2025.pdf"
+    assert c1.document_type == "Chính sách tín dụng"
+    assert c1.source_scope == "KNOWLEDGE"
+    assert c1.page_number == 14
+    assert c1.paragraph_index == 1
+    assert c1.bounding_boxes is not None and c1.bounding_boxes[0]["page"] == 14
+
+    # Trích dẫn 3: Bản ghi Hệ thống ngoài (EXTERNAL_RECORD - CIC)
+    c2 = ev_out.citations[2]
+    assert c2.source_type == "EXTERNAL_RECORD"
+    assert c2.external_query_record_id == cic_record_id
+    assert c2.system_code == "CIC"
+    assert c2.system_name == "Trung tâm Thông tin Tín dụng Quốc gia (CIC)"
+    assert c2.lookup_key == "0101234567"
+    assert c2.response_status == "SUCCESS"
+    assert c2.queried_at == now
+    assert c2.start_date == date(2025, 1, 1)
+    assert c2.end_date == date(2025, 12, 31)
+    assert c2.chunk_id is None
+
+    # Kiểm tra gọi trực tiếp InvestigationService().enrich_runs_for_turns với danh sách rỗng
+    inv_svc = InvestigationService()
+    assert await inv_svc.enrich_runs_for_turns(ws_id, [], session=session) == {}
 

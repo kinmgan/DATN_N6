@@ -6,12 +6,23 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from app.api.schemas import ORMModel
-from app.core.enums import FeedbackReason, RatingEnum, TurnStatus
+from app.core.enums import (
+    FeedbackReason,
+    RatingEnum,
+    RunStatus,
+    TerminationReason,
+    TurnStatus,
+)
+from app.modules.investigation.dtos.investigation import EnrichedEvidenceOut
 
 
 class ThreadCreate(BaseModel):
     title: str | None = Field(default=None, max_length=500)
     initial_query: str | None = Field(default=None, max_length=10000)
+
+
+class ThreadUpdate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=500)
 
 
 class TurnCreate(BaseModel):
@@ -74,6 +85,10 @@ class TurnOut(ORMModel):
     final_answer: str | None
     status: TurnStatus
     created_at: datetime
+    run_status: RunStatus | None = None
+    termination_reason: TerminationReason | None = None
+    iteration_steps: int | None = None
+    evidences: list[EnrichedEvidenceOut] = Field(default_factory=list)
     bookmark: BookmarkOut | None = None
     feedback: FeedbackOut | None = None
 

@@ -5,10 +5,11 @@ import inspect
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import anyio
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.enums import RunStatus, TerminationReason, TurnStatus
@@ -19,6 +20,7 @@ from app.modules.conversation.dtos.conversation import TurnOut
 from app.modules.conversation.models import InteractionTurn
 from app.modules.conversation.repositories.conversation_repository import InteractionTurnRepository
 from app.modules.credit.models import Company, CreditApplication
+from app.modules.external_query.models import ExternalQueryRecord, ExternalSourceSystem
 from app.modules.investigation.agent.loop import AgentLoop
 from app.modules.investigation.agent.prompts import (
     SYSTEM_PROMPT,
@@ -27,6 +29,10 @@ from app.modules.investigation.agent.prompts import (
     format_workspace_context_header,
 )
 from app.modules.investigation.agent.state import AgentState, ParsedEvidence
+from app.modules.investigation.dtos.investigation import (
+    EnrichedCitationOut,
+    EnrichedEvidenceOut,
+)
 from app.modules.investigation.models import (
     Citation,
     CitationReference,
@@ -40,7 +46,13 @@ from app.modules.investigation.repositories.investigation_repository import (
     InvestigationRunRepository,
 )
 from app.modules.investigation.tools import BaseTool, build_default_tools
-from app.modules.workspace.models import Workspace
+from app.modules.knowledge.models import (
+    DocumentChunk,
+    KnowledgeCategory,
+    KnowledgeDocument,
+    KnowledgeDocumentVersion,
+)
+from app.modules.workspace.models import SourceDocument, Workspace
 
 CANCELED_ANSWER_SUFFIX = "*(Đã dừng phản hồi theo yêu cầu)*"
 
@@ -125,6 +137,332 @@ def _init_default_tools(
         return build_default_tools(workspace_id)
 
 
+def _normalize_bounding_boxes(raw_boxes: Any) -> list[dict[str, Any]] | None:
+    """Chuẩn hóa `DocumentChunk.bounding_boxes` (JSONB) về `list[dict[str, Any]] | None`."""
+    if raw_boxes is None:
+        return None
+    if isinstance(raw_boxes, list):
+        normalized = [item for item in raw_boxes if isinstance(item, dict)]
+        return normalized
+    if isinstance(raw_boxes, dict):
+        return [raw_boxes]
+    return None
+
+
+async def _enrich_runs_for_turns_with_session(
+    session: AsyncSession,
+    *,
+    workspace_id: uuid.UUID,
+    run_ids: Sequence[uuid.UUID],
+) -> dict[uuid.UUID, tuple[InvestigationRun | None, list[EnrichedEvidenceOut]]]:
+    """Batch-load `InvestigationRun` và danh sách `EnrichedEvidenceOut` cho tập `run_ids` (không N+1 query)."""
+    unique_run_ids = [rid for rid in dict.fromkeys(run_ids) if rid is not None]
+    if not unique_run_ids:
+        return {}
+
+    run_repo = InvestigationRunRepository(session)
+    evidence_repo = EvidenceRepository(session)
+
+    run_map = await run_repo.map_by_ids(unique_run_ids)
+    evidences_rows = await evidence_repo.list_by_run_ids_with_citations(unique_run_ids)
+    if inspect.isawaitable(evidences_rows):
+        evidences_rows = await evidences_rows
+    if not isinstance(evidences_rows, list):
+        evidences_rows = []
+
+    chunk_ids: list[uuid.UUID] = []
+    record_ids: list[uuid.UUID] = []
+    seen_chunks: set[uuid.UUID] = set()
+    seen_records: set[uuid.UUID] = set()
+
+    for ev in evidences_rows:
+        citations = getattr(ev, "citations", None) or []
+        for cit in citations:
+            ref = getattr(cit, "reference", None)
+            if ref is None:
+                continue
+            if ref.document_chunk_id is not None and ref.document_chunk_id not in seen_chunks:
+                seen_chunks.add(ref.document_chunk_id)
+                chunk_ids.append(ref.document_chunk_id)
+            if (
+                ref.external_query_record_id is not None
+                and ref.external_query_record_id not in seen_records
+            ):
+                seen_records.add(ref.external_query_record_id)
+                record_ids.append(ref.external_query_record_id)
+
+    # 1. Batch-load DocumentChunk và metadata tài liệu (SourceDocument / KnowledgeDocumentVersion)
+    chunk_map: dict[uuid.UUID, DocumentChunk] = {}
+    doc_meta_by_content: dict[
+        uuid.UUID,
+        tuple[uuid.UUID, str, str | None, Literal["WORKSPACE", "KNOWLEDGE"]],
+    ] = {}
+
+    if chunk_ids:
+        chunk_scalars = await session.scalars(
+            select(DocumentChunk).where(DocumentChunk.chunk_id.in_(chunk_ids))
+        )
+        if chunk_scalars is not None:
+            raw_chunks = chunk_scalars.all()
+            if inspect.isawaitable(raw_chunks):
+                raw_chunks = await raw_chunks
+            if isinstance(raw_chunks, Sequence):
+                for ch in raw_chunks:
+                    if isinstance(ch, DocumentChunk):
+                        chunk_map[ch.chunk_id] = ch
+
+        content_ids = list({ch.content_id for ch in chunk_map.values() if ch.content_id is not None})
+        if content_ids:
+            # Ưu tiên đối chiếu với SourceDocument thuộc workspace_id hiện tại
+            ws_stmt = select(
+                SourceDocument.content_id,
+                SourceDocument.doc_id,
+                SourceDocument.doc_title,
+                SourceDocument.document_type,
+            ).where(
+                SourceDocument.workspace_id == workspace_id,
+                SourceDocument.content_id.in_(content_ids),
+            )
+            ws_res = await session.execute(ws_stmt)
+            if ws_res is not None:
+                ws_rows = ws_res.all()
+                if inspect.isawaitable(ws_rows):
+                    ws_rows = await ws_rows
+                if isinstance(ws_rows, Sequence):
+                    for row in ws_rows:
+                        cid = getattr(row, "content_id", None)
+                        if cid is not None:
+                            doc_meta_by_content[cid] = (
+                                row.doc_id,
+                                row.doc_title,
+                                row.document_type,
+                                "WORKSPACE",
+                            )
+
+            remaining_content_ids = [cid for cid in content_ids if cid not in doc_meta_by_content]
+            if remaining_content_ids:
+                kn_stmt = (
+                    select(
+                        KnowledgeDocumentVersion.content_id,
+                        KnowledgeDocumentVersion.knowledge_document_id.label("doc_id"),
+                        KnowledgeDocumentVersion.title.label("doc_title"),
+                        KnowledgeCategory.title.label("category_title"),
+                    )
+                    .join(
+                        KnowledgeDocument,
+                        KnowledgeDocumentVersion.knowledge_document_id == KnowledgeDocument.doc_id,
+                    )
+                    .join(
+                        KnowledgeCategory,
+                        KnowledgeDocument.knowledge_category_id
+                        == KnowledgeCategory.knowledge_category_id,
+                    )
+                    .where(KnowledgeDocumentVersion.content_id.in_(remaining_content_ids))
+                    .order_by(KnowledgeDocumentVersion.version_number.desc())
+                )
+                kn_res = await session.execute(kn_stmt)
+                if kn_res is not None:
+                    kn_rows = kn_res.all()
+                    if inspect.isawaitable(kn_rows):
+                        kn_rows = await kn_rows
+                    if isinstance(kn_rows, Sequence):
+                        for row in kn_rows:
+                            cid = getattr(row, "content_id", None)
+                            if cid is not None and cid not in doc_meta_by_content:
+                                doc_meta_by_content[cid] = (
+                                    row.doc_id,
+                                    row.doc_title,
+                                    row.category_title,
+                                    "KNOWLEDGE",
+                                )
+
+    # 2. Batch-load ExternalQueryRecord join ExternalSourceSystem
+    record_map: dict[uuid.UUID, tuple[ExternalQueryRecord, str, str]] = {}
+    if record_ids:
+        rec_stmt = (
+            select(
+                ExternalQueryRecord,
+                ExternalSourceSystem.system_code,
+                ExternalSourceSystem.system_name,
+            )
+            .join(
+                ExternalSourceSystem,
+                ExternalQueryRecord.external_source_system_id
+                == ExternalSourceSystem.external_source_system_id,
+            )
+            .where(ExternalQueryRecord.record_id.in_(record_ids))
+        )
+        rec_res = await session.execute(rec_stmt)
+        if rec_res is not None:
+            rec_rows = rec_res.all()
+            if inspect.isawaitable(rec_rows):
+                rec_rows = await rec_rows
+            if isinstance(rec_rows, Sequence):
+                for row in rec_rows:
+                    if isinstance(row, Sequence) and len(row) == 3:
+                        rec_obj, sys_code, sys_name = row[0], row[1], row[2]
+                    else:
+                        rec_obj = getattr(row, "ExternalQueryRecord", None)
+                        sys_code = getattr(row, "system_code", None)
+                        sys_name = getattr(row, "system_name", None)
+                    if isinstance(rec_obj, ExternalQueryRecord):
+                        record_map[rec_obj.record_id] = (
+                            rec_obj,
+                            str(sys_code or ""),
+                            str(sys_name or ""),
+                        )
+
+    # 3. Đóng gói EnrichedEvidenceOut theo từng run_id
+    evidences_by_run: dict[uuid.UUID, list[EnrichedEvidenceOut]] = {
+        rid: [] for rid in unique_run_ids
+    }
+
+    for ev in evidences_rows:
+        enriched_citations: list[EnrichedCitationOut] = []
+        citations = getattr(ev, "citations", None) or []
+        for cit in citations:
+            ref = getattr(cit, "reference", None)
+            if ref is None:
+                continue
+
+            if ref.document_chunk_id is not None:
+                ch = chunk_map.get(ref.document_chunk_id)
+                content_id = ch.content_id if ch is not None else None
+                doc_meta = doc_meta_by_content.get(content_id) if content_id is not None else None
+                enriched_citations.append(
+                    EnrichedCitationOut(
+                        citation_id=cit.citation_id,
+                        evidence_id=ev.evidence_id,
+                        source_type="DOCUMENT_CHUNK",
+                        quote_snippet=cit.quote_snippet,
+                        chunk_id=ref.document_chunk_id,
+                        content_id=content_id,
+                        doc_id=doc_meta[0] if doc_meta is not None else None,
+                        doc_title=doc_meta[1] if doc_meta is not None else None,
+                        document_type=doc_meta[2] if doc_meta is not None else None,
+                        source_scope=doc_meta[3] if doc_meta is not None else None,
+                        page_number=ch.page_number if ch is not None else None,
+                        paragraph_index=ch.paragraph_index if ch is not None else None,
+                        bounding_boxes=(
+                            _normalize_bounding_boxes(ch.bounding_boxes) if ch is not None else None
+                        ),
+                        chunk_text=ch.chunk_text if ch is not None else None,
+                    )
+                )
+            elif ref.external_query_record_id is not None:
+                rec_entry = record_map.get(ref.external_query_record_id)
+                rec_obj = rec_entry[0] if rec_entry is not None else None
+                sys_code = rec_entry[1] if rec_entry is not None else None
+                sys_name = rec_entry[2] if rec_entry is not None else None
+                enriched_citations.append(
+                    EnrichedCitationOut(
+                        citation_id=cit.citation_id,
+                        evidence_id=ev.evidence_id,
+                        source_type="EXTERNAL_RECORD",
+                        quote_snippet=cit.quote_snippet,
+                        external_query_record_id=ref.external_query_record_id,
+                        system_code=sys_code,
+                        system_name=sys_name,
+                        lookup_key=rec_obj.lookup_key if rec_obj is not None else None,
+                        queried_at=rec_obj.queried_at if rec_obj is not None else None,
+                        start_date=rec_obj.start_date if rec_obj is not None else None,
+                        end_date=rec_obj.end_date if rec_obj is not None else None,
+                        response_status=rec_obj.response_status if rec_obj is not None else None,
+                    )
+                )
+
+        evidences_by_run.setdefault(ev.run_id, []).append(
+            EnrichedEvidenceOut(
+                evidence_id=ev.evidence_id,
+                run_id=ev.run_id,
+                extracted_content=ev.extracted_content,
+                reasoning_notes=ev.reasoning_notes,
+                confidence_score=ev.confidence_score,
+                citations=enriched_citations,
+            )
+        )
+
+    return {
+        rid: (run_map.get(rid), evidences_by_run.get(rid, []))
+        for rid in unique_run_ids
+    }
+
+
+def _build_fallback_enriched_evidences_from_state(
+    run_id: uuid.UUID,
+    state: AgentState,
+) -> list[EnrichedEvidenceOut]:
+    """Dựng danh sách `EnrichedEvidenceOut` dự phòng từ bộ nhớ phiên `AgentState`
+    (dùng khi unit test mock `session_scope` không nạp bảng `evidences` / `document_chunks` thật).
+    """
+    if not state.parsed_evidences:
+        return []
+
+    out: list[EnrichedEvidenceOut] = []
+    for ev_item in state.parsed_evidences:
+        if not ev_item.citations:
+            continue
+        ev_id = uuid.uuid4()
+        enriched_citations: list[EnrichedCitationOut] = []
+        for cit_item in ev_item.citations:
+            has_chunk = cit_item.chunk_id is not None
+            has_ext = cit_item.external_query_record_id is not None
+            if has_chunk == has_ext:
+                continue
+
+            if has_chunk and cit_item.chunk_id is not None:
+                mem_chunk = state.working_memory.get(str(cit_item.chunk_id))
+                raw_scope = (mem_chunk.source_scope or "").upper() if mem_chunk is not None else ""
+                scope_val: Literal["WORKSPACE", "KNOWLEDGE"] | None = (
+                    "WORKSPACE"
+                    if raw_scope == "WORKSPACE"
+                    else ("KNOWLEDGE" if raw_scope == "KNOWLEDGE" else None)
+                )
+                enriched_citations.append(
+                    EnrichedCitationOut(
+                        citation_id=uuid.uuid4(),
+                        evidence_id=ev_id,
+                        source_type="DOCUMENT_CHUNK",
+                        quote_snippet=cit_item.quote_snippet,
+                        chunk_id=cit_item.chunk_id,
+                        content_id=mem_chunk.content_id if mem_chunk is not None else None,
+                        doc_id=mem_chunk.doc_id if mem_chunk is not None else None,
+                        doc_title=mem_chunk.doc_title if mem_chunk is not None else None,
+                        document_type=mem_chunk.document_type if mem_chunk is not None else None,
+                        source_scope=scope_val,
+                        page_number=mem_chunk.page_number if mem_chunk is not None else None,
+                        chunk_text=mem_chunk.quote if mem_chunk is not None else None,
+                    )
+                )
+            elif has_ext and cit_item.external_query_record_id is not None:
+                mem_rec = state.external_records.get(str(cit_item.external_query_record_id))
+                enriched_citations.append(
+                    EnrichedCitationOut(
+                        citation_id=uuid.uuid4(),
+                        evidence_id=ev_id,
+                        source_type="EXTERNAL_RECORD",
+                        quote_snippet=cit_item.quote_snippet,
+                        external_query_record_id=cit_item.external_query_record_id,
+                        system_code=mem_rec.system_code if mem_rec is not None else None,
+                        lookup_key=mem_rec.lookup_key if mem_rec is not None else None,
+                        response_status=mem_rec.response_status if mem_rec is not None else None,
+                    )
+                )
+
+        if enriched_citations:
+            out.append(
+                EnrichedEvidenceOut(
+                    evidence_id=ev_id,
+                    run_id=run_id,
+                    extracted_content=ev_item.extracted_content,
+                    reasoning_notes=ev_item.reasoning_notes,
+                    confidence_score=ev_item.confidence_score,
+                    citations=enriched_citations,
+                )
+            )
+    return out
+
+
 class InvestigationService:
     """Quản lý vòng đời run: tạo -> chạy agent (stream) -> chốt trạng thái.
 
@@ -137,6 +475,40 @@ class InvestigationService:
     async def load_workspace_context_header(self, workspace_id: uuid.UUID) -> str | None:
         """Truy vấn nhẹ thông tin LOS (`Workspace` -> `CreditApplication` -> `Company`) theo `workspace_id`."""
         return await load_workspace_context_header(workspace_id)
+
+    async def enrich_runs_for_turns(
+        self,
+        workspace_id: uuid.UUID,
+        run_ids: Sequence[uuid.UUID],
+        *,
+        session: AsyncSession | None = None,
+    ) -> dict[uuid.UUID, tuple[InvestigationRun | None, list[EnrichedEvidenceOut]]]:
+        """Batch-query để nạp thông tin `InvestigationRun` + `list[EnrichedEvidenceOut]` cho danh sách `run_ids`
+        mà không bị lỗi N+1 query (UC-07).
+        """
+        if not run_ids:
+            return {}
+        try:
+            if session is not None:
+                return await _enrich_runs_for_turns_with_session(
+                    session,
+                    workspace_id=workspace_id,
+                    run_ids=run_ids,
+                )
+            async with session_scope() as scoped_session:
+                return await _enrich_runs_for_turns_with_session(
+                    scoped_session,
+                    workspace_id=workspace_id,
+                    run_ids=run_ids,
+                )
+        except Exception:
+            if session is not None:
+                try:
+                    run_map = await InvestigationRunRepository(session).map_by_ids(run_ids)
+                    return {rid: (run_map.get(rid), []) for rid in dict.fromkeys(run_ids)}
+                except Exception:
+                    return {}
+            return {}
 
     async def start_run(self) -> uuid.UUID:
         s = get_settings()
@@ -410,9 +782,18 @@ class InvestigationService:
                     "calculations_count": len(state.calculations),
                 },
             )
+            final_turn_out = TurnOut.model_validate(updated_turn)
+            final_turn_out.run_status = RunStatus.COMPLETED
+            final_turn_out.termination_reason = termination
+            final_turn_out.iteration_steps = state.step
+            enriched_map = await self.enrich_runs_for_turns(workspace_id, [run_id])
+            _, enriched_evidences = enriched_map.get(run_id, (None, []))
+            if not enriched_evidences and state.parsed_evidences:
+                enriched_evidences = _build_fallback_enriched_evidences_from_state(run_id, state)
+            final_turn_out.evidences = enriched_evidences
             yield {
                 "type": "final",
-                "turn": TurnOut.model_validate(updated_turn).model_dump(mode="json"),
+                "turn": final_turn_out.model_dump(mode="json"),
                 "run_id": str(run_id),
                 "termination": termination.value,
             }

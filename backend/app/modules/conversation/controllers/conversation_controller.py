@@ -18,6 +18,7 @@ from app.modules.conversation.dtos.conversation import (
     ThreadCreate,
     ThreadDetailOut,
     ThreadOut,
+    ThreadUpdate,
     TurnCreate,
     TurnOut,
     WorkspaceBookmarkOut,
@@ -62,6 +63,19 @@ async def get_workspace_thread(
 ):
     return await ConversationService(session).get_thread_detail(
         ws.workspace_id, thread_id, user_id=user.user_id
+    )
+
+
+@router.patch("/threads/{thread_id}", response_model=ThreadOut)
+async def update_workspace_thread(
+    thread_id: uuid.UUID,
+    body: ThreadUpdate,
+    ws: Workspace = Depends(require_workspace_access),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    return await ConversationService(session).update_thread(
+        ws.workspace_id, thread_id, body
     )
 
 

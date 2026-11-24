@@ -22,6 +22,8 @@ from app.modules.conversation.dtos.conversation import (
     FeedbackOut,
     ThreadCreate,
     ThreadDetailOut,
+    ThreadOut,
+    ThreadUpdate,
     TurnCreate,
     TurnOut,
     WorkspaceBookmarkOut,
@@ -137,6 +139,28 @@ class ConversationService:
             turns=turns_out,
         )
 
+    async def update_thread(
+        self,
+        workspace_id: uuid.UUID,
+        thread_id: uuid.UUID,
+        data: ThreadUpdate,
+    ) -> ThreadOut:
+        thread = await self.threads.get_by_id_and_workspace(thread_id, workspace_id)
+        if thread is None:
+            raise NotFoundError(
+                "Luồng hội thoại không tồn tại",
+                details={"thread_id": str(thread_id), "workspace_id": str(workspace_id)},
+            )
+        cleaned_title = data.title.strip()
+        if not cleaned_title:
+            raise BadRequestError("Tiêu đề cuộc trò chuyện không được để trống.")
+        updated_thread = await self.threads.update(
+            thread,
+            title=cleaned_title[:500],
+            updated_at=datetime.now(UTC),
+        )
+        return ThreadOut.model_validate(updated_thread)
+
     async def _get_verified_turn(
         self,
         workspace_id: uuid.UUID,
@@ -181,15 +205,36 @@ class ConversationService:
             )
         turns = await self.turns.list_by_thread(thread_id)
         turn_ids = [t.turn_id for t in turns]
+        run_ids = [
+            t.investigation_run_id
+            for t in turns
+            if t.investigation_run_id is not None
+        ]
         bm_map: dict[uuid.UUID, Any] = {}
         fb_map: dict[uuid.UUID, Any] = {}
+        enriched_runs_map: dict[uuid.UUID, tuple[Any, list[Any]]] = {}
         if user_id is not None and turn_ids:
             bm_map = await self.bookmarks.map_by_turn_ids_for_user(user_id, turn_ids)
             fb_map = await self.feedbacks.map_by_turn_ids_for_user(user_id, turn_ids)
+        if run_ids and self.session is not None:
+            enriched_runs_map = await self.investigation_service.enrich_runs_for_turns(
+                workspace_id,
+                run_ids,
+                session=self.session,
+            )
 
         turns_out: list[TurnOut] = []
         for t in turns:
             t_out = TurnOut.model_validate(t)
+            if t.investigation_run_id is not None:
+                run, enriched_evidences = enriched_runs_map.get(
+                    t.investigation_run_id, (None, [])
+                )
+                if run is not None:
+                    t_out.run_status = run.status
+                    t_out.termination_reason = run.termination_reason
+                    t_out.iteration_steps = run.iteration_steps
+                t_out.evidences = list(enriched_evidences)
             bm = bm_map.get(t.turn_id)
             if bm is not None:
                 t_out.bookmark = BookmarkOut.model_validate(bm)
