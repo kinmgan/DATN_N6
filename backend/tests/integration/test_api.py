@@ -402,11 +402,13 @@ async def test_investigation_step0_and_cancel_lifecycle(client, session, monkeyp
     assert "event: token" in r_stream.text
     assert "event: final" in r_stream.text
 
-    # Xác nhận SharedPrefixPrompt giữa Call 1 và Call 2
+    # Xác nhận SharedPrefixPrompt giữa Call 1 và Call 2 (Call 2 có thể được làm giàu thêm LOS header ở cuối system prompt)
     assert len(fake_llm.calls) == 2
     call1_msgs = fake_llm.calls[0]["messages"]
     call2_msgs = fake_llm.calls[1]["messages"]
-    assert call1_msgs[: len(call2_msgs)] == call2_msgs
+    assert call2_msgs[0]["role"] == "system"
+    assert call2_msgs[0]["content"].startswith(call1_msgs[0]["content"])
+    assert call1_msgs[1 : len(call2_msgs)] == call2_msgs[1:]
 
     # Xác nhận trạng thái trong DB cho cả InteractionTurn và InvestigationRun
     session.expire_all()
@@ -647,6 +649,390 @@ async def test_turns_stream_all_branches_and_cancel_endpoint(client, session, mo
             headers=h_a1,
         )
     ).status_code == 404
+
+
+async def test_uc08_bookmarks_and_uc09_feedbacks_end_to_end(client, session, monkeypatch):
+    import uuid
+
+    from app.core.enums import FeedbackReason, RatingEnum
+    from app.modules.conversation.models import Feedback
+
+    ws = await _setup(session)
+    ws_id = ws.workspace_id
+    a1 = await session.scalar(select(User).where(User.username == "a1"))
+    admin = await session.scalar(select(User).where(User.username == "adm"))
+
+    # Cấp thêm quyền cho chuyên viên a3 trên cùng workspace để kiểm tra cô lập bookmark/feedback theo user_id
+    a3 = User(
+        username="a3",
+        email="a3@x",
+        password_hash=hash_password("pw"),
+        role=UserRole.ANALYST,
+    )
+    session.add(a3)
+    await session.flush()
+    session.add(
+        WorkspaceAssignment(
+            workspace_id=ws_id,
+            admin_id=admin.user_id,
+            analyst_id=a3.user_id,
+            status=AssignmentStatus.ASSIGNED,
+        )
+    )
+
+    # Tạo thêm 1 workspace và thread khác để test chống IDOR chéo workspace/thread
+    other_app = CreditApplication(
+        company_id=ws.credit_application_id,  # dummy reference fallback replaced below
+        requested_amount=2,
+        loan_term_months=12,
+        facility_type="vay hạn mức",
+    )
+    co = await session.scalar(select(Company))
+    other_app.company_id = co.company_id
+    session.add(other_app)
+    await session.flush()
+    other_ws = Workspace(
+        credit_application_id=other_app.application_id,
+        title="WS2",
+        status=WorkspaceStatus.READY,
+    )
+    session.add(other_ws)
+    await session.flush()
+
+    thread1 = ConversationThread(workspace_id=ws_id, title="Luồng thẩm định 1")
+    thread2 = ConversationThread(workspace_id=ws_id, title="Luồng thẩm định 2")
+    other_ws_thread = ConversationThread(
+        workspace_id=other_ws.workspace_id, title="Luồng của WS khác"
+    )
+    session.add_all([thread1, thread2, other_ws_thread])
+    await session.flush()
+
+    completed_turn = InteractionTurn(
+        thread_id=thread1.thread_id,
+        user_id=a1.user_id,
+        user_query="Tỷ lệ thanh toán hiện hành năm 2024 là bao nhiêu?",
+        final_answer="Tỷ lệ thanh toán hiện hành năm 2024 đạt 1.45 lần.",
+        status=TurnStatus.COMPLETED,
+    )
+    oos_turn = InteractionTurn(
+        thread_id=thread1.thread_id,
+        user_id=a1.user_id,
+        user_query="Thời tiết hôm nay?",
+        final_answer="Câu hỏi nằm ngoài phạm vi thẩm định tín dụng.",
+        status=TurnStatus.OUT_OF_SCOPE,
+    )
+    processing_turn = InteractionTurn(
+        thread_id=thread1.thread_id,
+        user_id=a1.user_id,
+        user_query="Đang xử lý...",
+        status=TurnStatus.PROCESSING,
+    )
+    canceled_turn = InteractionTurn(
+        thread_id=thread1.thread_id,
+        user_id=a1.user_id,
+        user_query="Đã hủy...",
+        status=TurnStatus.CANCELED,
+    )
+    failed_turn = InteractionTurn(
+        thread_id=thread1.thread_id,
+        user_id=a1.user_id,
+        user_query="Bị lỗi...",
+        status=TurnStatus.FAILED,
+    )
+    turn_in_thread2 = InteractionTurn(
+        thread_id=thread2.thread_id,
+        user_id=a1.user_id,
+        user_query="Câu hỏi ở thread 2",
+        final_answer="Trả lời ở thread 2",
+        status=TurnStatus.COMPLETED,
+    )
+    session.add_all(
+        [
+            completed_turn,
+            oos_turn,
+            processing_turn,
+            canceled_turn,
+            failed_turn,
+            turn_in_thread2,
+        ]
+    )
+    await session.commit()
+
+    thread1_id = thread1.thread_id
+    other_ws_thread_id = other_ws_thread.thread_id
+    a1_id = a1.user_id
+    completed_turn_id = completed_turn.turn_id
+    oos_turn_id = oos_turn.turn_id
+    processing_turn_id = processing_turn.turn_id
+    canceled_turn_id = canceled_turn.turn_id
+    failed_turn_id = failed_turn.turn_id
+    turn_in_thread2_id = turn_in_thread2.turn_id
+
+    h_a1 = await _login(client, "a1")
+    h_a2 = await _login(client, "a2")  # Chuyên viên không thuộc workspace -> 403
+    h_a3 = await _login(client, "a3")  # Chuyên viên cùng thuộc workspace
+
+    bm_url = (
+        f"/api/v1/workspaces/{ws_id}/threads/{thread1_id}"
+        f"/turns/{completed_turn_id}/bookmark"
+    )
+    fb_url = (
+        f"/api/v1/workspaces/{ws_id}/threads/{thread1_id}"
+        f"/turns/{completed_turn_id}/feedback"
+    )
+    thread_detail_url = f"/api/v1/workspaces/{ws_id}/threads/{thread1_id}"
+    ws_bookmarks_url = f"/api/v1/workspaces/{ws_id}/bookmarks"
+
+    # =========================================================================
+    # 1. KỊCH BẢN UC-08 (BOOKMARKS CRUD & ISOLATION)
+    # =========================================================================
+    # 1.1 Tạo bookmark mới kèm note -> 200 OK
+    r_bm_create = await client.put(
+        bm_url, json={"note": "  Số liệu thanh khoản cần lưu ý  "}, headers=h_a1
+    )
+    assert r_bm_create.status_code == 200, r_bm_create.text
+    bm_created = r_bm_create.json()
+    first_bm_id = bm_created["bookmark_id"]
+    assert bm_created["turn_id"] == str(completed_turn_id)
+    assert bm_created["user_id"] == str(a1_id)
+    assert bm_created["note"] == "Số liệu thanh khoản cần lưu ý"
+
+    # 1.2 Gọi lại PUT .../bookmark trên cùng (user_id, turn_id) -> Upsert giữ nguyên bookmark_id
+    r_bm_update = await client.put(
+        bm_url, json={"note": "Đã đối chiếu khớp BCTC kiểm toán 2024"}, headers=h_a1
+    )
+    assert r_bm_update.status_code == 200
+    bm_updated = r_bm_update.json()
+    assert bm_updated["bookmark_id"] == first_bm_id
+    assert bm_updated["note"] == "Đã đối chiếu khớp BCTC kiểm toán 2024"
+
+    # 1.3 Chuyên viên a3 tạo bookmark riêng trên cùng turn_id -> không ảnh hưởng và không lộ sang a1
+    r_bm_a3 = await client.put(
+        bm_url, json={"note": "Ghi chú riêng của chuyên viên a3"}, headers=h_a3
+    )
+    assert r_bm_a3.status_code == 200
+    assert r_bm_a3.json()["bookmark_id"] != first_bm_id
+
+    # 1.4 Gọi GET /threads/{thread_id} -> turns[i].bookmark trả đúng của chuyên viên đang đăng nhập
+    r_th_a1 = await client.get(thread_detail_url, headers=h_a1)
+    assert r_th_a1.status_code == 200
+    turns_a1 = {t["turn_id"]: t for t in r_th_a1.json()["turns"]}
+    assert turns_a1[str(completed_turn_id)]["bookmark"]["bookmark_id"] == first_bm_id
+    assert (
+        turns_a1[str(completed_turn_id)]["bookmark"]["note"]
+        == "Đã đối chiếu khớp BCTC kiểm toán 2024"
+    )
+
+    r_th_a3 = await client.get(thread_detail_url, headers=h_a3)
+    assert r_th_a3.status_code == 200
+    turns_a3 = {t["turn_id"]: t for t in r_th_a3.json()["turns"]}
+    assert (
+        turns_a3[str(completed_turn_id)]["bookmark"]["note"]
+        == "Ghi chú riêng của chuyên viên a3"
+    )
+
+    # 1.5 Gọi DELETE .../bookmark của a1 -> 204 No Content, sau đó GET /workspaces/{id}/bookmarks không còn
+    r_bm_del = await client.delete(bm_url, headers=h_a1)
+    assert r_bm_del.status_code == 204
+
+    r_ws_bms_a1 = await client.get(ws_bookmarks_url, headers=h_a1)
+    assert r_ws_bms_a1.status_code == 200
+    assert r_ws_bms_a1.json() == []
+
+    # Trong khi đó bookmark của a3 vẫn còn nguyên
+    r_ws_bms_a3 = await client.get(ws_bookmarks_url, headers=h_a3)
+    assert r_ws_bms_a3.status_code == 200
+    assert len(r_ws_bms_a3.json()) == 1
+
+    # =========================================================================
+    # 2. KỊCH BẢN UC-09 (FEEDBACKS & LANGFUSE TELEMETRY SCORING)
+    # =========================================================================
+    recorded_scores: list[dict] = []
+
+    class SpyTelemetry:
+        def score(self, trace_id: str, name: str, value: float, comment: str | None = None):
+            recorded_scores.append(
+                {
+                    "trace_id": trace_id,
+                    "name": name,
+                    "value": value,
+                    "comment": comment,
+                }
+            )
+
+    monkeypatch.setattr(
+        "app.modules.conversation.services.conversation_service.get_telemetry",
+        lambda: SpyTelemetry(),
+    )
+
+    # 2.1 Gửi PUT .../feedback với rating="GOOD", reasons=[] -> 200 OK + telemetry.score(value=1.0)
+    r_fb_good = await client.put(
+        fb_url, json={"rating": "GOOD", "reasons": []}, headers=h_a1
+    )
+    assert r_fb_good.status_code == 200, r_fb_good.text
+    fb_good_data = r_fb_good.json()
+    first_fb_id = fb_good_data["feedback_id"]
+    assert fb_good_data["rating"] == "GOOD"
+    assert fb_good_data["reasons"] == []
+    assert fb_good_data["comment"] is None
+    assert recorded_scores[-1] == {
+        "trace_id": str(completed_turn_id),
+        "name": "analyst_feedback",
+        "value": 1.0,
+        "comment": None,
+    }
+
+    # 2.2 Gửi PUT .../feedback với rating="BAD", reasons=[] (rỗng) -> bị chặn 400 Bad Request
+    r_fb_bad_empty = await client.put(
+        fb_url,
+        json={"rating": "BAD", "reasons": [], "comment": "Thiếu mã lỗi"},
+        headers=h_a1,
+    )
+    assert r_fb_bad_empty.status_code == 400
+
+    # 2.3 Gửi PUT .../feedback với rating="BAD", reasons=["WRONG_CITATION", "CALCULATION_ERROR"], comment="Sai số liệu"
+    # -> 200 OK, lưu đúng mảng enum vào DB (Upsert cùng feedback_id) & gọi telemetry.score(..., value=0.0)
+    r_fb_bad = await client.put(
+        fb_url,
+        json={
+            "rating": "BAD",
+            "reasons": ["WRONG_CITATION", "CALCULATION_ERROR"],
+            "comment": "Sai số liệu",
+        },
+        headers=h_a1,
+    )
+    assert r_fb_bad.status_code == 200, r_fb_bad.text
+    fb_bad_data = r_fb_bad.json()
+    assert fb_bad_data["feedback_id"] == first_fb_id
+    assert fb_bad_data["rating"] == "BAD"
+    assert fb_bad_data["reasons"] == ["WRONG_CITATION", "CALCULATION_ERROR"]
+    assert fb_bad_data["comment"] == "Sai số liệu"
+    assert recorded_scores[-1] == {
+        "trace_id": str(completed_turn_id),
+        "name": "analyst_feedback",
+        "value": 0.0,
+        "comment": "[WRONG_CITATION, CALCULATION_ERROR] Sai số liệu",
+    }
+
+    session.expire_all()
+    db_fb = await session.get(Feedback, uuid.UUID(first_fb_id))
+    assert db_fb is not None
+    assert db_fb.rating == RatingEnum.BAD
+    assert db_fb.reasons == [
+        FeedbackReason.WRONG_CITATION,
+        FeedbackReason.CALCULATION_ERROR,
+    ]
+    assert db_fb.comment == "Sai số liệu"
+
+    # 2.4 Gọi PUT .../feedback lần nữa trên cùng (user_id, turn_id) đổi từ BAD sang GOOD -> Upsert thành công
+    r_fb_to_good = await client.put(
+        fb_url,
+        json={"rating": "GOOD", "reasons": [], "comment": "Đã kiểm tra lại, số liệu đúng"},
+        headers=h_a1,
+    )
+    assert r_fb_to_good.status_code == 200
+    assert r_fb_to_good.json()["feedback_id"] == first_fb_id
+    assert r_fb_to_good.json()["rating"] == "GOOD"
+    assert r_fb_to_good.json()["reasons"] == []
+    assert recorded_scores[-1]["value"] == 1.0
+
+    # Kiểm tra GET /threads/{thread_id} trả kèm feedback của a1 nhưng không lộ sang a3
+    r_th_fb_a1 = await client.get(thread_detail_url, headers=h_a1)
+    turns_fb_a1 = {t["turn_id"]: t for t in r_th_fb_a1.json()["turns"]}
+    assert turns_fb_a1[str(completed_turn_id)]["feedback"]["rating"] == "GOOD"
+
+    r_th_fb_a3 = await client.get(thread_detail_url, headers=h_a3)
+    turns_fb_a3 = {t["turn_id"]: t for t in r_th_fb_a3.json()["turns"]}
+    assert turns_fb_a3[str(completed_turn_id)]["feedback"] is None
+
+    # 2.5 Gọi DELETE .../feedback -> 204 No Content
+    r_fb_del = await client.delete(fb_url, headers=h_a1)
+    assert r_fb_del.status_code == 204
+
+    r_th_after_del = await client.get(thread_detail_url, headers=h_a1)
+    turns_after_del = {t["turn_id"]: t for t in r_th_after_del.json()["turns"]}
+    assert turns_after_del[str(completed_turn_id)]["feedback"] is None
+
+    # 2.6 Lượt hỏi đáp có status == OUT_OF_SCOPE vẫn được phép Bookmark & Feedback
+    oos_bm_url = (
+        f"/api/v1/workspaces/{ws_id}/threads/{thread1_id}"
+        f"/turns/{oos_turn_id}/bookmark"
+    )
+    oos_fb_url = (
+        f"/api/v1/workspaces/{ws_id}/threads/{thread1_id}"
+        f"/turns/{oos_turn_id}/feedback"
+    )
+    assert (
+        await client.put(oos_bm_url, json={"note": "Lưu OOS"}, headers=h_a1)
+    ).status_code == 200
+    assert (
+        await client.put(oos_fb_url, json={"rating": "GOOD"}, headers=h_a1)
+    ).status_code == 200
+
+    # =========================================================================
+    # 3. BẢO MẬT, CHỐNG IDOR & RÀNG BUỘC TRẠNG THÁI TURNSTATUS
+    # =========================================================================
+    # 3.1 Chặn Bookmark / Feedback trên Turn chưa hoàn thành (PROCESSING, CANCELED, FAILED) -> 400 Bad Request
+    for incomplete_turn_id in (processing_turn_id, canceled_turn_id, failed_turn_id):
+        inc_bm_url = (
+            f"/api/v1/workspaces/{ws_id}/threads/{thread1_id}"
+            f"/turns/{incomplete_turn_id}/bookmark"
+        )
+        inc_fb_url = (
+            f"/api/v1/workspaces/{ws_id}/threads/{thread1_id}"
+            f"/turns/{incomplete_turn_id}/feedback"
+        )
+        r_inc_bm = await client.put(inc_bm_url, json={"note": "Thử lưu"}, headers=h_a1)
+        assert r_inc_bm.status_code == 400
+        assert "đã hoàn thành" in r_inc_bm.json()["error"]["message"]
+
+        r_inc_fb = await client.put(
+            inc_fb_url, json={"rating": "GOOD", "reasons": []}, headers=h_a1
+        )
+        assert r_inc_fb.status_code == 400
+        assert "đã hoàn thành" in r_inc_fb.json()["error"]["message"]
+
+    # 3.2 Chống IDOR: turn_id thuộc thread2 nhưng gọi qua URL của thread1 -> 404 Not Found
+    mismatched_turn_bm_url = (
+        f"/api/v1/workspaces/{ws_id}/threads/{thread1_id}"
+        f"/turns/{turn_in_thread2_id}/bookmark"
+    )
+    mismatched_turn_fb_url = (
+        f"/api/v1/workspaces/{ws_id}/threads/{thread1_id}"
+        f"/turns/{turn_in_thread2_id}/feedback"
+    )
+    assert (
+        await client.put(mismatched_turn_bm_url, json={"note": "IDOR"}, headers=h_a1)
+    ).status_code == 404
+    assert (await client.delete(mismatched_turn_bm_url, headers=h_a1)).status_code == 404
+    assert (
+        await client.put(mismatched_turn_fb_url, json={"rating": "GOOD"}, headers=h_a1)
+    ).status_code == 404
+    assert (await client.delete(mismatched_turn_fb_url, headers=h_a1)).status_code == 404
+
+    # 3.3 Chống IDOR: thread_id thuộc workspace khác nhưng gọi dưới ws_id hiện tại -> 404 Not Found
+    mismatched_thread_bm_url = (
+        f"/api/v1/workspaces/{ws_id}/threads/{other_ws_thread_id}"
+        f"/turns/{completed_turn_id}/bookmark"
+    )
+    mismatched_thread_fb_url = (
+        f"/api/v1/workspaces/{ws_id}/threads/{other_ws_thread_id}"
+        f"/turns/{completed_turn_id}/feedback"
+    )
+    assert (
+        await client.put(mismatched_thread_bm_url, json={"note": "IDOR"}, headers=h_a1)
+    ).status_code == 404
+    assert (await client.delete(mismatched_thread_bm_url, headers=h_a1)).status_code == 404
+    assert (
+        await client.put(mismatched_thread_fb_url, json={"rating": "GOOD"}, headers=h_a1)
+    ).status_code == 404
+    assert (await client.delete(mismatched_thread_fb_url, headers=h_a1)).status_code == 404
+
+    # 3.4 Chuyên viên a2 không được phân công vào Workspace gọi API -> bị chặn 403 Forbidden
+    assert (await client.put(bm_url, json={"note": "No access"}, headers=h_a2)).status_code == 403
+    assert (await client.delete(bm_url, headers=h_a2)).status_code == 403
+    assert (await client.put(fb_url, json={"rating": "GOOD"}, headers=h_a2)).status_code == 403
+    assert (await client.delete(fb_url, headers=h_a2)).status_code == 403
 
 
 async def test_health(client):

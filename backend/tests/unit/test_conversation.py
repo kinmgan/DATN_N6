@@ -749,3 +749,63 @@ async def test_service_bookmark_and_feedback_uc08_uc09(monkeypatch: pytest.Monke
     assert detail.turns[0].bookmark.bookmark_id == bm_id
     assert detail.turns[0].feedback is not None
     assert detail.turns[0].feedback.rating == RatingEnum.GOOD
+
+    # 6. UC-09: Delete Feedback
+    existing_fb = Feedback(
+        feedback_id=fb_id,
+        user_id=user_id,
+        turn_id=turn_id,
+        rating=RatingEnum.GOOD,
+        reasons=[],
+        comment=None,
+        created_at=now,
+    )
+    svc.feedbacks.get_for = AsyncMock(return_value=existing_fb)
+    svc.feedbacks.delete = AsyncMock()
+    await svc.delete_feedback(ws_id, thread_id, turn_id, user_id)
+    svc.feedbacks.delete.assert_awaited_once_with(existing_fb)
+
+    # 7. Cho phép Bookmark / Feedback trên lượt hỏi đáp có status == OUT_OF_SCOPE
+    oos_turn = InteractionTurn(
+        turn_id=turn_id,
+        thread_id=thread_id,
+        user_id=user_id,
+        user_query="Câu hỏi ngoài phạm vi?",
+        final_answer="Xin lỗi, ngoài phạm vi.",
+        status=TurnStatus.OUT_OF_SCOPE,
+        created_at=now,
+    )
+    svc.turns.get_by_id_and_thread = AsyncMock(return_value=oos_turn)
+    bm_oos = await svc.upsert_bookmark(
+        ws_id, thread_id, turn_id, user_id, BookmarkCreate(note="Lưu OOS")
+    )
+    assert bm_oos.note == "Lưu OOS"
+    fb_oos = await svc.upsert_feedback(
+        ws_id,
+        thread_id,
+        turn_id,
+        user_id,
+        FeedbackCreate(rating=RatingEnum.GOOD, comment="Phân loại chuẩn"),
+    )
+    assert fb_oos.rating == RatingEnum.GOOD
+
+    # 8. Chống IDOR: thread không thuộc workspace hoặc turn không thuộc thread -> NotFoundError
+    svc.turns.get_by_id_and_thread = AsyncMock(return_value=None)
+    with pytest.raises(NotFoundError):
+        await svc.upsert_bookmark(ws_id, thread_id, uuid.uuid4(), user_id, BookmarkCreate())
+    with pytest.raises(NotFoundError):
+        await svc.delete_bookmark(ws_id, thread_id, uuid.uuid4(), user_id)
+    with pytest.raises(NotFoundError):
+        await svc.upsert_feedback(
+            ws_id, thread_id, uuid.uuid4(), user_id, FeedbackCreate(rating=RatingEnum.GOOD)
+        )
+    with pytest.raises(NotFoundError):
+        await svc.delete_feedback(ws_id, thread_id, uuid.uuid4(), user_id)
+
+    svc.threads.get_by_id_and_workspace = AsyncMock(return_value=None)
+    with pytest.raises(NotFoundError):
+        await svc.upsert_bookmark(ws_id, uuid.uuid4(), turn_id, user_id, BookmarkCreate())
+    with pytest.raises(NotFoundError):
+        await svc.delete_feedback(ws_id, uuid.uuid4(), turn_id, user_id)
+
+
