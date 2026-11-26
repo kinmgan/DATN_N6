@@ -6,6 +6,7 @@ trước khi truy vấn `document_chunks` (vector search qua `KnowledgeService.s
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 import uuid
@@ -41,6 +42,8 @@ RRF_K = 60
 
 _TOKEN_RE = re.compile(r"[0-9a-zA-ZÀ-ỹ]+")
 _PAGE_NOISE_RE = re.compile(r"^[\s\-*_#|]*(trang\s*\d+|page\s*\d+|\d+|\(pdf\s*trang\s*\d+\))*[\s\-*_#|]*$", re.IGNORECASE)
+_LEGAL_ARTICLE_RE = re.compile(r"(?:^|\n)\s*điều\s+\d+\.", re.IGNORECASE)
+_QUERY_ARTICLE_RE = re.compile(r"điều\s+\d+", re.IGNORECASE)
 _FINANCIAL_QUERY_HINTS: tuple[str, ...] = (
     "doanh thu",
     "lợi nhuận",
@@ -486,6 +489,16 @@ class SearchDocumentsTool(BaseTool):
                 content_meta_map=content_meta_map,
             )
 
+            # Bước 2b: Neighbor-chunk expansion cho bảng biểu / điều khoản pháp lý bị cắt qua 2 chunk liền kề
+            try:
+                hits = await self._expand_neighbor_chunks(
+                    session,
+                    hits=hits,
+                    top_k=top_k,
+                )
+            except Exception:
+                pass
+
             # Bước 3: Đóng gói kết quả & Nguồn (`sources`)
             results: list[dict[str, Any]] = []
             sources: list[dict[str, Any]] = []
@@ -571,17 +584,27 @@ class SearchDocumentsTool(BaseTool):
             if cid not in hit_by_id:
                 hit_by_id[cid] = ChunkHit(chunk=ch, distance=0.0)
 
-        # 3. Tín hiệu phụ: khớp tiêu đề tài liệu (doc_title) & bảng số liệu tài chính
+        # 3. Tín hiệu phụ: khớp tiêu đề tài liệu (doc_title), bảng số liệu tài chính, & tiêu đề Điều luật
         if keywords:
             kw_ascii_set = {_strip_accents(kw) for kw in keywords if len(_strip_accents(kw)) >= 3}
         else:
             kw_ascii_set = set()
+        query_articles = [m.lower() for m in _QUERY_ARTICLE_RE.findall(query or "")]
 
         for cid, hit in hit_by_id.items():
             bonus = 0.0
             text = hit.chunk.chunk_text or ""
             if wants_numbers and _has_numeric_table_signal(text):
-                bonus += 0.0025
+                bonus += 0.0045
+            if query_articles:
+                text_low = text.lower()
+                for art in query_articles:
+                    if re.search(rf"(?:^|\n)\s*{re.escape(art)}\.", text_low):
+                        bonus += 0.015
+                        break
+                    if art in text_low:
+                        bonus += 0.004
+                        break
             if content_meta_map and kw_ascii_set:
                 meta = content_meta_map.get(hit.chunk.content_id)
                 if meta is not None and meta.doc_title:
@@ -748,17 +771,37 @@ class SearchDocumentsTool(BaseTool):
         ascii_keywords = [_strip_accents(kw) for kw in keywords]
         ascii_bigrams = [f"{ascii_keywords[i]} {ascii_keywords[i + 1]}" for i in range(len(ascii_keywords) - 1)]
 
-        def _rank_key(ch: DocumentChunk) -> tuple[int, int, int, int, int]:
-            text_lower = (ch.chunk_text or "").lower()
-            text_ascii = _strip_accents(text_lower)
+        # Tính trọng số IDF trên tập ứng viên để tự động giảm nhiễu các từ lặp tiêu đề
+        # (như 'báo', 'cáo', 'tài', 'chính', 'hợp', 'nhất', '2025') và ưu tiên từ khóa đặc thù.
+        n_docs = len(candidates)
+        cand_texts: list[tuple[str, str]] = []
+        kw_df = [0] * len(keywords)
+        bg_df = [0] * len(bigrams)
+
+        for ch in candidates:
+            t_low = (ch.chunk_text or "").lower()
+            t_asc = _strip_accents(t_low)
+            cand_texts.append((t_low, t_asc))
+            for i, (kw, kw_asc) in enumerate(zip(keywords, ascii_keywords, strict=False)):
+                if kw in t_low or (len(kw_asc) >= 3 and kw_asc in t_asc):
+                    kw_df[i] += 1
+            for i, (bg, bg_asc) in enumerate(zip(bigrams, ascii_bigrams, strict=False)):
+                if bg in t_low or (len(bg_asc) >= 5 and bg_asc in t_asc):
+                    bg_df[i] += 1
+
+        kw_idf = [math.log((n_docs + 1.0) / (df + 1.0)) + 1.0 for df in kw_df]
+        bg_idf = [math.log((n_docs + 1.0) / (df + 1.0)) + 1.0 for df in bg_df]
+
+        scored_candidates: list[tuple[tuple[float, float, int, int, int], DocumentChunk]] = []
+        for ch, (text_lower, text_ascii) in zip(candidates, cand_texts, strict=True):
             kw_score = sum(
-                1
-                for kw, kw_asc in zip(keywords, ascii_keywords, strict=False)
+                idf
+                for kw, kw_asc, idf in zip(keywords, ascii_keywords, kw_idf, strict=False)
                 if kw in text_lower or (len(kw_asc) >= 3 and kw_asc in text_ascii)
             )
             bigram_score = sum(
-                1
-                for bg, bg_asc in zip(bigrams, ascii_bigrams, strict=False)
+                idf
+                for bg, bg_asc, idf in zip(bigrams, ascii_bigrams, bg_idf, strict=False)
                 if bg in text_lower or (len(bg_asc) >= 5 and bg_asc in text_ascii)
             )
             acc_score = sum(
@@ -766,10 +809,82 @@ class SearchDocumentsTool(BaseTool):
                 for phrase in accounting_phrases
                 if phrase in text_lower or _strip_accents(phrase) in text_ascii
             )
+            total_lex = kw_score + 1.8 * bigram_score + 2.0 * acc_score
             page_num = ch.page_number if ch.page_number is not None else 10**9
             para_idx = ch.paragraph_index if ch.paragraph_index is not None else 10**9
-            return (-kw_score, -bigram_score, -acc_score, page_num, para_idx)
+            scored_candidates.append(((-round(total_lex, 6), -round(bigram_score, 6), -acc_score, page_num, para_idx), ch))
 
-        candidates.sort(key=_rank_key)
+        scored_candidates.sort(key=lambda item: item[0])
         remaining = limit - len(exact_matches)
-        return exact_matches + candidates[:remaining]
+        return exact_matches + [ch for _, ch in scored_candidates[:remaining]]
+
+    @staticmethod
+    async def _expand_neighbor_chunks(
+        session: AsyncSession,
+        *,
+        hits: list[ChunkHit],
+        top_k: int,
+    ) -> list[ChunkHit]:
+        """Nếu top-2 hit là bảng biểu số liệu hoặc điều khoản pháp lý có nguy cơ bị cắt giữa chừng,
+        tự động kéo thêm 1 chunk kế tiếp cùng `content_id` (ngay sau theo `page_number, paragraph_index`)
+        để bảo toàn trọn vẹn bảng KQKD / CĐKT / Điều luật trong `top_k`.
+        """
+        if not hits or top_k <= 2:
+            return hits
+
+        seen_ids: set[uuid.UUID] = {h.chunk.chunk_id for h in hits}
+        neighbors_by_parent: dict[uuid.UUID, ChunkHit] = {}
+        max_neighbors = 2
+
+        for parent in hits[:5]:
+            if len(neighbors_by_parent) >= max_neighbors:
+                break
+            ch = parent.chunk
+            text = ch.chunk_text or ""
+            is_table = _has_numeric_table_signal(text)
+            is_legal = bool(_LEGAL_ARTICLE_RE.search(text))
+            if not (is_table or is_legal):
+                continue
+            if ch.page_number is None or ch.paragraph_index is None:
+                continue
+
+            next_stmt = (
+                select(DocumentChunk)
+                .where(
+                    DocumentChunk.content_id == ch.content_id,
+                    DocumentChunk.chunk_id != ch.chunk_id,
+                    or_(
+                        (DocumentChunk.page_number == ch.page_number)
+                        & (DocumentChunk.paragraph_index >= ch.paragraph_index),
+                        DocumentChunk.page_number == ch.page_number + 1,
+                    ),
+                )
+                .order_by(DocumentChunk.page_number.asc(), DocumentChunk.paragraph_index.asc())
+                .limit(3)
+            )
+            nxt_rows = list((await session.scalars(next_stmt)).all())
+            for nxt in nxt_rows:
+                if nxt.chunk_id in seen_ids or _is_noise_chunk(nxt.chunk_text):
+                    continue
+                # Với bảng biểu: ưu tiên chunk nối tiếp cùng bảng (cùng paragraph_index hoặc cùng trang có bảng)
+                if is_table and not _has_numeric_table_signal(nxt.chunk_text):
+                    continue
+                neighbors_by_parent[ch.chunk_id] = ChunkHit(
+                    chunk=nxt,
+                    distance=parent.distance,
+                )
+                seen_ids.add(nxt.chunk_id)
+                break
+
+        if not neighbors_by_parent:
+            return hits
+
+        expanded: list[ChunkHit] = []
+        for hit in hits:
+            expanded.append(hit)
+            nb = neighbors_by_parent.get(hit.chunk.chunk_id)
+            if nb is not None:
+                expanded.append(nb)
+            if len(expanded) >= top_k:
+                break
+        return expanded[:top_k]

@@ -10,6 +10,7 @@ from typing import Any
 
 import asyncpg
 
+from evals.collect import parse_retrieved_chunks_from_tool_output
 from evals.config import EvalSettings
 from evals.schemas import (
     ChunkAuditReport,
@@ -380,15 +381,54 @@ async def run_chunk_audit_db(
 def _match_gold_evidence(ev: GoldEvidence, trace: TraceRecord) -> tuple[bool, int | None]:
     """Return `(matched, best_rank)` for a single GoldEvidence item."""
     if ev.source in ("workspace", "knowledge"):
-        top8 = trace.retrieved_chunks[:8]
-        for idx, ch in enumerate(top8, start=1):
-            if ev.page is not None and ch.page is not None and ch.page != ev.page:
-                continue
-            norm = normalize_for_match(ch.content)
-            all_ok = all(normalize_for_match(s) in norm for s in ev.must_contain_all)
-            any_ok = (not ev.must_contain_any) or any(normalize_for_match(s) in norm for s in ev.must_contain_any)
-            if all_ok and any_ok:
-                return True, idx
+        # Build per-call top-8 chunk lists so multi-doc questions aren't truncated to Call 1 only.
+        call_top8_lists: list[list[Any]] = []
+        for tc in trace.tool_calls:
+            if tc.tool_name == "search_documents" and tc.output_text:
+                scope_arg = str(tc.arguments.get("scope") or "workspace")
+                parsed = parse_retrieved_chunks_from_tool_output(tc.output_text, scope=scope_arg)
+                if parsed and any(ch.chunk_id for ch in parsed):
+                    call_top8_lists.append(parsed[:8])
+        if not call_top8_lists and trace.retrieved_chunks:
+            call_top8_lists.append(trace.retrieved_chunks[:8])
+
+        best_rank: int | None = None
+        for top8 in call_top8_lists:
+            # 1. Exact single-chunk match within top-8 of this search_documents call
+            for idx, ch in enumerate(top8, start=1):
+                if ev.page is not None and ch.page is not None and ch.page != ev.page:
+                    continue
+                norm = normalize_for_match(ch.content)
+                all_ok = all(normalize_for_match(s) in norm for s in ev.must_contain_all)
+                any_ok = (not ev.must_contain_any) or any(normalize_for_match(s) in norm for s in ev.must_contain_any)
+                if all_ok and any_ok:
+                    if best_rank is None or idx < best_rank:
+                        best_rank = idx
+                    break
+
+            # 2. Split-chunk / multi-table match within the SAME call's top-8 (e.g. split table or legal article)
+            if best_rank is None and len(ev.must_contain_all) >= 2:
+                eligible = [
+                    (idx, normalize_for_match(ch.content))
+                    for idx, ch in enumerate(top8, start=1)
+                    if ev.page is None or ch.page is None or ch.page == ev.page
+                ]
+                combined = "\n".join(txt for _, txt in eligible)
+                all_ok = all(normalize_for_match(s) in combined for s in ev.must_contain_all)
+                any_ok = (not ev.must_contain_any) or any(normalize_for_match(s) in combined for s in ev.must_contain_any)
+                if all_ok and any_ok:
+                    first_hit_rank = next(
+                        (
+                            idx
+                            for idx, txt in eligible
+                            if any(normalize_for_match(s) in txt for s in ev.must_contain_all)
+                        ),
+                        1,
+                    )
+                    best_rank = first_hit_rank
+
+        if best_rank is not None:
+            return True, best_rank
         return False, None
 
     # External source evidence (cic / t24)
