@@ -1,0 +1,22 @@
+{
+  "reasoning": "Phân tích từng gold fact cho thấy: \n- `f1`: Tổng mức đầu tư 2.250 tỷ đồng so với tổng tài sản 3.579,10 tỷ đồng cho tỷ lệ 62,87%, nhưng trong câu trả lời lại ghi là 0,063%, điều này là sai. \n- `f2`: Hợp đồng đã ký 1.281 tỷ đồng so với tổng tài sản 3.579,10 tỷ đồng cho tỷ lệ 35,79%, nhưng không được đề cập trong câu trả lời. \n- `f3`: Tỷ lệ tổng mức đầu tư so với vốn chủ sở hữu 101,75% được nêu đúng. \n- `f4`: Cam kết chi phí đầu tư lớn 830.424.293.993 đồng được đề cập là không có cam kết nào khác, điều này là sai vì có cam kết lớn được ghi nhận. \nDo đó, câu trả lời có một số thông tin chính xác nhưng cũng có nhiều sai sót và thiếu sót quan trọng.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "f2",
+      "verdict": "missing"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    },
+    {
+      "id": "f4",
+      "verdict": "contradicted"
+    }
+  ],
+  "extra_unsupported": []
+}

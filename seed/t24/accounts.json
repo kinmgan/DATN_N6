@@ -21,15 +21,62 @@
   },
   {
     "cif_code": "CIF-DHC-002",
+    "tax_code": "1300358260",
+    "company_name": "Công ty Cổ phần Đông Hải Bến Tre",
     "account_no": "0071000002002",
-    "balance": "62000000000.00",
+    "account_type": "CURRENT",
+    "as_of_date": "2026-09-30",
+    "balance": "42500000000.00",
     "currency": "VND",
+    "credit_turnover_12m": "1250000000000.00",
+    "debit_turnover_12m": "1236000000000.00",
+    "turnover_period": {
+      "from": "2025-10-01",
+      "to": "2026-09-30"
+    },
+    "internal_limit_granted": "0.00",
+    "internal_outstanding_loan": "0.00",
+    "loans": [],
+    "credit_limits": [],
+    "overdue_days": 0,
+    "internal_risk_group": "1",
+    "internal_limit_breach": false,
     "transactions": [
       {
-        "date": "2026-08-10",
-        "amount": "15000000000.00",
+        "date": "2025-12-15",
+        "amount": "400000000000.00",
         "direction": "CREDIT",
-        "description": "Thu tiền bán giấy Kraft công nghiệp"
+        "description": "Thu tiền bán giấy Kraft và bao bì carton Q4/2025"
+      },
+      {
+        "date": "2025-12-22",
+        "amount": "396000000000.00",
+        "direction": "DEBIT",
+        "description": "Thanh toán nguyên liệu giấy phế liệu OCC và chi phí sản xuất Q4/2025"
+      },
+      {
+        "date": "2026-04-20",
+        "amount": "420000000000.00",
+        "direction": "CREDIT",
+        "description": "Thu tiền bán giấy công nghiệp và bao bì Q1-Q2/2026"
+      },
+      {
+        "date": "2026-04-28",
+        "amount": "415000000000.00",
+        "direction": "DEBIT",
+        "description": "Thanh toán nhà cung cấp nguyên vật liệu và vận hành Q1-Q2/2026"
+      },
+      {
+        "date": "2026-08-10",
+        "amount": "430000000000.00",
+        "direction": "CREDIT",
+        "description": "Thu tiền bán giấy Kraft công nghiệp Q3/2026"
+      },
+      {
+        "date": "2026-08-18",
+        "amount": "425000000000.00",
+        "direction": "DEBIT",
+        "description": "Thanh toán nguyên liệu và chi phí sản xuất Q3/2026"
       }
     ]
   },

@@ -1,0 +1,28 @@
+{
+  "reasoning": "Hệ thống đã nêu đúng và đủ các khoản vay tại từng TCTD với số tiền chính xác như gold facts f1, f2, f3. Số lượng TCTD tra cứu trong 60 ngày gần nhất cũng được nêu đúng là 2 như gold fact f4. Thông tin về cam kết ngoại bảng cũng được trả lời đúng là không có như gold fact f5. Tuy nhiên, hệ thống có tính thêm tổng dư nợ không có trong gold facts.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "supported"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    },
+    {
+      "id": "f4",
+      "verdict": "supported"
+    },
+    {
+      "id": "f5",
+      "verdict": "supported"
+    }
+  ],
+  "extra_unsupported": [
+    "Tổng dư nợ hiện tại là 917.580.568.886 VND"
+  ]
+}

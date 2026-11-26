@@ -1,0 +1,38 @@
+{
+  "reasoning": "Tất cả các chunk được truy hồi đều có nội dung trống. Do đó, chúng không chứa bất kỳ thông tin nào để trả lời câu hỏi và đều được đánh giá là không liên quan.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

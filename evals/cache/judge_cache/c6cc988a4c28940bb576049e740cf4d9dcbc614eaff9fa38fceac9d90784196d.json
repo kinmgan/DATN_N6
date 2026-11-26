@@ -1,0 +1,38 @@
+{
+  "reasoning": "Tất cả các chunk đều trống, không có thông tin nào để đánh giá độ liên quan. Do đó, không thể trả lời câu hỏi dựa trên các chunk này.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

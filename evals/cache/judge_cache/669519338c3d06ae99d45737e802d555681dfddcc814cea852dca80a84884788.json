@@ -1,0 +1,33 @@
+{
+  "reasoning": "The final answer contains several claims regarding DHC's liabilities in 2025 and 2024. The provided evidence includes search results from 'Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC' and 'Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC'. However, the specific financial figures for total liabilities, short-term liabilities, and long-term liabilities for both years, as stated in the final answer, are not present in the provided 'quote' sections of the search results. The search results only contain general accounting policies and report structures, not the detailed financial data required to support the claims. Therefore, all claims related to specific monetary values are unsupported.",
+  "claims": [
+    {
+      "claim": "Tổng nợ phải trả của DHC cuối năm 2025 là 1.367.856.007.665 VND.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Tổng nợ phải trả của DHC cuối năm 2025 bao gồm 1.367.856.007.665 VND nợ ngắn hạn.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Tổng nợ phải trả của DHC cuối năm 2025 bao gồm 0 VND nợ dài hạn.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "So với năm 2024, nợ dài hạn đã giảm từ 5.500.000.000 VND xuống 0 VND.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Nợ dài hạn đã giảm 100% so với năm 2024.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC, Trang 9 ghi nhận tổng nợ phải trả (C. Nợ phải trả) là 1.367.856.007.665 VND, trong đó nợ ngắn hạn (I. Nợ ngắn hạn) là 1.367.856.007.665 VND và nợ dài hạn (II. Nợ dài hạn) là 0 VND.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC, Trang 8 ghi nhận nợ dài hạn (II. Nợ dài hạn) là 5.500.000.000 VND.",
+      "verdict": "unsupported"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "reasoning": "Kiểm tra trích dẫn duy nhất trong yêu cầu. Nhận định được trích dẫn (claim_or_quote) là một câu được sao chép nguyên văn từ nội dung nguồn (source_content). Do đó, nguồn hoàn toàn chứng minh cho nhận định.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 1,
+  "numeric_claims_supported_by_citation": 1
+}

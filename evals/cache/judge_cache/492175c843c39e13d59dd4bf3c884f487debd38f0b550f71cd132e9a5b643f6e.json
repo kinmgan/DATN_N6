@@ -1,0 +1,34 @@
+{
+  "reasoning": "Đánh giá nhanh các chunk truy hồi được cho thấy rằng chunk 1 và chunk 2 chứa thông tin trực tiếp về người đại diện theo pháp luật của DHC, chức danh và một phần thông tin về cổ phiếu. Tuy nhiên, không có chunk nào cung cấp thông tin đầy đủ về tỷ lệ sở hữu cổ phiếu của Lê Bá Phương và tổng tỷ lệ sở hữu của các cổ đông lớn. Do đó, chỉ có chunk 1 và chunk 2 được đánh giá là 'relevant', trong khi các chunk còn lại không liên quan đến câu hỏi.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "relevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "relevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

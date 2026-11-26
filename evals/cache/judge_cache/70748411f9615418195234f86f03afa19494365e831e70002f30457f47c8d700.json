@@ -1,0 +1,15 @@
+{
+  "reasoning": "Đánh giá từng trích dẫn so với nội dung chunk/bản ghi gốc. Trích dẫn đầu tiên khẳng định rằng Báo cáo thường niên 2025 chỉ nêu kết quả năm 2025 và không có kế hoạch cho năm 2026, điều này được hỗ trợ bởi nội dung trong báo cáo. Trích dẫn thứ hai đề cập rằng tài liệu không đề cập đến doanh thu bán thành phẩm, nhưng nội dung trong báo cáo không cung cấp thông tin cụ thể về doanh thu bán thành phẩm, do đó không thể xác nhận hoàn toàn. Tuy nhiên, nó vẫn liên quan đến việc thiếu thông tin về doanh thu bán thành phẩm. Do đó, trích dẫn đầu tiên được đánh giá là 'fully', trong khi trích dẫn thứ hai được đánh giá là 'partially'.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    },
+    {
+      "index": 1,
+      "verdict": "partially"
+    }
+  ],
+  "numeric_claims_total": 2,
+  "numeric_claims_supported_by_citation": 1
+}

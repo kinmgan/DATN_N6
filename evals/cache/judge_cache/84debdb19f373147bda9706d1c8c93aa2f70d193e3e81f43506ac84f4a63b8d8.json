@@ -1,0 +1,11 @@
+{
+  "reasoning": "Đánh giá từng trích dẫn so với nội dung chunk/bản ghi gốc. Trích dẫn 0 cung cấp đầy đủ thông tin về vốn điều lệ, mệnh giá cổ phần và tổng số cổ phần của Công ty Cổ phần Đông Hải Bến Tre, khớp hoàn toàn với nội dung trong nguồn.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 3,
+  "numeric_claims_supported_by_citation": 3
+}

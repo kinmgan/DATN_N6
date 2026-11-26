@@ -1,0 +1,7 @@
+{
+  "reasoning": "Quá trình suy luận đã thu thập đủ các nguồn dữ liệu cần thiết từ báo cáo tài chính và giấy chứng nhận đăng ký doanh nghiệp để xác định vốn điều lệ của DHC qua các năm. Công thức tính toán mức tăng tuyệt đối và tỷ lệ tăng đã được thiết lập đúng, với các số liệu cụ thể từ các nguồn tài liệu. Việc đối chiếu với ngưỡng quy định cũng được thực hiện chính xác, và kết luận cuối cùng về mức tăng vốn điều lệ là nhất quán với các số liệu đã tính toán.",
+  "a_sufficient_sources": 1,
+  "b_correct_formula": 1,
+  "c_correct_threshold_check": 1,
+  "d_consistent_conclusion": 1
+}

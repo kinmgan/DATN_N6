@@ -1,0 +1,38 @@
+{
+  "reasoning": "Các chunk truy hồi được chủ yếu là các thuyết minh báo cáo tài chính và báo cáo thường niên, tập trung vào các chính sách kế toán, vốn chủ sở hữu và thông tin về thành viên HĐQT. Các thông tin này không trực tiếp cung cấp các số liệu cụ thể về ĐKDN, VĐL, đại diện pháp luật, doanh thu, lợi nhuận, hệ số thanh toán, nợ/VCSH, nhóm nợ CIC hay dư nợ như yêu cầu của câu hỏi và các gold facts. Do đó, các chunk này không chứa đủ thông tin để trả lời câu hỏi.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

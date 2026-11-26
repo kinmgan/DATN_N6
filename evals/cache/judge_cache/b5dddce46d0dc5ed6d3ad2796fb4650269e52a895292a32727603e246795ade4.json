@@ -1,0 +1,11 @@
+{
+  "reasoning": "Đánh giá từng trích dẫn so với nội dung chunk/bản ghi gốc.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 7,
+  "numeric_claims_supported_by_citation": 7
+}

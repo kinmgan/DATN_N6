@@ -1,0 +1,38 @@
+{
+  "reasoning": "Đánh giá nhanh các chunk truy hồi được.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "relevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "partial"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "partial"
+    },
+    {
+      "rank": 6,
+      "verdict": "partial"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 1
+}

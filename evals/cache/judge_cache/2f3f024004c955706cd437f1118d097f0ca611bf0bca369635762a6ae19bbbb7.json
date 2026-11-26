@@ -1,0 +1,21 @@
+{
+  "reasoning": "Câu trả lời đã trích dẫn đúng số và ngày của Nghị quyết HĐQT về việc góp thêm vốn. Tuy nhiên, số tiền góp vốn cụ thể (90 tỷ VND) không có trong bằng chứng được cung cấp. Toàn bộ phần thông tin về các điều kiện cho vay của ngân hàng là hoàn toàn không có cơ sở, không được hỗ trợ bởi bất kỳ kết quả nào từ tool. Việc trích dẫn nguồn từ Trang 2 của Nghị quyết HĐQT cho các thông tin này là mâu thuẫn với nội dung thực tế của tài liệu.",
+  "claims": [
+    {
+      "claim": "Theo Nghị quyết số 21/NQ-HĐQT ngày 27/06/2025, Công ty Cổ phần Đông Hải Bến Tre (DHC) đã góp thêm 90.000.000.000 VND (chín mươi tỷ đồng) vào Công ty TNHH Giấy Giao Long.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Ngân hàng có thể xem xét cho vay để thanh toán khoản góp vốn này nếu đáp ứng đủ điều kiện: (1) Mục đích vay hợp lệ (tài trợ mở rộng sản xuất như hồ sơ đề xuất), (2) Có tài sản bảo đảm (đã ghi nhận trong hồ sơ), (3) Khả năng trả nợ được đánh giá đủ điều kiện (dựa trên phân tích BCTC, dòng tiền, lịch sử tín dụng).",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Cần kiểm tra thêm quy định nội bộ của ngân hàng về hạn mức cho vay, tỷ lệ LTV cho loại hình tín dụng này.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Các thông tin trên được trích dẫn từ [Nghị quyết HĐQT, Trang 2].",
+      "verdict": "contradicted"
+    }
+  ]
+}

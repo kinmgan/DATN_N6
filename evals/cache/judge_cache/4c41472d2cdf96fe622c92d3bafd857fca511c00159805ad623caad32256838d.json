@@ -1,0 +1,25 @@
+{
+  "reasoning": "Câu trả lời cung cấp thông tin về tổng nợ phải trả của DHC vào cuối năm 2025, bao gồm nợ ngắn hạn và nợ dài hạn, cùng với sự so sánh với năm 2024. Tất cả các thông tin này đều được hỗ trợ bởi các tài liệu đã được trích dẫn trong phần bằng chứng.",
+  "claims": [
+    {
+      "claim": "Tổng nợ phải trả của DHC cuối năm 2025 là 1.367.856.007.665 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Nợ ngắn hạn của DHC cuối năm 2025 là 1.367.856.007.665 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Nợ dài hạn của DHC cuối năm 2025 là 0 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Nợ dài hạn của DHC năm 2024 là 5.500.000.000 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Nợ dài hạn đã giảm từ 5.500.000.000 VND xuống 0 VND (giảm 100%).",
+      "verdict": "supported"
+    }
+  ]
+}

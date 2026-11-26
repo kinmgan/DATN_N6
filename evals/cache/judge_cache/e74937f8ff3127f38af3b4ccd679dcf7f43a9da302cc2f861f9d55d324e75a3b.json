@@ -1,0 +1,19 @@
+{
+  "reasoning": "Đánh giá từng trích dẫn so với nội dung chunk/bản ghi gốc.\n- Trích dẫn 0: Nguồn là Giấy chứng nhận đăng ký doanh nghiệp lần 24, ghi rõ vốn điều lệ là 1.062.496.200.000 đồng. Khớp hoàn toàn với claim.\n- Trích dẫn 1: Nguồn là Thuyết minh Báo cáo tài chính hợp nhất 2024. Tuy nhiên, nội dung chỉ là các chính sách kế toán chủ yếu, không chứa thông tin về vốn cổ phần hay vốn điều lệ. Do đó, không hỗ trợ cho claim.\n- Trích dẫn 2: Nguồn là bảng cân đối kế toán, có cột 'Số cuối năm' và 'Số đầu năm'. Dòng '1. Vốn cổ phần' có giá trị 'Số cuối năm' là 965.912.060.000 và 'Số đầu năm' là 804.930.480.000. Claim 'Vốn cổ phần: 965.912.060.000 (số cuối năm 2025)' khớp với 'Số cuối năm' của '1. Vốn cổ phần'. Claim 'Vốn cổ phần: 804.930.480.000 (số đầu năm 2024)' khớp với 'Số đầu năm' của '1. Vốn cổ phần'.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    },
+    {
+      "index": 1,
+      "verdict": "not_supported"
+    },
+    {
+      "index": 2,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 3,
+  "numeric_claims_supported_by_citation": 2
+}

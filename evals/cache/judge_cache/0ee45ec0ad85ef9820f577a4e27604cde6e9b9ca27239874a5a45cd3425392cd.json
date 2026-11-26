@@ -1,0 +1,18 @@
+{
+  "reasoning": "Câu trả lời không chính xác và không đề cập đúng các điều kiện cho vay theo Thông tư 39/2016/TT-NHNN. Mặc dù có nhắc đến một số yếu tố liên quan đến khả năng tài chính, nhưng không nêu rõ 4 điều kiện cụ thể như trong gold_fact. Ngoài ra, câu trả lời khẳng định rằng Khoản 5 Điều 7 vẫn còn hiệu lực, điều này trái ngược với thông tin trong gold_fact rằng nó đã bị bãi bỏ. Do đó, cả hai gold_fact đều không được hỗ trợ.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "f2",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "f3",
+      "verdict": "missing"
+    }
+  ],
+  "extra_unsupported": []
+}

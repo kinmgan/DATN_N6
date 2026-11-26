@@ -1,0 +1,41 @@
+{
+  "reasoning": "Câu trả lời cung cấp thông tin chi tiết về Dự án Nhà máy giấy Giao Long, bao gồm tỷ lệ đầu tư so với tổng tài sản và vốn chủ sở hữu, cũng như cam kết đầu tư. Tất cả các thông tin này đều được hỗ trợ bởi các tài liệu đã được trích dẫn trong phần bằng chứng.",
+  "claims": [
+    {
+      "claim": "Tổng mức đầu tư của Dự án Nhà máy giấy Giao Long là 2.250 tỷ đồng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tổng tài sản cuối năm 2025 của DHC là 3.579.098 tỷ đồng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tỷ lệ tổng mức đầu tư dự án so với tổng tài sản là 0,063%.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Vốn chủ sở hữu của DHC cuối năm 2025 là 2.211.242 tỷ đồng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tỷ lệ tổng mức đầu tư so với vốn chủ sở hữu là 101,75%.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "BCTC hợp nhất không ghi nhận cam kết chi đầu tư lớn nào khác ngoài Dự án Nhà máy giấy Giao Long.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "DHC đã hoàn tất việc chuyển đổi mô hình hoạt động của Công ty Cổ phần Giấy Giao Long sang Công ty TNHH Giấy Giao Long với 100% vốn sở hữu và nâng vốn điều lệ lên 450 tỷ đồng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Dự án Giao Long chiếm tỷ trọng lớn (63% tổng tài sản) và gần bằng vốn chủ sở hữu (101,75%).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Không có cam kết đầu tư lớn nào khác được ghi nhận trong BCTC.",
+      "verdict": "supported"
+    }
+  ]
+}

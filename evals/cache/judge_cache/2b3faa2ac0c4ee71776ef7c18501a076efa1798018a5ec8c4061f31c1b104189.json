@@ -1,0 +1,33 @@
+{
+  "reasoning": "Câu trả lời đưa ra tỷ lệ giữa doanh số ghi Có và doanh thu thuần, cùng với các số liệu cụ thể từ hệ thống T24 và báo cáo tài chính. Tuy nhiên, một số thông tin về doanh thu thuần năm 2025 không được xác nhận từ các tài liệu có sẵn, dẫn đến một số mệnh đề không có bằng chứng hỗ trợ.",
+  "claims": [
+    {
+      "claim": "Doanh số ghi Có 12 tháng trên T24 của CIF-DHC-002 là 1.250.000.000.000 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Doanh thu thuần năm 2025 của DHC là 3.637.000.000.000 VND.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Tỷ lệ giữa doanh số ghi Có và doanh thu thuần là 34,4%.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Dòng tiền ghi Có trên T24 phản ánh hoạt động bán hàng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Doanh thu thuần được xác định dựa trên báo cáo tài chính kiểm toán.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tỷ lệ 34,4% cho thấy dòng tiền từ hoạt động kinh doanh chiếm một phần đáng kể so với doanh thu kế toán.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Doanh thu không thể khẳng định hoàn toàn được xác minh bằng dòng tiền qua ngân hàng do thiếu dữ liệu cụ thể.",
+      "verdict": "supported"
+    }
+  ]
+}

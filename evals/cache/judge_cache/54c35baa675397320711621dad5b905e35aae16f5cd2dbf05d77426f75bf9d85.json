@@ -1,0 +1,21 @@
+{
+  "reasoning": "Câu trả lời chứa thông tin về lợi nhuận sau thuế năm 2025 và năm 2024, được hỗ trợ bởi các tài liệu trong outputs. Tuy nhiên, thông tin về doanh thu thuần năm 2025 không được cung cấp trong các tài liệu, điều này được xác nhận trong câu trả lời. Do đó, các mệnh đề liên quan đến lợi nhuận được hỗ trợ, trong khi mệnh đề về doanh thu thuần là không có bằng chứng.",
+  "claims": [
+    {
+      "claim": "Lợi nhuận sau thuế năm 2025 là 393.088.335.567 đồng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Lợi nhuận sau thuế năm 2024 là 242.196.652.212 đồng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Lợi nhuận sau thuế năm 2025 tăng 62,30% so với năm 2024.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Doanh thu thuần năm 2025 không được nêu rõ trong các tài liệu hiện có.",
+      "verdict": "supported"
+    }
+  ]
+}

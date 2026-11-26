@@ -1,0 +1,22 @@
+{
+  "reasoning": "Phân tích từng gold fact: Câu trả lời nêu DHC đã góp thêm 90 tỷ đồng theo NQ 21/NQ-HĐQT, điều này là chính xác và được hỗ trợ bởi gold fact f1. Tuy nhiên, câu trả lời không đề cập đến khoản góp thêm 100 tỷ đồng theo NQ 06/NQ-HĐQT, dẫn đến việc thiếu thông tin quan trọng từ gold fact f2. Tổng vốn góp thêm 190 tỷ đồng cũng không được xác nhận trong câu trả lời, do đó gold fact f3 bị thiếu. Cuối cùng, câu trả lời đưa ra thông tin về việc ngân hàng có thể cho vay, nhưng không nhắc đến quy định cụ thể rằng không được cho vay để góp vốn vào công ty TNHH, điều này trái ngược với gold fact f4. Do đó, câu trả lời có một số thông tin chính xác nhưng cũng có nhiều thiếu sót và mâu thuẫn.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "supported"
+    },
+    {
+      "id": "f2",
+      "verdict": "missing"
+    },
+    {
+      "id": "f3",
+      "verdict": "missing"
+    },
+    {
+      "id": "f4",
+      "verdict": "contradicted"
+    }
+  ],
+  "extra_unsupported": []
+}

@@ -1,0 +1,22 @@
+{
+  "reasoning": "Final answer contradicts all gold facts by stating information is not available, while gold facts provide specific details about the legal representative, their shareholding, and major shareholders' total percentage.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "f2",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "f3",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "f4",
+      "verdict": "contradicted"
+    }
+  ],
+  "extra_unsupported": []
+}

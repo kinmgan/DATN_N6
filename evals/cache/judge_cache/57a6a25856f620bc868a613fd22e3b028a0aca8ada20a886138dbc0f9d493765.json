@@ -1,0 +1,29 @@
+{
+  "reasoning": "Câu trả lời chứa nhiều thông tin không được hỗ trợ bởi tool outputs. Tool outputs chỉ cung cấp tiêu đề và phần đầu của Nghị quyết 21/NQ-HĐQT ngày 27/06/2025 về việc góp thêm vốn vào Công ty TNHH Giấy Giao Long, nhưng KHÔNG có thông tin về số tiền cụ thể (90 tỷ đồng). Phần phân tích về điều kiện cho vay ngân hàng (mục đích vay, tài sản bảo đảm, khả năng trả nợ, LTV) hoàn toàn không xuất hiện trong tool outputs - đây là kiến thức chung được thêm vào mà không có căn cứ từ tài liệu. Trích dẫn '[Nghị quyết HĐQT, Trang 2]' cũng không chính xác vì tool outputs không cung cấp nội dung trang 2 đầy đủ.",
+  "claims": [
+    {
+      "claim": "Theo Nghị quyết số 21/NQ-HĐQT ngày 27/06/2025, Công ty Cổ phần Đông Hải Bến Tre (DHC) đã góp thêm vốn vào Công ty TNHH Giấy Giao Long",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Số tiền góp thêm là 90.000.000.000 VND (chín mươi tỷ đồng)",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Ngân hàng có thể xem xét cho vay nếu đáp ứng đủ điều kiện: (1) Mục đích vay hợp lệ (tài trợ mở rộng sản xuất như hồ sơ đề xuất)",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Điều kiện cho vay bao gồm (2) Có tài sản bảo đảm (đã ghi nhận trong hồ sơ)",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Điều kiện cho vay bao gồm (3) Khả năng trả nợ được đánh giá đủ điều kiện (dựa trên phân tích BCTC, dòng tiền, lịch sử tín dụng)",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Cần kiểm tra thêm quy định nội bộ của ngân hàng về hạn mức cho vay, tỷ lệ LTV cho loại hình tín dụng này",
+      "verdict": "unsupported"
+    }
+  ]
+}

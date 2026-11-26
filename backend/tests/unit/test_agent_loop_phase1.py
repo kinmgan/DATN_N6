@@ -168,6 +168,26 @@ async def test_calculate_tool_error_handling_and_ast_security():
     assert res_pow.is_error is True
     assert "số mũ quá lớn" in res_pow.content["error"].lower()
 
+    # 5. Truyền nhầm unit/period phi số vào variables -> báo lỗi kèm hướng dẫn tự sửa
+    res_non_numeric_var = await tool.run(
+        formula_name="Hệ số thanh toán hiện hành",
+        expression="ts_nh / no_nh",
+        variables={"ts_nh": 2000, "no_nh": 1000, "unit": "lần", "period": "2025"},
+    )
+    assert res_non_numeric_var.is_error is True
+    assert "variables" in res_non_numeric_var.content["error"].lower()
+    assert "unit" in res_non_numeric_var.content["error"].lower()
+
+    # 6. Biểu thức ghép chữ tiếng Việt 'và' -> báo lỗi cú pháp kèm hướng dẫn gọi nhiều lần
+    res_bad_syntax = await tool.run(
+        formula_name="Hệ số thanh toán 2024 và 2025",
+        expression="(ts_2025 / no_2025) và (ts_2024 / no_2024)",
+        variables={"ts_2025": 2000, "no_2025": 1000, "ts_2024": 1800, "no_2024": 900},
+    )
+    assert res_bad_syntax.is_error is True
+    assert "lỗi cú pháp" in res_bad_syntax.content["error"].lower()
+    assert "calculate" in res_bad_syntax.content["error"].lower()
+
 
 # ============================================================================
 # 2. Test Output Parser & Strict Citation Grounding Guardrail

@@ -1,0 +1,19 @@
+{
+  "reasoning": "Đánh giá từng trích dẫn so với nội dung chunk/bản ghi gốc. Trích dẫn đầu tiên không hỗ trợ cho bất kỳ nhận định nào về lợi nhuận sau thuế, chỉ đề cập đến báo cáo kết quả hoạt động kinh doanh mà không có số liệu cụ thể. Trích dẫn thứ hai cung cấp thông tin chính xác về lợi nhuận sau thuế năm 2024, hỗ trợ cho claim thứ hai. Trích dẫn thứ ba cung cấp thông tin chính xác về lợi nhuận sau thuế năm 2025 và tỷ lệ tăng trưởng so với năm 2024, hỗ trợ cho claim thứ ba. Do đó, trích dẫn thứ hai và thứ ba đều hỗ trợ cho các claim tương ứng, trong khi trích dẫn đầu tiên không hỗ trợ cho bất kỳ claim nào.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "not_supported"
+    },
+    {
+      "index": 1,
+      "verdict": "fully"
+    },
+    {
+      "index": 2,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 3,
+  "numeric_claims_supported_by_citation": 2
+}

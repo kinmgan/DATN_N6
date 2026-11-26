@@ -1,0 +1,70 @@
+{
+  "run_tag": "qwen3_base",
+  "note": "",
+  "framework_version": "1.0.0",
+  "rubric_version": "1.0.0",
+  "dataset_version": "1.0.0",
+  "git_commit": "8b1606f",
+  "created_at": "2026-11-26T00:22:11.957510+00:00",
+  "workspace_id": "273b911a-d786-4ed9-b490-c6d3c2038256",
+  "company_name": "Công ty Cổ phần Đông Hải Bến Tre",
+  "agent_model": "qwen/qwen3-14b",
+  "model_config": {
+    "llm_model": "qwen/qwen3-14b",
+    "llm_base_url": "https://openrouter.ai/api/v1",
+    "llm_temperature": 0.2,
+    "llm_top_p": 0.9,
+    "llm_max_tokens": 2048,
+    "llm_enable_thinking": null
+  },
+  "agent_config": {
+    "agent_max_steps": 8,
+    "agent_max_tool_calls": 7,
+    "enable_intent_gate": true,
+    "intent_confidence_threshold": 0.75
+  },
+  "retrieval_config": {
+    "embedding_model": "baai/bge-m3",
+    "chunk_max_chars": 1200,
+    "chunk_overlap_chars": 150
+  },
+  "judge_config": {
+    "judge_primary_model": "openai/gpt-4o-mini",
+    "judge_secondary_model": "google/gemini-2.5-flash",
+    "single_judge": false
+  },
+  "repeats": 1,
+  "question_ids": [
+    "A01",
+    "A02",
+    "A03",
+    "A04",
+    "A05",
+    "A06",
+    "A07",
+    "A08",
+    "B09",
+    "B10",
+    "B11",
+    "B12",
+    "B13",
+    "B14",
+    "B15",
+    "C16",
+    "C17",
+    "C18",
+    "C19",
+    "C20",
+    "C21",
+    "C22",
+    "C23",
+    "C24",
+    "C25",
+    "D26",
+    "D27",
+    "D28",
+    "D29",
+    "D30"
+  ],
+  "total_planned_runs": 30
+}

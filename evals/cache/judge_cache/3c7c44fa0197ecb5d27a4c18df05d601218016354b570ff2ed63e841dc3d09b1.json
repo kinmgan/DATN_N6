@@ -1,0 +1,7 @@
+{
+  "reasoning": "Quá trình thẩm định DHC đã thu thập đầy đủ các nguồn dữ liệu cần thiết từ hồ sơ pháp lý, BCTN/BCTC, CIC và T24. Các số liệu tài chính đã được xác minh và trình bày rõ ràng. Công thức tài chính được áp dụng đúng để tính toán các chỉ số như doanh thu thuần và tỷ lệ nợ/vốn chủ sở hữu. Việc kiểm tra ngưỡng quy định cũng được thực hiện chính xác, đặc biệt là trong việc đánh giá tỷ lệ nợ và khả năng thanh toán. Kết luận cuối cùng về tình hình tài chính và rủi ro của DHC là nhất quán với các số liệu đã tính toán và phân tích.",
+  "a_sufficient_sources": 1,
+  "b_correct_formula": 1,
+  "c_correct_threshold_check": 1,
+  "d_consistent_conclusion": 1
+}

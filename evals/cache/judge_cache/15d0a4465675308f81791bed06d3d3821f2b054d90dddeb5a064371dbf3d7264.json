@@ -1,0 +1,21 @@
+{
+  "reasoning": "Câu trả lời của hệ thống đã tổng hợp thông tin từ hai nguồn tài liệu khác nhau. Thông tin về việc vốn điều lệ không được nêu rõ trực tiếp trong Báo cáo thường niên 2025 là chính xác dựa trên kết quả tìm kiếm. Các chi tiết về vốn điều lệ, tổng số cổ phần và mệnh giá cổ phần được trích dẫn chính xác từ Giấy chứng nhận đăng ký doanh nghiệp thay đổi lần thứ 24.",
+  "claims": [
+    {
+      "claim": "Theo Báo cáo thường niên 2025, vốn điều lệ của Công ty Cổ phần Đông Hải Bến Tre không được nêu rõ trực tiếp.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Theo Giấy chứng nhận đăng ký doanh nghiệp thay đổi lần thứ 24 (ngày 22/07/2026), vốn điều lệ của doanh nghiệp là 1.062.496.200.000 VND (một nghìn không trăm sáu mươi hai tỷ bốn trăm chín mươi sáu triệu hai trăm nghìn đồng).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tổng số cổ phần là 106.249.620 cổ phần.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Mệnh giá mỗi cổ phần là 10.000 VND.",
+      "verdict": "supported"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "reasoning": "Các mệnh đề 1, 2, 3 và 4 được hỗ trợ trực tiếp bởi thông tin từ Báo cáo thường niên 2025 - DHC, Trang 31. Mệnh đề 5 bị mâu thuẫn vì tài liệu không nêu rõ tổng giá trị hợp đồng đã ký cho Dự án và thông tin về giá trị 2.296,8 tỷ đồng liên quan đến chuyển nhượng cổ phần không được tìm thấy trong các trích dẫn.",
+  "claims": [
+    {
+      "claim": "Vốn điều lệ của Công ty TNHH Giấy Giao Long tại 31/12/2025 là 450 tỷ đồng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "DHC sở hữu 100% vốn điều lệ của Công ty TNHH Giấy Giao Long.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Dự án Nhà máy giấy khởi công từ ngày 30/12/2025.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tổng mức đầu tư của Dự án là 2.250 tỷ đồng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tổng giá trị hợp đồng đã ký cho Dự án chưa được nêu rõ trong tài liệu, tuy nhiên có ghi nhận việc ký hợp đồng với nhà cung cấp vật tư xây dựng với giá trị 2.296,8 tỷ đồng (liên quan đến chuyển nhượng cổ phần).",
+      "verdict": "contradicted"
+    }
+  ]
+}

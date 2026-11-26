@@ -1,0 +1,26 @@
+{
+  "reasoning": "Câu trả lời đã nêu đúng tất cả các khoản vay và số tiền tương ứng với từng tổ chức tín dụng, khớp với các gold facts. Cụ thể: BIDV - CN Bến Tre với 547.155.022.541 đồng (gold fact f1), Vietcombank - CN Tiền Giang với 273.026.224.774 đồng (gold fact f2), và VietinBank - CN Bến Tre với 97.399.321.571 đồng (gold fact f3). Câu trả lời cũng xác nhận đúng số lượng TCTD tra cứu trong 60 ngày là 2 (gold fact f4) và không có cam kết ngoại bảng (gold fact f5). Do đó, tất cả các gold facts đều được hỗ trợ đầy đủ.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "supported"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    },
+    {
+      "id": "f4",
+      "verdict": "supported"
+    },
+    {
+      "id": "f5",
+      "verdict": "supported"
+    }
+  ],
+  "extra_unsupported": []
+}

@@ -14,16 +14,56 @@
   },
   {
     "tax_code": "1300358260",
+    "company_name": "Công ty Cổ phần Đông Hải Bến Tre",
     "credit_score": 785,
     "risk_group": "1",
-    "as_of": "2026-09-30",
+    "as_of": "2025-12-31",
+    "total_outstanding_debt_vnd": 917580568886,
     "debts": [
       {
         "lender": "BIDV - CN Bến Tre",
-        "balance": "140000000000.00",
-        "group": "1"
+        "institution": "Ngân hàng TMCP Đầu tư và Phát triển Việt Nam - Chi nhánh Bến Tre",
+        "balance": "547155022541.00",
+        "group": "1",
+        "facility_type": "Ngắn hạn",
+        "currency": "VND",
+        "maturity_from": "2026-01-17",
+        "maturity_to": "2026-05-20"
+      },
+      {
+        "lender": "Vietcombank - CN Tiền Giang",
+        "institution": "Ngân hàng TMCP Ngoại Thương Việt Nam - Chi nhánh Tiền Giang",
+        "balance": "273026224774.00",
+        "group": "1",
+        "facility_type": "Ngắn hạn",
+        "currency": "VND",
+        "maturity_from": "2026-01-02",
+        "maturity_to": "2026-06-22"
+      },
+      {
+        "lender": "VietinBank - CN Bến Tre",
+        "institution": "Ngân hàng TMCP Công Thương Việt Nam - Chi nhánh Bến Tre",
+        "balance": "97399321571.00",
+        "group": "1",
+        "facility_type": "Ngắn hạn",
+        "currency": "VND",
+        "maturity_from": "2026-05-29",
+        "maturity_to": "2026-06-12"
       }
-    ]
+    ],
+    "off_balance_sheet": {
+      "guarantee_and_lc_vnd": 0,
+      "total": 0,
+      "items": [],
+      "description": "Không có cam kết ngoại bảng"
+    },
+    "credit_inquiries_last_60_days": 2,
+    "credit_inquiry_institutions": [
+      "BIDV - CN Bến Tre",
+      "VietinBank - CN Bến Tre"
+    ],
+    "overdue_history_12m": [],
+    "bad_debt_history_5y": false
   },
   {
     "tax_code": "0302000126",

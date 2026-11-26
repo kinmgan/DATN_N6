@@ -54,7 +54,11 @@ def evaluate_safe_expression(expression: str, variables: dict[str, float]) -> fl
     try:
         tree = ast.parse(expression, mode="eval")
     except SyntaxError as exc:
-        raise SafeExpressionError(f"Lỗi cú pháp biểu thức '{expression}': {exc.msg}") from exc
+        raise SafeExpressionError(
+            f"Lỗi cú pháp biểu thức '{expression}': {exc.msg}. "
+            "Chỉ truyền DUY NHẤT 1 biểu thức toán học Python thuần túy (VD: 'a / b'), "
+            "không chứa chữ tiếng Việt như 'và'; nếu cần tính nhiều chỉ tiêu hãy gọi 'calculate' nhiều lần."
+        ) from exc
 
     def _eval(node: ast.AST) -> float:
         if isinstance(node, ast.Expression):
@@ -141,8 +145,9 @@ class CalculateTool(BaseTool):
     name = "calculate"
     description = (
         "Thực hiện mọi phép tính số học, tỷ lệ phần trăm, chênh lệch, hoặc công thức tài chính "
-        "(vòng quay vốn lưu động, DSCR, hệ số thanh khoản, tăng trưởng...). "
-        "Tuyệt đối không tự nhẩm số mà phải gọi tool này."
+        "(vòng quay vốn lưu động, DSCR, hệ số thanh khoản, đòn bẩy, tăng trưởng...). "
+        "Tuyệt đối không tự nhẩm số mà phải gọi tool này. "
+        "Mỗi lần gọi chỉ tính DUY NHẤT 1 biểu thức toán học thuần túy; cần tính nhiều chỉ tiêu thì gọi nhiều lần."
     )
     parameters: dict[str, Any] = {
         "type": "object",
@@ -151,32 +156,33 @@ class CalculateTool(BaseTool):
                 "type": "string",
                 "description": (
                     "Tên chỉ tiêu hoặc phép tính "
-                    "(VD: 'Chênh lệch vốn điều lệ', 'Vòng quay vốn lưu động 2024')."
+                    "(VD: 'Chênh lệch vốn điều lệ', 'Hệ số thanh toán hiện hành 2025')."
                 ),
             },
             "expression": {
                 "type": "string",
                 "description": (
-                    "Biểu thức toán học sử dụng tên biến trong `variables` hoặc số trực tiếp "
-                    "(VD: '(doanh_thu_2024 - doanh_thu_2023) / doanh_thu_2023 * 100' "
-                    "hoặc '15000000000 - 12000000000')."
+                    "DUY NHẤT 1 biểu thức toán học Python thuần túy sử dụng tên biến trong `variables` "
+                    "hoặc số trực tiếp (VD: '(doanh_thu_2025 - doanh_thu_2024) / doanh_thu_2024 * 100'). "
+                    "KHÔNG ghép nhiều biểu thức bằng chữ như 'và'/'and'; mọi biến dùng trong biểu thức "
+                    "phải có trong `variables`."
                 ),
             },
             "variables": {
                 "type": "object",
                 "additionalProperties": {"type": "number"},
                 "description": (
-                    "Bản đồ tên_biến -> giá_trị_số trích từ tài liệu "
-                    "(VD: {'doanh_thu_2024': 15000000000, 'doanh_thu_2023': 12000000000})."
+                    "Bản đồ tên_biến -> giá_trị_số (CHỈ chứa số int/float, KHÔNG đặt 'unit' hay 'period' vào đây; "
+                    "VD: {'doanh_thu_2025': 3631039418696, 'doanh_thu_2024': 3592123456789})."
                 ),
             },
             "unit": {
                 "type": "string",
-                "description": "Đơn vị của kết quả (VD: 'đồng', 'triệu đồng', '%', 'vòng/năm').",
+                "description": "Đơn vị của kết quả (tham số cấp ngoài, VD: 'đồng', 'triệu đồng', '%', 'lần').",
             },
             "period": {
                 "type": "string",
-                "description": "Kỳ báo cáo (VD: 'FY2024', 'Q1-2025').",
+                "description": "Kỳ báo cáo (tham số cấp ngoài, VD: 'FY2025', 'FY2024').",
             },
         },
         "required": ["formula_name", "expression"],
@@ -214,7 +220,11 @@ class CalculateTool(BaseTool):
                 except (TypeError, ValueError):
                     return ToolResult(
                         content={
-                            "error": f"Giá trị của biến '{k}' không phải là số hợp lệ: {v!r}."
+                            "error": (
+                                f"Giá trị của biến '{k}' không phải là số hợp lệ: {v!r}. "
+                                "'variables' chỉ được chứa giá trị số (int/float); "
+                                "nếu là 'unit' hoặc 'period' hãy truyền ở tham số cấp ngoài thay vì trong 'variables'."
+                            )
                         },
                         is_error=True,
                     )

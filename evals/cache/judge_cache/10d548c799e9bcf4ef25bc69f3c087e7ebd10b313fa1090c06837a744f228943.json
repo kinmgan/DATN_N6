@@ -1,0 +1,17 @@
+{
+  "reasoning": "Câu trả lời khẳng định rằng không có thông tin về doanh thu bán thành phẩm năm 2025 và kế hoạch doanh thu năm 2026 trong Báo cáo thường niên 2025. Tuy nhiên, bằng chứng từ Báo cáo thường niên 2025 cho thấy tổng doanh thu năm 2025 đã được nêu rõ, do đó claim này là không chính xác. Ngoài ra, thông tin về kế hoạch năm 2026 cũng không được xác nhận trong các tài liệu đã kiểm tra.",
+  "claims": [
+    {
+      "claim": "Hồ sơ hiện tại không có thông tin về doanh thu bán thành phẩm năm 2025 của DHC trong Báo cáo thường niên 2025.",
+      "verdict": "contradicted"
+    },
+    {
+      "claim": "Báo cáo thường niên 2025 cũng không nêu rõ mục tiêu tổng doanh thu và lợi nhuận sau thuế cho năm 2026.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Cần kiểm tra thêm các tài liệu khác hoặc báo cáo năm 2026 để cập nhật thông tin này.",
+      "verdict": "unsupported"
+    }
+  ]
+}

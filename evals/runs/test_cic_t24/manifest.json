@@ -1,0 +1,16 @@
+{
+  "framework_version": "1.0.0",
+  "rubric_version": "1.0.0",
+  "dataset_version": "1.0.0",
+  "git_commit": "8b1606f",
+  "created_at": "2026-11-26T00:08:07.490382+00:00",
+  "workspace_id": "273b911a-d786-4ed9-b490-c6d3c2038256",
+  "company_name": "Công ty Cổ phần Đông Hải Bến Tre",
+  "agent_model": "qwen/qwen3-14b",
+  "repeats": 1,
+  "question_ids": [
+    "B10",
+    "B12"
+  ],
+  "total_planned_runs": 2
+}

@@ -1,0 +1,11 @@
+{
+  "reasoning": "Trích dẫn 0 cung cấp một bảng so sánh các chỉ tiêu tài chính giữa năm 2024 và 2025. Trong bảng này, có dòng 'Hệ số Nợ/Tổng tài sản 38,27% 38,22%' và 'Hệ số Nợ/Vốn chủ sở hữu 61,98% 61,86%'. Điều này trực tiếp hỗ trợ cho các tuyên bố về 'Hệ số nợ/Tổng tài sản: 38,22%' và 'Hệ số nợ/VCSH: 61,86%' trong câu trả lời.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 2,
+  "numeric_claims_supported_by_citation": 2
+}

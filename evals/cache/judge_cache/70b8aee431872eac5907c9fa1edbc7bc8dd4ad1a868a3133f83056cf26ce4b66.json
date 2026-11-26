@@ -1,0 +1,20 @@
+{
+  "reasoning": "Hệ thống đã tính toán tỷ lệ 34,4% và nêu doanh số ghi Có là 1.250.000.000.000 VND, khớp với gold fact f2. Tuy nhiên, hệ thống tính doanh thu thuần 2025 là 3.637.000.000.000 VND, hơi khác so với gold fact f2 (3.631.039.418.696 VND), mặc dù sự khác biệt này nhỏ và có thể do làm tròn. Về kết luận, hệ thống không khẳng định hoàn toàn doanh thu được xác minh bằng dòng tiền qua ngân hàng, nhưng lý do đưa ra chưa đầy đủ và chính xác như gold fact f3. Cụ thể, hệ thống không đề cập đến việc khác kỳ và chỉ một ngân hàng, mà chỉ nói 'thiếu dữ liệu cụ thể về doanh thu thuần từ BCTC hợp nhất' và 'cần kiểm tra thêm BCTC chi tiết'.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "supported"
+    },
+    {
+      "id": "f2",
+      "verdict": "partial"
+    },
+    {
+      "id": "f3",
+      "verdict": "partial"
+    }
+  ],
+  "extra_unsupported": [
+    "lợi nhuận sau thuế là 393.088.335.567 VND với tỷ suất lợi nhuận sau thuế/doanh thu thuần là 10,83%"
+  ]
+}

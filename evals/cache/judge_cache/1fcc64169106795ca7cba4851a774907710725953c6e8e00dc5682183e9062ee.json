@@ -1,0 +1,38 @@
+{
+  "reasoning": "Các chunk đều trống rỗng, không có thông tin nào để đánh giá mức độ tập trung đầu tư vào dự án Nhà máy giấy Giao Long hay các cam kết chi đầu tư lớn.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

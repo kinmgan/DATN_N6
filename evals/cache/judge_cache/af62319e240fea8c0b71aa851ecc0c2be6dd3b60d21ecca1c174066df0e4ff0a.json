@@ -1,0 +1,15 @@
+{
+  "reasoning": "Đánh giá từng trích dẫn so với nội dung chunk/bản ghi gốc. Trích dẫn 0 hỗ trợ đầy đủ cho nhận định về việc loại trừ số dư các tài khoản trên bảng cân đối kế toán hợp nhất. Trích dẫn 1 hỗ trợ đầy đủ cho nhận định về việc báo cáo tài chính hợp nhất bao gồm bảng cân đối kế toán hợp nhất vào ngày 31 tháng 12 năm 2025.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    },
+    {
+      "index": 1,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 0,
+  "numeric_claims_supported_by_citation": 0
+}

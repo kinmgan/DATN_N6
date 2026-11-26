@@ -1,0 +1,38 @@
+{
+  "total_chunks": 1065,
+  "table_chunks_total": 250,
+  "table_continuation_chunks": 36,
+  "chk01_header_preserved": 34,
+  "chk01_rate": 0.9444,
+  "chk02_valid_provenance": 1062,
+  "chk02_rate": 0.9972,
+  "chk03_within_max_chars": 1065,
+  "chk03_clean_word_boundary": 1043,
+  "chk03_rate": 0.9793,
+  "max_chars_limit": 1400,
+  "violations_sample": [
+    {
+      "check": "CHK-02",
+      "chunk_id": "90000000-0000-4000-8000-000000000101",
+      "page": 1
+    },
+    {
+      "check": "CHK-02",
+      "chunk_id": "90000000-0000-4000-8000-000000000102",
+      "page": 2
+    },
+    {
+      "check": "CHK-02",
+      "chunk_id": "90000000-0000-4000-8000-000000000103",
+      "page": 3
+    },
+    {
+      "check": "CHK-01",
+      "chunk_id": "b5aca438-3a03-4fd1-9250-58bb1909a820"
+    },
+    {
+      "check": "CHK-01",
+      "chunk_id": "bad62ef2-597b-41a6-b3bc-b982f006baa0"
+    }
+  ]
+}

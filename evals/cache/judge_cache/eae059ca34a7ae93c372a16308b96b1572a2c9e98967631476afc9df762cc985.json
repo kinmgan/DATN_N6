@@ -1,0 +1,38 @@
+{
+  "reasoning": "Tất cả 8 chunks truy hồi đều rỗng (content = ''), không chứa bất kỳ thông tin nào về: (1) Nghị quyết 21/NQ-HĐQT năm 2025 và số vốn góp thêm 90 tỷ, (2) Nghị quyết 06/NQ-HĐQT ngày 09/02/2026 và số vốn góp thêm 100 tỷ, (3) Tổng vốn góp thêm 190 tỷ, (4) Quy định cấm cho vay để góp vốn vào công ty TNHH theo TT 39/2016 sửa đổi bởi TT 06/2023. Hệ thống truy hồi hoàn toàn thất bại.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

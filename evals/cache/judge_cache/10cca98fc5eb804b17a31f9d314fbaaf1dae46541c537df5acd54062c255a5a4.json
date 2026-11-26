@@ -1,0 +1,25 @@
+{
+  "reasoning": "Các thông tin về lợi nhuận sau thuế năm 2025 và 2024, cũng như tỷ lệ tăng trưởng 62,30% đều được hỗ trợ trực tiếp từ các tài liệu đã cung cấp. Tuy nhiên, thông tin về doanh thu thuần năm 2025 không được tìm thấy trong các kết quả tìm kiếm, do đó, khẳng định này là đúng.",
+  "claims": [
+    {
+      "claim": "Theo Báo cáo tài chính hợp nhất kiểm toán 2025 của Công ty Cổ phần Đông Hải Bến Tre (DHC), lợi nhuận sau thuế năm 2025 là 393.088.335.567 đồng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Lợi nhuận sau thuế năm 2025 tăng 62,30% so với năm 2024.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Lợi nhuận sau thuế năm 2024 là 242.196.652.212 đồng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Doanh thu thuần năm 2025 không được nêu rõ trong các tài liệu hiện có.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Hồ sơ hiện tại chỉ cung cấp thông tin về lợi nhuận sau thuế, không đề cập đến doanh thu thuần cụ thể.",
+      "verdict": "supported"
+    }
+  ]
+}

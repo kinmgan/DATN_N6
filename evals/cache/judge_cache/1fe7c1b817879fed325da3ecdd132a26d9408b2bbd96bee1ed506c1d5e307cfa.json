@@ -1,0 +1,40 @@
+{
+  "reasoning": "Hệ thống đã đưa ra nhiều thông tin không có trong GOLD_ANSWER hoặc GOLD_FACTS. Cụ thể, doanh thu thuần 2025 là 401,9 tỷ VND và vốn điều lệ 804,93 tỷ VND là sai so với GOLD_ANSWER. Hệ số thanh toán ngắn hạn và Nợ/VCSH bị thiếu. Thông tin về CIC nhóm nợ 1 và dư nợ 917,58 tỷ VND là đúng. Các điểm cần lưu ý và chưa đủ căn cứ cũng không khớp hoàn toàn với GOLD_ANSWER.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "f2",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "f3",
+      "verdict": "missing"
+    },
+    {
+      "id": "f4",
+      "verdict": "supported"
+    },
+    {
+      "id": "f5",
+      "verdict": "partial"
+    }
+  ],
+  "extra_unsupported": [
+    "Doanh thu thuần 2025: 401,9 tỷ VND (tăng 21,53% so với 2024)",
+    "Vốn điều lệ thực góp: 804,93 tỷ VND",
+    "Số dư tài khoản CASA: 42,5 tỷ VND",
+    "Doanh số giao dịch 12 tháng: 1,25 nghìn tỷ VND (Có) và 1,236 nghìn tỷ VND (Nợ)",
+    "Chính sách cấp tín dụng nội bộ 2025: Cho phép vay món với mục đích mở rộng sản xuất, có tài sản bảo đảm",
+    "Tỷ lệ DSCR (Tỷ lệ khả năng trả nợ): Chưa tính toán từ dòng tiền lưu chuyển.",
+    "Chi tiết tài sản bảo đảm: Chưa có thông tin cụ thể từ hồ sơ pháp lý.",
+    "Tỷ lệ LTV (Tỷ lệ cho vay trên giá trị tài sản): Chưa xác định giá trị tài sản bảo đảm.",
+    "Số liệu tổng tài sản, vốn chủ sở hữu, và doanh thu 2024: Chưa trích dẫn từ BCTC hợp nhất 2024-2025.",
+    "Không có nghĩa vụ ngoại bảng (L/C, bảo lãnh) hoặc nợ quá hạn trong 12 tháng gần nhất",
+    "Không có nợ quá hạn, nhóm rủi ro nội bộ: 1",
+    "Điểm tín dụng: 785 (rất cao, nhóm nợ 1)",
+    "Dư nợ tại các TCTD: 917,58 tỷ VND (BIDV, Vietcombank, VietinBank)"
+  ]
+}

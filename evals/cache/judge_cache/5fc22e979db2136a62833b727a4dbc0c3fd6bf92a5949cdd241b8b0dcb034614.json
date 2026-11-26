@@ -1,0 +1,45 @@
+{
+  "reasoning": "Câu trả lời đã sử dụng chính xác dữ liệu doanh số ghi Có 12 tháng từ T24. Tuy nhiên, thông tin về lợi nhuận sau thuế và tỷ suất lợi nhuận sau thuế/doanh thu thuần năm 2025 để tính doanh thu thuần năm 2025 không được tìm thấy trong các công cụ đã cung cấp, dẫn đến việc tính toán doanh thu thuần bị unsupported. Do đó, tỷ lệ cuối cùng cũng không được hỗ trợ.",
+  "claims": [
+    {
+      "claim": "Doanh số ghi Có 12 tháng trên T24 của CIF-DHC-002 là 1.250.000.000.000 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Lợi nhuận sau thuế năm 2025 của DHC là 393.088.335.567 VND.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Tỷ suất lợi nhuận sau thuế/doanh thu thuần năm 2025 của DHC là 10,83%.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Doanh thu thuần năm 2025 của DHC là khoảng 3.637.000.000.000 VND.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Tỷ lệ giữa doanh số ghi Có 12 tháng trên T24 và doanh thu thuần năm 2025 là khoảng 34,4%.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Dòng tiền ghi Có trên T24 phản ánh hoạt động bán hàng (ví dụ: thu tiền bán giấy Kraft Q4/2025, Q1-Q2/2026).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Doanh thu thuần được xác định dựa trên báo cáo tài chính kiểm toán.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tỷ lệ 34,4% cho thấy dòng tiền từ hoạt động kinh doanh chiếm một phần đáng kể so với doanh thu kế toán.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Không thể khẳng định hoàn toàn doanh thu được xác minh bằng dòng tiền qua ngân hàng do thiếu dữ liệu cụ thể về doanh thu thuần từ BCTC hợp nhất.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Cần kiểm tra thêm BCTC chi tiết để xác nhận.",
+      "verdict": "supported"
+    }
+  ]
+}

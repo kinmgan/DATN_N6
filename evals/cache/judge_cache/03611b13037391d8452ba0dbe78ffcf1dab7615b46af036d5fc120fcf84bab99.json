@@ -1,0 +1,34 @@
+{
+  "reasoning": "Các chunk truy hồi được cung cấp thông tin về người đại diện theo pháp luật của DHC là ông Lê Bá Phương và chức danh Tổng Giám đốc. Tuy nhiên, không có thông tin về số lượng cổ phiếu ông Phương sở hữu, tỷ lệ sở hữu của ông, cũng như tổng tỷ lệ sở hữu của các cổ đông lớn tại ngày 30/03/2026. Các chunk chủ yếu là giấy chứng nhận đăng ký doanh nghiệp và thông báo công bố thông tin bất thường, không chứa dữ liệu về cổ đông.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "relevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "relevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "relevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

@@ -1,0 +1,89 @@
+{
+  "reasoning": "Các thông tin trong FINAL_ANSWER được đối chiếu với EVIDENCE_AND_TOOL_OUTPUTS. Một số thông tin được hỗ trợ trực tiếp từ các công cụ CIC, T24 và các tài liệu được tìm kiếm. Tuy nhiên, có một số thông tin không được tìm thấy hoặc không được hỗ trợ trực tiếp từ các nguồn cung cấp, đặc biệt là các số liệu tài chính cụ thể từ BCTC 2024-2025 và các tỷ lệ tài chính.",
+  "claims": [
+    {
+      "claim": "Doanh thu thuần 2025 của DHC là 401,9 tỷ VND (tăng 21,53% so với 2024).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Vốn điều lệ thực góp của DHC là 804,93 tỷ VND (theo LOS).",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Tổng tài sản của DHC chưa có số liệu cụ thể, cần kiểm tra BCTC hợp nhất.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Điểm tín dụng của DHC là 785 (rất cao, nhóm nợ 1).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Dư nợ tại các TCTD của DHC là 917,58 tỷ VND (BIDV, Vietcombank, VietinBank).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "DHC không có nghĩa vụ ngoại bảng (L/C, bảo lãnh) hoặc nợ quá hạn trong 12 tháng gần nhất.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Số dư tài khoản CASA của DHC là 42,5 tỷ VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Doanh số giao dịch 12 tháng của DHC là 1,25 nghìn tỷ VND (Có) và 1,236 nghìn tỷ VND (Nợ).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "DHC không có nợ quá hạn, nhóm rủi ro nội bộ: 1.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Chính sách cấp tín dụng nội bộ 2025 cho phép DHC vay món với mục đích mở rộng sản xuất, có tài sản bảo đảm.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Tỷ lệ nợ/vốn chủ sở hữu cần kiểm tra BCTC để đánh giá đòn bẩy tài chính.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tỷ lệ thanh khoản (Current Ratio) chưa có số liệu cụ thể, cần trích dẫn từ BCTC.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Dư nợ ngân hàng cao (917,58 tỷ VND) cần phân tích khả năng trả nợ từ dòng tiền hoạt động.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Không có hạn mức nội bộ, có thể đang sử dụng tín dụng từ các TCTD khác, cần kiểm tra chi tiết.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Số liệu tổng tài sản, vốn chủ sở hữu, và doanh thu 2024 chưa trích dẫn từ BCTC hợp nhất 2024-2025.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tỷ lệ DSCR (Tỷ lệ khả năng trả nợ) chưa tính toán từ dòng tiền lưu chuyển.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Chi tiết tài sản bảo đảm chưa có thông tin cụ thể từ hồ sơ pháp lý.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tỷ lệ LTV (Tỷ lệ cho vay trên giá trị tài sản) chưa xác định giá trị tài sản bảo đảm.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Điểm mạnh của DHC là tín dụng tốt (điểm 785), không nợ quá hạn, doanh thu tăng trưởng mạnh.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Điểm rủi ro tiềm ẩn của DHC là dư nợ ngân hàng cao, cần kiểm tra khả năng thanh toán từ dòng tiền và tài sản bảo đảm.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Gợi ý: Yêu cầu bổ sung BCTC hợp nhất 2024-2025, tài sản bảo đảm, và phân tích DSCR/LTV.",
+      "verdict": "supported"
+    }
+  ]
+}

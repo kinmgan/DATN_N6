@@ -1,0 +1,11 @@
+{
+  "reasoning": "Trích dẫn từ nguồn cung cấp thông tin chính xác về giới hạn tổng dư nợ cấp tín dụng đối với một khách hàng và một khách hàng cùng người có liên quan trong khoảng thời gian từ ngày 01/01/2026 đến trước ngày 01/01/2027. Nội dung trong nguồn hoàn toàn phù hợp với nhận định được đưa ra, vì vậy có thể đánh giá là chứng minh đầy đủ.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 1,
+  "numeric_claims_supported_by_citation": 1
+}

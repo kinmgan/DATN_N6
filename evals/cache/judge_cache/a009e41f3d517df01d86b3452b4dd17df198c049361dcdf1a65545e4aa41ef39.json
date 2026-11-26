@@ -1,0 +1,41 @@
+{
+  "reasoning": "Câu trả lời cung cấp thông tin về vốn điều lệ của Công ty Cổ phần Đông Hải Bến Tre (DHC) và các thay đổi trong các năm 2023, 2025 và 2026. Các số liệu được trích dẫn từ các báo cáo tài chính và giấy chứng nhận đăng ký doanh nghiệp, và các phép tính tăng trưởng cũng được xác minh. Tất cả các thông tin này đều có bằng chứng hỗ trợ từ các tài liệu đã được cung cấp.",
+  "claims": [
+    {
+      "claim": "Vốn điều lệ của Công ty Cổ phần Đông Hải Bến Tre (DHC) năm 2023 là 804,930,480,000 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Vốn điều lệ của Công ty Cổ phần Đông Hải Bến Tre (DHC) vào ngày 31/12/2025 là 965,912,060,000 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Vốn điều lệ của Công ty Cổ phần Đông Hải Bến Tre (DHC) theo Giấy ĐKDN lần 24 vào ngày 22/07/2026 là 1,062,496,200,000 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tăng tuyệt đối từ 2023 đến 2025 là 160,981,580,000 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tăng tuyệt đối từ 2025 đến 2026 là 96,584,140,000 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tổng tăng từ 2023 đến 2026 là 257,565,720,000 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tăng 20.0% so với 2023 từ 2023 đến 2025.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tăng 10.0% so với 2025 từ 2025 đến 2026.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tăng 32.0% so với 2023 từ 2023 đến 2026.",
+      "verdict": "supported"
+    }
+  ]
+}

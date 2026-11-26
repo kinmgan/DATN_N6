@@ -1,0 +1,11 @@
+{
+  "reasoning": "Trích dẫn từ nguồn cung cấp thông tin chính xác về vốn điều lệ, số cổ phần và mệnh giá cổ phần của Công ty Cổ phần Đông Hải Bến Tre. Tất cả các số liệu được nêu trong claim đều được xác nhận và chi tiết trong nguồn, do đó nguồn này hoàn toàn hỗ trợ cho nhận định.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 3,
+  "numeric_claims_supported_by_citation": 3
+}

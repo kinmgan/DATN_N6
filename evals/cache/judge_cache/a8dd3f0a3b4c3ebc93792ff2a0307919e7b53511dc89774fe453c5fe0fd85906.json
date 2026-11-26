@@ -1,0 +1,18 @@
+{
+  "reasoning": "Câu trả lời không nêu rõ vốn điều lệ tại 31/12/2025, điều này dẫn đến việc không hỗ trợ cho gold fact f1. Tuy nhiên, thông tin về vốn điều lệ theo Giấy chứng nhận đăng ký doanh nghiệp thay đổi lần thứ 24 và tổng số cổ phần được nêu đúng, hỗ trợ cho gold facts f2 và f3. Do đó, f2 và f3 được đánh giá là supported, trong khi f1 là missing.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "missing"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    }
+  ],
+  "extra_unsupported": []
+}

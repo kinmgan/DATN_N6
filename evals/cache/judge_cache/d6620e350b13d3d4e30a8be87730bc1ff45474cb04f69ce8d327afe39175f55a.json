@@ -1,0 +1,37 @@
+{
+  "reasoning": "Các mệnh đề trong câu trả lời cuối cùng đều được hỗ trợ bởi các trích dẫn từ các nghị quyết của HĐQT Công ty Cổ phần Đông Hải Bến Tre trong năm 2025. Các trích dẫn này xác nhận số nghị quyết, ngày ban hành, nội dung chính và việc không đề cập đến vay vốn/hạn mức tín dụng từ ngân hàng.",
+  "claims": [
+    {
+      "claim": "Trong năm 2025, HĐQT Công ty Cổ phần Đông Hải Bến Tre đã ban hành các nghị quyết liên quan đến hoạt động tài chính.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Nghị quyết số 14/NQ-HĐQT ngày 09/04/2025 có nội dung chuyển đổi Công ty Cổ phần Giấy Giao Long thành Công ty Trách Nhiệm Hữu Hạn Giấy Giao Long.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Nghị quyết số 14/NQ-HĐQT ngày 09/04/2025 không đề cập đến vay vốn/hạn mức tín dụng từ ngân hàng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Nghị quyết số 21/NQ-HĐQT ngày 27/06/2025 có nội dung góp thêm vốn vào Công ty TNHH Giấy Giao Long (số vốn góp thêm: 90 tỷ đồng).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Nghị quyết số 21/NQ-HĐQT ngày 27/06/2025 không liên quan đến vay vốn/hạn mức tín dụng từ ngân hàng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Nghị quyết số 13/NQ-HĐQT ngày 09/04/2025 có nội dung nhận chuyển nhượng cổ phần từ các cổ đông tại Công ty Cổ phần Giấy Giao Long.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Nghị quyết số 13/NQ-HĐQT ngày 09/04/2025 không đề cập đến vay vốn/hạn mức tín dụng từ ngân hàng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Hồ sơ hiện tại không có thông tin về nghị quyết của HĐQT Đông Hải Bến Tre trong năm 2025 liên quan đến vay vốn/hạn mức tín dụng từ ngân hàng.",
+      "verdict": "supported"
+    }
+  ]
+}

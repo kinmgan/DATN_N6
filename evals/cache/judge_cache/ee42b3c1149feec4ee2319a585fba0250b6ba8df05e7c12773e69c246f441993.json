@@ -1,0 +1,37 @@
+{
+  "reasoning": "Các thông tin về người đại diện theo pháp luật và chức danh của ông Lê Bá Phương được hỗ trợ trực tiếp từ Giấy chứng nhận đăng ký doanh nghiệp. Tuy nhiên, các thông tin về số lượng cổ phiếu sở hữu của ông Lê Bá Phương, tỷ lệ sở hữu của các cổ đông lớn tại ngày 30/03/2026 và cấu trúc sở hữu cổ đông không được tìm thấy trong các tài liệu đã cung cấp, mặc dù tổng số cổ phần và vốn điều lệ có được đề cập. Do đó, các mệnh đề liên quan đến việc thiếu thông tin này là được hỗ trợ.",
+  "claims": [
+    {
+      "claim": "Người đại diện theo pháp luật của Công ty Cổ phần Đông Hải Bến Tre (DHC) là Lê Bá Phương.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Ông Lê Bá Phương giữ chức danh Tổng giám đốc.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Thông tin này được tìm thấy trong Giấy chứng nhận đăng ký doanh nghiệp, Trang 3.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Hồ sơ hiện tại không có thông tin về số lượng cổ phiếu sở hữu của ông Lê Bá Phương.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Hồ sơ hiện tại không có thông tin về tỷ lệ sở hữu của các cổ đông lớn tại ngày 30/03/2026.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Các tài liệu đã kiểm tra (bao gồm Giấy chứng nhận đăng ký doanh nghiệp, Nghị quyết HĐQT, Báo cáo tài chính) chỉ đề cập đến vốn điều lệ, tổng số cổ phần (106.249.620 cổ phần).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Các tài liệu đã kiểm tra không minh chứng cụ thể về cấu trúc sở hữu cổ đông.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Để xác định tỷ lệ sở hữu, cần tra cứu thêm Báo cáo thường niên 2025 hoặc danh sách cổ đông lớn từ hệ thống giao dịch chứng khoán.",
+      "verdict": "supported"
+    }
+  ]
+}

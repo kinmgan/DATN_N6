@@ -1,0 +1,38 @@
+{
+  "reasoning": "Các chunk truy hồi đều trống rỗng, không chứa bất kỳ thông tin nào để trả lời câu hỏi. Do đó, không thể xác định được các nghị quyết về vay vốn/hạn mức tín dụng của HĐQT Đông Hải Bến Tre trong năm 2025.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

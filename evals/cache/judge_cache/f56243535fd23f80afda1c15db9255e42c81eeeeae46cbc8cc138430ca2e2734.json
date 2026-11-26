@@ -1,0 +1,49 @@
+{
+  "reasoning": "Các thông tin về hệ số nợ/VCSH và hệ số nợ/Tổng tài sản được hỗ trợ trực tiếp từ Báo cáo thường niên 2025. Tuy nhiên, việc tính toán VCSH từ tổng tài sản và tổng nợ phải trả không thể thực hiện được do thiếu dữ liệu cụ thể trong các tài liệu được cung cấp. Mặc dù có đề cập đến Báo cáo tài chính hợp nhất kiểm toán 2025, nhưng không có dữ liệu số cụ thể về tổng tài sản và tổng nợ phải trả để thực hiện phép tính.",
+  "claims": [
+    {
+      "claim": "Dựa trên thông tin từ Báo cáo thường niên 2025 và Báo cáo tài chính hợp nhất kiểm toán 2025 của DHC, các chỉ số được xác định.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Vốn chủ sở hữu (VCSH): Không thể tính toán trực tiếp từ tổng tài sản và tổng nợ phải trả do thiếu dữ liệu cụ thể về các con số này trong tài liệu.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Theo Báo cáo thường niên 2025 (trang 34), hệ số nợ/VCSH là 61,86%.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "VCSH chiếm khoảng 61,86% tổng nợ.",
+      "verdict": "contradicted"
+    },
+    {
+      "claim": "Nếu tổng nợ là X, thì VCSH ≈ X / 0,6186.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Cần dữ liệu tổng nợ hoặc tổng tài sản để tính toán chính xác VCSH.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Hệ số nợ/VCSH: 61,86% (theo Báo cáo thường niên 2025, trang 34).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Hệ số nợ/Tổng tài sản: 38,22% (theo Báo cáo thường niên 2025, trang 34).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "VCSH và các hệ số nợ được trình bày trong Báo cáo thường niên 2025 (trang 34) và Báo cáo tài chính hợp nhất kiểm toán 2025 (trang 14-18).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Do thiếu dữ liệu tổng tài sản và tổng nợ cụ thể, việc tính toán VCSH từ tổng tài sản và tổng nợ không thể thực hiện được.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Các hệ số nợ/VCSH và nợ/Tổng tài sản đã được công bố trong Báo cáo thường niên 2025.",
+      "verdict": "supported"
+    }
+  ]
+}

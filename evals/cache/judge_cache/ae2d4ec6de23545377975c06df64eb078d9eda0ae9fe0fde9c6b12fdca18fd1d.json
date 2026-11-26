@@ -1,0 +1,33 @@
+{
+  "reasoning": "Tất cả các mệnh đề trong câu trả lời đều được hỗ trợ trực tiếp bởi dữ liệu từ công cụ `query_cic`. Các thông tin về dư nợ, số lượng tổ chức tín dụng tra cứu, và cam kết ngoại bảng đều khớp với output của tool.",
+  "claims": [
+    {
+      "claim": "Theo báo cáo từ hệ thống CIC, dư nợ của Công ty Cổ phần Đông Hải Bến Tre (MST 1300358260) hiện đang phân bổ tại ba tổ chức tín dụng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "BIDV - CN Bến Tre với dư nợ 547.155.022.541 VND",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Vietcombank - CN Tiền Giang với dư nợ 273.026.224.774 VND",
+      "verdict": "supported"
+    },
+    {
+      "claim": "VietinBank - CN Bến Tre với dư nợ 97.399.321.571 VND",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tổng dư nợ hiện tại là 917.580.568.886 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Trong 60 ngày gần nhất, có 2 tổ chức tín dụng (BIDV - CN Bến Tre và VietinBank - CN Bến Tre) đã tra cứu thông tin tín dụng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Doanh nghiệp không có cam kết ngoại bảng (L/C hoặc bảo lãnh) tại bất kỳ TCTD nào.",
+      "verdict": "supported"
+    }
+  ]
+}

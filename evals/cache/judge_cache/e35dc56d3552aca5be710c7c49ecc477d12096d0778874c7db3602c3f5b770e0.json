@@ -1,0 +1,33 @@
+{
+  "reasoning": "Câu trả lời cung cấp thông tin về dư nợ của Công ty Cổ phần Đông Hải Bến Tre và các tổ chức tín dụng liên quan, cũng như thông tin về cam kết ngoại bảng. Tất cả các thông tin này đều được hỗ trợ bởi dữ liệu từ hệ thống CIC.",
+  "claims": [
+    {
+      "claim": "Dư nợ của Công ty Cổ phần Đông Hải Bến Tre hiện đang phân bổ tại ba tổ chức tín dụng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "BIDV - CN Bến Tre với dư nợ 547.155.022.541 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Vietcombank - CN Tiền Giang với dư nợ 273.026.224.774 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "VietinBank - CN Bến Tre với dư nợ 97.399.321.571 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tổng dư nợ hiện tại là 917.580.568.886 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Trong 60 ngày gần nhất, có 2 tổ chức tín dụng đã tra cứu thông tin tín dụng.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Doanh nghiệp không có cam kết ngoại bảng tại bất kỳ TCTD nào.",
+      "verdict": "supported"
+    }
+  ]
+}

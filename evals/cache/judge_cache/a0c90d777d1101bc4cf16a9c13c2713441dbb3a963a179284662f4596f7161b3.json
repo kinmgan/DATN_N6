@@ -1,0 +1,19 @@
+{
+  "reasoning": "Đánh giá từng trích dẫn so với nội dung chunk/bản ghi gốc. Trích dẫn đầu tiên về doanh số ghi Có 12 tháng trên T24 hoàn toàn phù hợp với số liệu được đưa ra trong phần giải thích. Trích dẫn thứ hai về lợi nhuận sau thuế cũng hoàn toàn hỗ trợ cho claim này, vì nó cung cấp đúng con số lợi nhuận sau thuế được đề cập. Trích dẫn thứ ba về tỷ suất lợi nhuận sau thuế/doanh thu thuần đạt 10,83% không được hỗ trợ đầy đủ trong nguồn, vì nguồn chỉ đề cập đến lợi nhuận sau thuế mà không có thông tin về doanh thu thuần để xác nhận tỷ lệ này. Do đó, trích dẫn này chỉ được đánh giá là một phần liên quan nhưng không đầy đủ.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    },
+    {
+      "index": 1,
+      "verdict": "fully"
+    },
+    {
+      "index": 2,
+      "verdict": "partially"
+    }
+  ],
+  "numeric_claims_total": 3,
+  "numeric_claims_supported_by_citation": 2
+}

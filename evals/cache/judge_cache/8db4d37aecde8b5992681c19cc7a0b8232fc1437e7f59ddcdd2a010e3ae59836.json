@@ -1,0 +1,20 @@
+{
+  "reasoning": "Câu trả lời đã cung cấp thông tin về lợi nhuận sau thuế cho năm 2025 và 2024, cũng như tính toán tốc độ tăng trưởng lợi nhuận sau thuế là 62,30%, điều này khớp với gold_fact f2. Tuy nhiên, câu trả lời không tính được biên lợi nhuận sau thuế trên doanh thu thuần cho năm 2025 do thiếu dữ liệu doanh thu thuần, dẫn đến việc không khớp với gold_fact f1 và f3. Câu trả lời cũng không đề cập đến việc khớp với số liệu công bố trong Báo cáo thường niên, vì vậy gold_fact f3 cũng bị thiếu. Do đó, câu trả lời có phần thiếu sót trong việc cung cấp thông tin đầy đủ theo yêu cầu.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "missing"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "missing"
+    }
+  ],
+  "extra_unsupported": [
+    "Tỷ lệ lợi nhuận sau thuế trên doanh thu thuần năm 2024 là 12,5%"
+  ]
+}

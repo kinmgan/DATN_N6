@@ -1,0 +1,38 @@
+{
+  "reasoning": "Các chunk truy hồi không chứa thông tin nào liên quan đến câu hỏi về tỷ lệ doanh số ghi Có và doanh thu thuần, cũng như không đề cập đến việc xác minh doanh thu. Do đó, tất cả các chunk đều không có nội dung hữu ích.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

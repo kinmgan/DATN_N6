@@ -1,0 +1,29 @@
+{
+  "reasoning": "Câu trả lời chứa thông tin về các chỉ số tài chính từ Báo cáo thường niên 2025 và Báo cáo tài chính hợp nhất kiểm toán 2025 của DHC. Một số thông tin được hỗ trợ bởi tài liệu, nhưng có một số mệnh đề không thể được xác minh do thiếu dữ liệu cụ thể.",
+  "claims": [
+    {
+      "claim": "Vốn chủ sở hữu (VCSH) không thể tính toán trực tiếp từ tổng tài sản và tổng nợ phải trả do thiếu dữ liệu cụ thể.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Hệ số nợ/VCSH là 61,86%.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Hệ số nợ/Tổng tài sản là 38,22%.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "VCSH chiếm khoảng 61,86% tổng nợ.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Cần dữ liệu tổng nợ hoặc tổng tài sản để tính toán chính xác VCSH.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Các hệ số nợ/VCSH và nợ/Tổng tài sản đã được công bố trong Báo cáo thường niên 2025.",
+      "verdict": "supported"
+    }
+  ]
+}

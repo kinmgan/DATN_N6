@@ -1,0 +1,26 @@
+{
+  "reasoning": "Câu trả lời đã liệt kê đầy đủ các tài liệu theo từng loại, nhưng không hoàn toàn khớp với các gold facts. Cụ thể: \n- Câu trả lời có nêu 'Báo cáo thường niên 2025', khớp với gold fact f1. \n- Câu trả lời có nêu 'BCTC hợp nhất kiểm toán 2024 và 2025', khớp với gold fact f2. \n- Câu trả lời có nêu 'Giấy chứng nhận ĐKDN lần 24', khớp với gold fact f3. \n- Câu trả lời có nêu '3 Nghị quyết HĐQT về Giấy Giao Long', khớp với gold fact f4. \n- Tổng cộng 7 tài liệu cũng được đề cập, khớp với gold fact f5. Tuy nhiên, câu trả lời không nêu rõ rằng có 3 nghị quyết HĐQT, mà chỉ liệt kê chúng mà không nhấn mạnh số lượng. Do đó, một số thông tin có thể được coi là thiếu chi tiết quan trọng.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "supported"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    },
+    {
+      "id": "f4",
+      "verdict": "supported"
+    },
+    {
+      "id": "f5",
+      "verdict": "partial"
+    }
+  ],
+  "extra_unsupported": []
+}

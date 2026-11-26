@@ -1,0 +1,11 @@
+{
+  "reasoning": "Trích dẫn 0: Nguồn cung cấp đầy đủ thông tin về số dư tài khoản (balance), tổng doanh số ghi Có trong 12 tháng gần nhất (credit_turnover_12m) và khoảng thời gian của doanh số (turnover_period) khớp hoàn toàn với các số liệu và thông tin được đưa ra trong claim.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 3,
+  "numeric_claims_supported_by_citation": 3
+}

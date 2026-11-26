@@ -1,0 +1,38 @@
+{
+  "reasoning": "Chunk 1 chứa đầy đủ thông tin về vốn điều lệ, tỷ lệ sở hữu của DHC, ngày khởi công dự án và tổng mức đầu tư. Chunk 7 cũng xác nhận vốn điều lệ và tỷ lệ sở hữu. Các chunk khác không chứa thông tin trực tiếp để trả lời câu hỏi.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "relevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "partial"
+    },
+    {
+      "rank": 6,
+      "verdict": "partial"
+    },
+    {
+      "rank": 7,
+      "verdict": "relevant"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 1
+}

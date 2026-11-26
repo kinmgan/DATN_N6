@@ -1,0 +1,26 @@
+{
+  "reasoning": "Final Answer nêu tổng dư nợ vay ngắn hạn 917.58 tỷ VND và các khoản vay từ BIDV, Vietcombank, VietinBank khớp với gold_fact f1 và f2. Tuy nhiên, Final Answer đưa ra tỷ lệ chiếm phần trăm nợ ngắn hạn cuối năm 2025 là 100%, điều này mâu thuẫn với gold_fact f3 (67.08%). Final Answer không đề cập đến Shinhan (f4) và lưu ý phạm vi (f5).",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "supported"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "f4",
+      "verdict": "missing"
+    },
+    {
+      "id": "f5",
+      "verdict": "missing"
+    }
+  ],
+  "extra_unsupported": []
+}

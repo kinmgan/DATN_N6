@@ -1,0 +1,29 @@
+{
+  "reasoning": "Câu trả lời cung cấp thông tin về giới hạn tổng dư nợ cấp tín dụng theo Luật Các tổ chức tín dụng số 32/2024/QH15. Các tỷ lệ được nêu trong câu trả lời phù hợp với thông tin trong tài liệu đã được tìm thấy, cụ thể là từ trang 67 của tài liệu luật này. Tuy nhiên, không có thông tin nào về lộ trình giảm dần sau năm 2026 được xác nhận từ các tài liệu, vì vậy phần này không thể được hỗ trợ.",
+  "claims": [
+    {
+      "claim": "Giới hạn tổng dư nợ cấp tín dụng của một ngân hàng thương mại đối với một khách hàng trong năm 2026 là 13% vốn tự có.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Giới hạn tổng dư nợ cấp tín dụng của một ngân hàng thương mại đối với một khách hàng cùng người có liên quan trong năm 2026 là 21% vốn tự có.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Mức đích của lộ trình giảm dần từ ngày 01/01/2026 đến trước ngày 01/01/2027 là 13% và 21%.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Mức đích của lộ trình giảm dần từ ngày 01/01/2027 đến trước ngày 01/01/2028 là 12% và 19%.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Mức đích của lộ trình giảm dần từ ngày 01/01/2028 đến trước ngày 01/01/2029 là 11% và 17%.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Mức đích của lộ trình giảm dần từ ngày 01/01/2029 là 10% và 15%.",
+      "verdict": "unsupported"
+    }
+  ]
+}

@@ -34,10 +34,31 @@ SessionScopeFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 DEFAULT_TOP_K = 8
 MAX_TOP_K = 15
-STRONG_VECTOR_DISTANCE_THRESHOLD = 0.38
-MAX_VECTOR_DISTANCE_THRESHOLD = 0.65
+STRONG_VECTOR_DISTANCE_THRESHOLD = 0.42
+MEDIUM_VECTOR_DISTANCE_THRESHOLD = 0.52
+MAX_VECTOR_DISTANCE_THRESHOLD = 0.68
+RRF_K = 60
 
 _TOKEN_RE = re.compile(r"[0-9a-zA-ZÀ-ỹ]+")
+_PAGE_NOISE_RE = re.compile(r"^[\s\-*_#|]*(trang\s*\d+|page\s*\d+|\d+|\(pdf\s*trang\s*\d+\))*[\s\-*_#|]*$", re.IGNORECASE)
+_FINANCIAL_QUERY_HINTS: tuple[str, ...] = (
+    "doanh thu",
+    "lợi nhuận",
+    "tài sản",
+    "nợ phải trả",
+    "nợ ngắn hạn",
+    "nợ dài hạn",
+    "vốn chủ sở hữu",
+    "vốn điều lệ",
+    "hệ số",
+    "tỷ lệ",
+    "tỷ trọng",
+    "dư nợ",
+    "tiền gửi",
+    "trái phiếu",
+    "cam kết",
+    "tổng mức đầu tư",
+)
 
 _VI_STOPWORDS: frozenset[str] = frozenset(
     {
@@ -83,6 +104,17 @@ _VI_STOPWORDS: frozenset[str] = frozenset(
 
 # Bảng mở rộng thuật ngữ kế toán BCTC Việt Nam (Thông tư 200) -> hỗ trợ cả Vector Search và Keyword Search
 _ACCOUNTING_EXPANSION_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        ("doanh thu", "doanh thu thuần", "lợi nhuận sau thuế", "kết quả kinh doanh"),
+        (
+            "doanh thu bán hàng và cung cấp dịch vụ",
+            "doanh thu thuần về bán hàng",
+            "báo cáo kết quả hoạt động kinh doanh",
+            "lợi nhuận sau thuế thu nhập doanh nghiệp",
+            "doanh thu thuan",
+            "ket qua hoat dong kinh doanh",
+        ),
+    ),
     (
         ("trái phiếu", "trai phieu"),
         (
@@ -147,7 +179,65 @@ _ACCOUNTING_EXPANSION_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]
             "hang ton kho",
         ),
     ),
+    (
+        ("tổng tài sản", "tài sản ngắn hạn", "tài sản dài hạn", "cân đối kế toán"),
+        (
+            "tài sản ngắn hạn",
+            "tài sản dài hạn",
+            "tổng cộng tài sản",
+            "bảng cân đối kế toán hợp nhất",
+            "tai san ngan han",
+            "tong cong tai san",
+        ),
+    ),
+    (
+        ("nợ phải trả", "nợ ngắn hạn", "nợ dài hạn", "vốn chủ sở hữu"),
+        (
+            "nợ phải trả",
+            "nợ ngắn hạn",
+            "nợ dài hạn",
+            "vốn chủ sở hữu",
+            "tổng cộng nguồn vốn",
+            "no phai tra",
+            "von chu so huu",
+        ),
+    ),
+    (
+        ("hệ số thanh toán", "thanh toán ngắn hạn", "thanh toán hiện hành", "biên lợi nhuận", "hệ số nợ"),
+        (
+            "các chỉ tiêu tài chính chủ yếu",
+            "hệ số thanh toán ngắn hạn",
+            "khả năng thanh toán",
+            "chỉ tiêu về cơ cấu vốn",
+            "chỉ tiêu về khả năng sinh lời",
+        ),
+    ),
 )
+
+
+def _is_noise_chunk(text: str | None) -> bool:
+    """Phát hiện các chunk rác quá ngắn (chỉ chứa số trang, footer '--- *Trang X*')."""
+    if not text:
+        return True
+    cleaned = text.strip()
+    if len(cleaned) < 20:
+        return True
+    if _PAGE_NOISE_RE.match(cleaned):
+        return True
+    alnum_count = sum(1 for ch in cleaned if ch.isalnum())
+    return alnum_count < 12
+
+
+def _has_numeric_table_signal(text: str | None) -> bool:
+    """Kiểm tra chunk có chứa bảng Markdown kèm số liệu tài chính hay không."""
+    if not text:
+        return False
+    return ("|" in text and ("\n|" in text or "| ---" in text)) and bool(re.search(r"\d[\d.,]{3,}", text))
+
+
+def _query_wants_financial_numbers(query: str) -> bool:
+    q_low = (query or "").lower()
+    return any(hint in q_low for hint in _FINANCIAL_QUERY_HINTS)
 
 
 def _strip_accents(text: str) -> str:
@@ -356,34 +446,35 @@ class SearchDocumentsTool(BaseTool):
 
             valid_content_ids = list(content_meta_map.keys())
 
-            # Bước 2: True Hybrid Search (Vector Search với Query Expansion + Keyword/ASCII Rescue)
+            # Bước 2: True Hybrid Search (Vector Search với Query Expansion + Keyword/ASCII Rescue -> RRF)
+            candidate_k = min(max(top_k * 3, 24), 40)
             vector_query = _expand_query_for_embedding(query)
             vector_hits: list[ChunkHit] = []
             try:
                 ks = KnowledgeService(session, embedder=self._embedder)
-                raw_vector_hits = await ks.search(vector_query, content_ids=valid_content_ids, top_k=top_k)
+                raw_vector_hits = await ks.search(vector_query, content_ids=valid_content_ids, top_k=candidate_k)
                 vector_hits = [
                     h
                     for h in raw_vector_hits
-                    if h.distance is None or h.distance <= MAX_VECTOR_DISTANCE_THRESHOLD
+                    if (h.distance is None or h.distance <= MAX_VECTOR_DISTANCE_THRESHOLD)
+                    and not _is_noise_chunk(h.chunk.chunk_text)
                 ]
             except Exception:
                 # Nếu dịch vụ embedding gặp sự cố tạm thời, chuyển sang tìm kiếm ILIKE bên dưới
                 vector_hits = []
 
-            seen_chunk_ids: set[uuid.UUID] = {h.chunk.chunk_id for h in vector_hits}
-
-            # Luôn chạy Keyword Rescue để không bỏ sót các chunk chứa đúng từ khóa (có dấu/không dấu/thuật ngữ kế toán)
-            # ngay cả khi Vector Search đã trả về đủ top_k chunk có distance cao (nhiễu).
+            # Luôn chạy Keyword Search trên toàn bộ tập tài liệu hợp lệ (không loại bỏ vector_hits)
+            # để chunk khớp cả ngữ nghĩa lẫn từ khóa được cộng điểm kép trong Reciprocal Rank Fusion (RRF).
             kw_chunks: list[DocumentChunk] = []
             try:
-                kw_chunks = await self._keyword_fallback_search(
+                raw_kw_chunks = await self._keyword_fallback_search(
                     session,
                     query=query,
                     content_ids=valid_content_ids,
-                    exclude_chunk_ids=seen_chunk_ids,
-                    limit=top_k,
+                    exclude_chunk_ids=set(),
+                    limit=candidate_k,
                 )
+                kw_chunks = [ch for ch in raw_kw_chunks if not _is_noise_chunk(ch.chunk_text)]
             except Exception:
                 kw_chunks = []
 
@@ -392,6 +483,7 @@ class SearchDocumentsTool(BaseTool):
                 keyword_chunks=kw_chunks,
                 query=query,
                 top_k=top_k,
+                content_meta_map=content_meta_map,
             )
 
             # Bước 3: Đóng gói kết quả & Nguồn (`sources`)
@@ -433,58 +525,81 @@ class SearchDocumentsTool(BaseTool):
         keyword_chunks: list[DocumentChunk],
         query: str,
         top_k: int,
+        content_meta_map: dict[uuid.UUID, DocumentMeta] | None = None,
     ) -> list[ChunkHit]:
-        """Hợp nhất kết quả Vector Search và Keyword Search (Hybrid RRF/Priority):
-        - Giữ ở đầu các vector hit có độ tương đồng ngữ nghĩa rất mạnh (`distance <= 0.38`)
-          hoặc có chứa trực tiếp từ khóa truy vấn (có dấu / không dấu).
-        - Đẩy các chunk khớp từ khóa từ `keyword_chunks` lên trước các vector hit yếu (`distance > 0.38`
-          mà không chứa từ khóa) để chống hiện tượng bảng biểu nhiễu chiếm hết `top_k`.
+        """Hợp nhất kết quả Vector Search và Keyword Search bằng Reciprocal Rank Fusion (RRF):
+        - Chunk xuất hiện ở cả Vector Search và Keyword Search được cộng dồn điểm RRF kép.
+        - Vector hit có distance thấp (`<= 0.42`) có trọng số cao nhất; vector hit yếu (`> 0.52`
+          không chứa từ khóa) bị giảm trọng số để Keyword Rescue (kể cả không dấu ASCII) có thể cứu.
+        - Cộng thêm tín hiệu nhẹ cho tên tài liệu (`doc_title`) khớp truy vấn và bảng số liệu Markdown
+          khi câu truy vấn hỏi chỉ tiêu tài chính.
         """
+        if not vector_hits and not keyword_chunks:
+            return []
         if not vector_hits:
             return [ChunkHit(chunk=ch, distance=0.0) for ch in keyword_chunks[:top_k]]
 
         keywords = _extract_search_keywords(query)
-        strong_vector_hits: list[ChunkHit] = []
-        weak_vector_hits: list[ChunkHit] = []
+        wants_numbers = _query_wants_financial_numbers(query)
 
-        for vh in vector_hits:
+        scores: dict[uuid.UUID, float] = {}
+        hit_by_id: dict[uuid.UUID, ChunkHit] = {}
+
+        # 1. Điểm RRF từ Vector Search
+        for rank, vh in enumerate(vector_hits, start=1):
+            cid = vh.chunk.chunk_id
             dist = vh.distance if vh.distance is not None else 1.0
+            if dist > MAX_VECTOR_DISTANCE_THRESHOLD:
+                continue
             has_kw = _chunk_matches_query_keywords(vh.chunk.chunk_text or "", query, keywords)
-            if dist <= STRONG_VECTOR_DISTANCE_THRESHOLD or has_kw:
-                strong_vector_hits.append(vh)
-            elif dist <= MAX_VECTOR_DISTANCE_THRESHOLD:
-                weak_vector_hits.append(vh)
+            if dist <= STRONG_VECTOR_DISTANCE_THRESHOLD:
+                w_vec = 1.45 if has_kw else 1.35
+            elif dist <= MEDIUM_VECTOR_DISTANCE_THRESHOLD:
+                w_vec = 1.15 if has_kw else 1.0
+            else:
+                w_vec = 0.85 if has_kw else 0.45
+            scores[cid] = scores.get(cid, 0.0) + w_vec / (RRF_K + rank)
+            if cid not in hit_by_id:
+                hit_by_id[cid] = vh
 
-        if not keyword_chunks:
-            return (strong_vector_hits + weak_vector_hits)[:top_k]
+        # 2. Điểm RRF từ Keyword / Accounting Phrase Search
+        for rank, ch in enumerate(keyword_chunks, start=1):
+            cid = ch.chunk_id
+            has_kw = _chunk_matches_query_keywords(ch.chunk_text or "", query, keywords)
+            w_kw = 1.25 if has_kw else 0.75
+            scores[cid] = scores.get(cid, 0.0) + w_kw / (RRF_K + rank)
+            if cid not in hit_by_id:
+                hit_by_id[cid] = ChunkHit(chunk=ch, distance=0.0)
 
-        kw_hits = [ChunkHit(chunk=ch, distance=0.0) for ch in keyword_chunks]
+        # 3. Tín hiệu phụ: khớp tiêu đề tài liệu (doc_title) & bảng số liệu tài chính
+        if keywords:
+            kw_ascii_set = {_strip_accents(kw) for kw in keywords if len(_strip_accents(kw)) >= 3}
+        else:
+            kw_ascii_set = set()
 
-        # Đảm bảo dành ít nhất một nửa số slot (tối소 3) cho Keyword Rescue khi vector hits yếu
-        merged: list[ChunkHit] = []
-        seen_ids: set[uuid.UUID] = set()
+        for cid, hit in hit_by_id.items():
+            bonus = 0.0
+            text = hit.chunk.chunk_text or ""
+            if wants_numbers and _has_numeric_table_signal(text):
+                bonus += 0.0025
+            if content_meta_map and kw_ascii_set:
+                meta = content_meta_map.get(hit.chunk.content_id)
+                if meta is not None and meta.doc_title:
+                    title_ascii = _strip_accents(meta.doc_title.lower())
+                    title_hits = sum(1 for kw in kw_ascii_set if kw in title_ascii)
+                    if title_hits > 0:
+                        bonus += 0.003 * min(1.0, title_hits / max(1, min(len(kw_ascii_set), 4)))
+            if bonus > 0.0:
+                scores[cid] = scores.get(cid, 0.0) + bonus
 
-        for hit in strong_vector_hits:
-            if hit.chunk.chunk_id not in seen_ids:
-                merged.append(hit)
-                seen_ids.add(hit.chunk.chunk_id)
-
-        kw_quota = max(3, top_k // 2) if strong_vector_hits else top_k
-        for hit in kw_hits[:kw_quota]:
-            if len(merged) >= top_k:
-                break
-            if hit.chunk.chunk_id not in seen_ids:
-                merged.append(hit)
-                seen_ids.add(hit.chunk.chunk_id)
-
-        for hit in weak_vector_hits + kw_hits[kw_quota:]:
-            if len(merged) >= top_k:
-                break
-            if hit.chunk.chunk_id not in seen_ids:
-                merged.append(hit)
-                seen_ids.add(hit.chunk.chunk_id)
-
-        return merged[:top_k]
+        ranked_ids = sorted(
+            scores.keys(),
+            key=lambda cid: (
+                -scores[cid],
+                hit_by_id[cid].distance if hit_by_id[cid].distance is not None else 1.0,
+            ),
+        )
+        return [hit_by_id[cid] for cid in ranked_ids[:top_k]]
 
     async def _resolve_content_meta_map(
         self,

@@ -1,0 +1,38 @@
+{
+  "reasoning": "Để tính hệ số thanh toán ngắn hạn, cần tìm giá trị tài sản ngắn hạn và nợ ngắn hạn. Các chunk 2, 4, 7 cung cấp thông tin về tài sản ngắn hạn cho năm 2024 và 2025. Tuy nhiên, không có chunk nào cung cấp thông tin về nợ ngắn hạn. Chunk 6 cung cấp hệ số thanh toán hiện hành (hệ số thanh toán ngắn hạn) đã công bố cho năm 2025 là 1,87 lần và đề cập đến mức tăng trưởng so với năm 2024, nhưng không nêu rõ con số của năm 2024. Do đó, không thể thực hiện tính toán và đối chiếu đầy đủ.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "partial"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "partial"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "partial"
+    },
+    {
+      "rank": 7,
+      "verdict": "partial"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

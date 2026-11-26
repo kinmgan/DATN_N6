@@ -1,0 +1,24 @@
+{
+  "reasoning": "Phân tích từng gold fact cho thấy: 1) Dư nợ CIC và tiền gửi đáo hạn được đề cập đúng, nhưng không có số liệu cụ thể cho tiền mặt/tương đương tiền, dẫn đến việc không thể tính nợ vay ròng chính xác. 2) Tỷ lệ dư nợ so với LNST được tính toán chính xác là khoảng 2,33 lần. 3) Các quy định về cho vay và kiểm tra mục đích sử dụng vốn vay được nêu rõ trong câu trả lời, nhưng không hoàn toàn khớp với gold_fact về việc chưa đủ căn cứ kết luận vi phạm.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "partial"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    },
+    {
+      "id": "f4",
+      "verdict": "missing"
+    }
+  ],
+  "extra_unsupported": [
+    "Số liệu cụ thể cho tiền mặt/tương đương tiền không được cung cấp trong gold facts."
+  ]
+}

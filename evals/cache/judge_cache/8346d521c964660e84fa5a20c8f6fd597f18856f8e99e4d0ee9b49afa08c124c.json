@@ -1,0 +1,26 @@
+{
+  "reasoning": "Hệ thống đã liệt kê đầy đủ và chính xác các loại tài liệu và số lượng tài liệu theo từng loại như trong gold_answer. Cụ thể, có Báo cáo thường niên 2025, BCTC hợp nhất kiểm toán 2024 và 2025, Giấy chứng nhận ĐKDN, và 3 Nghị quyết HĐQT về Giấy Giao Long. Tổng số tài liệu là 7, khớp với gold_answer.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "supported"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    },
+    {
+      "id": "f4",
+      "verdict": "supported"
+    },
+    {
+      "id": "f5",
+      "verdict": "supported"
+    }
+  ],
+  "extra_unsupported": []
+}

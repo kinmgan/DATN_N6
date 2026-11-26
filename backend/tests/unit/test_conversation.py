@@ -140,10 +140,12 @@ async def test_service_get_and_create_turn_errors():
         await svc.create_turn(ws_id, t_id, u_id, TurnCreate(query="   "))
 
 
-def test_llm_gateway_params_and_telemetry_noop():
+def test_llm_gateway_params_and_telemetry_noop(monkeypatch: pytest.MonkeyPatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_base_url", "https://openrouter.ai/api/v1")
     gw = OpenAICompatLLMGateway()
 
-    # 1. Truyền enable_thinking=False + extra_body giữ nguyên khoá khác
+    # 1. Truyền enable_thinking=False + extra_body giữ nguyên khoá khác (OpenRouter/vLLM)
     params = gw._params(
         {
             "enable_thinking": False,
@@ -158,6 +160,20 @@ def test_llm_gateway_params_and_telemetry_noop():
         "custom_flag": True,
         "chat_template_kwargs": {"enable_thinking": False},
     }
+
+    # 1b. Với Google AI Studio: loại bỏ tham số đặc thù vLLM/OpenRouter (tránh lỗi 400)
+    monkeypatch.setattr(settings, "llm_base_url", "https://generativelanguage.googleapis.com/v1beta/openai/")
+    gg_params = gw._params(
+        {
+            "enable_thinking": False,
+            "logprobs": True,
+            "top_logprobs": 3,
+            "extra_body": {"reasoning": {"enabled": False}, "custom_flag": True},
+        }
+    )
+    assert "logprobs" not in gg_params
+    assert "top_logprobs" not in gg_params
+    assert gg_params["extra_body"] == {"custom_flag": True}
 
     # 2. Telemetry trace nhận id=str(turn_id) và hoạt động an toàn ở chế độ _Noop
     turn_id = str(uuid.uuid4())

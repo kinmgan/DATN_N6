@@ -1,0 +1,15 @@
+{
+  "reasoning": "Đánh giá từng trích dẫn so với nội dung chunk/bản ghi gốc. Trích dẫn đầu tiên không hỗ trợ cho nhận định về tổng tài sản, tài sản ngắn hạn và tài sản dài hạn của Công ty Cổ phần Đông Hải Bến Tre, mà chỉ đề cập đến việc loại trừ các số dư tài khoản giữa các công ty trong nhóm. Trích dẫn thứ hai xác nhận rằng báo cáo tài chính hợp nhất bao gồm bảng cân đối kế toán vào ngày 31 tháng 12 năm 2025, nhưng không cung cấp thông tin cụ thể về các chỉ tiêu tài sản được yêu cầu. Do đó, cả hai trích dẫn đều không cung cấp thông tin cần thiết để hỗ trợ cho các yêu cầu trong nhận định.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "not_supported"
+    },
+    {
+      "index": 1,
+      "verdict": "not_supported"
+    }
+  ],
+  "numeric_claims_total": 3,
+  "numeric_claims_supported_by_citation": 0
+}

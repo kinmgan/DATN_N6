@@ -1,0 +1,28 @@
+{
+  "reasoning": "Hệ thống đã nêu đúng vốn điều lệ, tỷ lệ sở hữu của DHC, ngày khởi công dự án và tổng mức đầu tư. Tuy nhiên, hệ thống đã nhầm lẫn về tổng giá trị hợp đồng đã ký, đưa ra con số 2.296,8 tỷ đồng và liên kết nó với việc chuyển nhượng cổ phần, trong khi gold fact chỉ rõ tổng giá trị hợp đồng đã ký là 1.281 tỷ đồng.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "supported"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    },
+    {
+      "id": "f4",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "f5",
+      "verdict": "supported"
+    }
+  ],
+  "extra_unsupported": [
+    "tuy nhiên có ghi nhận việc ký hợp đồng với nhà cung cấp vật tư xây dựng với giá trị 2.296,8 tỷ đồng (liên quan đến chuyển nhượng cổ phần)"
+  ]
+}

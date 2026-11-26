@@ -1,0 +1,22 @@
+{
+  "reasoning": "Final answer tính toán sai tỷ lệ tổng mức đầu tư so với tổng tài sản (0,063% thay vì 62,87%) và tỷ lệ hợp đồng đã ký so với tổng tài sản bị thiếu. Final answer cũng mâu thuẫn với gold fact về cam kết chi phí đầu tư lớn, khi khẳng định không có cam kết nào khác ngoài dự án Giao Long.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "contradicted"
+    },
+    {
+      "id": "f2",
+      "verdict": "missing"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    },
+    {
+      "id": "f4",
+      "verdict": "contradicted"
+    }
+  ],
+  "extra_unsupported": []
+}

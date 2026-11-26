@@ -1,0 +1,25 @@
+{
+  "reasoning": "Câu trả lời chứa một số thông tin được hỗ trợ bởi các tài liệu, nhưng cũng có những phần không có bằng chứng rõ ràng hoặc mâu thuẫn với thông tin đã được cung cấp. Cụ thể, hệ số thanh toán ngắn hạn cho năm 2025 và 2024 được tính toán nhưng không có kết quả chính xác từ công cụ tính toán. Ngoài ra, có sự không khớp giữa số liệu trong báo cáo tài chính và báo cáo thường niên.",
+  "claims": [
+    {
+      "claim": "Hệ số thanh toán ngắn hạn của DHC năm 2025 là 1,866 lần.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Hệ số thanh toán ngắn hạn của DHC năm 2024 là 1,769 lần.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Báo cáo công bố hệ số thanh toán hiện hành năm 2025 là 1,87 lần.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Hệ số thanh toán năm 2024 là 1,51 lần.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Có sự chênh lệch giữa số liệu tính toán từ BCTC và báo cáo thường niên.",
+      "verdict": "supported"
+    }
+  ]
+}

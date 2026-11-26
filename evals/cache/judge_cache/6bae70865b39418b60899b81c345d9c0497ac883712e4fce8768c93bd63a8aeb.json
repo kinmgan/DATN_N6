@@ -1,0 +1,27 @@
+{
+  "reasoning": "Hệ thống không tính được tiền ròng dương và nợ vay ròng do thiếu số liệu tiền và tương đương tiền, đầu tư nắm giữ đến ngày đáo hạn. Hệ thống tính được tỷ lệ dư nợ trên LNST 2025 nhưng không nêu rõ là 'khoảng 2,33 lần'. Hệ thống không đề cập đến quy định tại khoản 7 Điều 8 TT 39/2016 (sửa đổi bởi TT 06/2023) về việc TCTD không được cho vay để gửi tiền, thay vào đó đưa ra các quy định khác không liên quan trực tiếp đến câu hỏi. Hệ thống cũng không đề cập đến việc cần kiểm tra mục đích sử dụng vốn và chưa đủ căn cứ kết luận vi phạm.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "missing"
+    },
+    {
+      "id": "f2",
+      "verdict": "partial"
+    },
+    {
+      "id": "f3",
+      "verdict": "missing"
+    },
+    {
+      "id": "f4",
+      "verdict": "missing"
+    }
+  ],
+  "extra_unsupported": [
+    "Kiểm tra tỷ lệ thanh khoản (tiền gửi phải đủ để bù đắp nợ ngắn hạn, theo [Luật ngân hàng 2024, Điều 136]).",
+    "Đảm bảo tỷ lệ dư nợ không vượt quá 14% vốn tự có của ngân hàng (theo [Luật ngân hàng 2024, Điều 136]).",
+    "Đánh giá rủi ro thanh khoản nếu tiền gửi bị khóa hoặc không thể rút nhanh.",
+    "Xem xét khả năng sinh lời từ lợi nhuận sau thuế (393 tỷ VND) để đảm bảo khả năng trả nợ."
+  ]
+}

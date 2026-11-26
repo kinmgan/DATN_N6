@@ -1,0 +1,22 @@
+{
+  "reasoning": "Hệ thống không tính toán được vốn chủ sở hữu mà chỉ nêu rằng không thể tính do thiếu dữ liệu, mặc dù câu hỏi yêu cầu tính toán. Hệ thống có đưa ra đúng giá trị của hệ số Nợ/VCSH và Nợ/Tổng tài sản. Tuy nhiên, hệ thống không xác nhận vốn chủ sở hữu tính được có khớp với BCTC hợp nhất kiểm toán hay không.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "missing"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    },
+    {
+      "id": "f4",
+      "verdict": "missing"
+    }
+  ],
+  "extra_unsupported": []
+}

@@ -55,6 +55,9 @@ class OpenAICompatLLMGateway:
             s.llm_base_url, s.llm_api_key or "EMPTY", s.llm_timeout_seconds
         )
 
+    def _is_google_ai_studio(self) -> bool:
+        return "generativelanguage.googleapis.com" in (self._s.llm_base_url or "").lower()
+
     def _params(self, params: dict[str, Any]) -> dict[str, Any]:
         s = self._s
         params = dict(params)
@@ -69,7 +72,14 @@ class OpenAICompatLLMGateway:
         }
 
         extra_body: dict[str, Any] = dict(caller_extra_body) if isinstance(caller_extra_body, dict) else {}
-        if enable_thinking is not None:
+        if self._is_google_ai_studio():
+            # Endpoint OpenAI-compatible của Google AI Studio từ chối (HTTP 400) các trường đặc thù
+            # của vLLM/OpenRouter như chat_template_kwargs, reasoning, logprobs/top_logprobs.
+            extra_body.pop("chat_template_kwargs", None)
+            extra_body.pop("reasoning", None)
+            params.pop("logprobs", None)
+            params.pop("top_logprobs", None)
+        elif enable_thinking is not None:
             # Qwen3: bật/tắt chế độ thinking qua chat template của vLLM / OpenRouter
             ct_kwargs = dict(extra_body.get("chat_template_kwargs") or {})
             ct_kwargs["enable_thinking"] = enable_thinking

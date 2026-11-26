@@ -1,0 +1,38 @@
+{
+  "reasoning": "Các chunk truy hồi được cung cấp thông tin chi tiết về việc DHC góp thêm vốn vào Công ty TNHH Giấy Giao Long theo Nghị quyết 21/NQ-HĐQT năm 2025, bao gồm số vốn góp thêm là 90 tỷ đồng. Tuy nhiên, không có chunk nào đề cập đến việc góp thêm vốn sau ngày kết thúc niên độ 2025 (tức là năm 2026) hoặc quy định về việc ngân hàng có được cho vay để thanh toán khoản góp vốn này hay không.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "partial"
+    },
+    {
+      "rank": 2,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "relevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

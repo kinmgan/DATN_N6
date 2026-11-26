@@ -1,0 +1,18 @@
+{
+  "reasoning": "Hệ thống đã nêu chính xác tổng nợ phải trả, nợ ngắn hạn và nợ dài hạn của DHC cuối năm 2025 theo f1 và f2. Hệ thống cũng giải thích đúng sự thay đổi của nợ dài hạn so với năm 2024, bao gồm cả giá trị nợ dài hạn năm 2024 và việc tất toán, khớp với f3.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "supported"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    }
+  ],
+  "extra_unsupported": []
+}

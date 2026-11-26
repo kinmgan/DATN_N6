@@ -1,0 +1,22 @@
+{
+  "reasoning": "Câu trả lời không đề cập đến bất kỳ nghị quyết nào liên quan đến vay vốn hoặc hạn mức tín dụng của HĐQT Đông Hải Bến Tre trong năm 2025, mà thay vào đó lại nêu ra các nghị quyết không liên quan. Do đó, tất cả các gold fact đều không được đề cập đến trong câu trả lời. Cụ thể: Nghị quyết 11/NQ-HĐQT, 16/NQ-HĐQT, 17/NQ-HĐQT và 41/NQ-HĐQT đều không được nhắc đến, dẫn đến việc không có thông tin nào được hỗ trợ từ câu trả lời.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "missing"
+    },
+    {
+      "id": "f2",
+      "verdict": "missing"
+    },
+    {
+      "id": "f3",
+      "verdict": "missing"
+    },
+    {
+      "id": "f4",
+      "verdict": "missing"
+    }
+  ],
+  "extra_unsupported": []
+}

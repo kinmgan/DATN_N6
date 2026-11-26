@@ -1,0 +1,11 @@
+{
+  "reasoning": "Trích dẫn cung cấp thông tin chính xác về số vốn góp thêm là 90.000.000.000 đồng, khớp với thông tin trong nhận định. Do đó, nguồn này chứng minh đầy đủ cho nhận định được đưa ra.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 1,
+  "numeric_claims_supported_by_citation": 1
+}

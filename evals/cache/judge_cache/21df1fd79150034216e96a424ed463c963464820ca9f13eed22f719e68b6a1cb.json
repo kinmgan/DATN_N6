@@ -1,0 +1,26 @@
+{
+  "reasoning": "Hệ thống đã nêu đúng mức tăng tuyệt đối và tỷ lệ tăng của đợt 1, đợt 2 và tổng mức tăng so với năm 2023, khớp với các gold facts.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "supported"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "supported"
+    },
+    {
+      "id": "f4",
+      "verdict": "supported"
+    },
+    {
+      "id": "f5",
+      "verdict": "supported"
+    }
+  ],
+  "extra_unsupported": []
+}

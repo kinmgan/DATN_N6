@@ -1,0 +1,78 @@
+{
+  "_provenance": "SYNTHETIC cho evaluation. Số dư từng khoản vay, ngày đáo hạn, lãi suất lấy từ Thuyết minh 22 BCTC hợp nhất 2025 đã kiểm toán (trang PDF 30). Các trường còn lại (nhóm nợ, điểm, lượt tra cứu, toàn bộ T24) là giả lập. Giả định: toàn bộ dư nợ vay ngân hàng hợp nhất ghi nhận dưới MST công ty mẹ.",
+  "cic_record": {
+    "tax_code": "1300358260",
+    "company_name": "Công ty Cổ phần Đông Hải Bến Tre",
+    "report_date": "2025-12-31",
+    "debt_group": 1,
+    "credit_score": 785,
+    "total_outstanding": 917580568886,
+    "loans": [
+      {
+        "institution": "Ngân hàng TMCP Đầu tư và Phát triển Việt Nam - Chi nhánh Bến Tre",
+        "short_name": "BIDV - CN Bến Tre",
+        "term": "short_term",
+        "currency": "VND",
+        "outstanding": 547155022541,
+        "debt_group": 1,
+        "maturity_from": "2026-01-17",
+        "maturity_to": "2026-05-20"
+      },
+      {
+        "institution": "Ngân hàng TMCP Ngoại Thương Việt Nam - Chi nhánh Tiền Giang",
+        "short_name": "Vietcombank - CN Tiền Giang",
+        "term": "short_term",
+        "currency": "VND",
+        "outstanding": 273026224774,
+        "debt_group": 1,
+        "maturity_from": "2026-01-02",
+        "maturity_to": "2026-06-22"
+      },
+      {
+        "institution": "Ngân hàng TMCP Công Thương Việt Nam - Chi nhánh Bến Tre",
+        "short_name": "VietinBank - CN Bến Tre",
+        "term": "short_term",
+        "currency": "VND",
+        "outstanding": 97399321571,
+        "debt_group": 1,
+        "maturity_from": "2026-05-29",
+        "maturity_to": "2026-06-12"
+      }
+    ],
+    "off_balance_sheet": {
+      "total": 0,
+      "items": []
+    },
+    "credit_inquiries_last_60_days": 2,
+    "credit_inquiry_institutions": [
+      "BIDV - CN Bến Tre",
+      "VietinBank - CN Bến Tre"
+    ],
+    "overdue_history_12m": [],
+    "bad_debt_history_5y": false
+  },
+  "t24_record": {
+    "cif_code": "CIF-DHC-002",
+    "tax_code": "1300358260",
+    "customer_name": "Công ty Cổ phần Đông Hải Bến Tre",
+    "as_of_date": "2026-09-30",
+    "casa_accounts": [
+      {
+        "account_type": "CURRENT",
+        "currency": "VND",
+        "balance": 42500000000
+      }
+    ],
+    "casa_balance_total": 42500000000,
+    "credit_turnover_12m": 1250000000000,
+    "debit_turnover_12m": 1236000000000,
+    "turnover_period": {
+      "from": "2025-10-01",
+      "to": "2026-09-30"
+    },
+    "loans": [],
+    "credit_limits": [],
+    "overdue_days": 0,
+    "internal_limit_breach": false
+  }
+}

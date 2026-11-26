@@ -1,0 +1,34 @@
+{
+  "reasoning": "Tất cả các chunk đều không có nội dung, do đó không thể đánh giá độ liên quan của chúng. Không có thông tin nào để trả lời câu hỏi.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

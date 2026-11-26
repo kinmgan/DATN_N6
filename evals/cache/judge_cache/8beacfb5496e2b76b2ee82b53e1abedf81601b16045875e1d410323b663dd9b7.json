@@ -1,0 +1,25 @@
+{
+  "reasoning": "Các thông tin về tổng dư nợ vay ngắn hạn, các khoản vay từ từng ngân hàng và tỷ lệ chiếm phần trăm nợ ngắn hạn cuối năm 2025 đều được hỗ trợ trực tiếp từ dữ liệu CIC. Tuy nhiên, không có bằng chứng nào trong các công cụ được cung cấp để xác nhận các nghị quyết HĐQT năm 2025 (41/NQ-HĐQT, 16/NQ-HĐQT) đã phê duyệt các khoản vay này, cũng như việc khớp với số liệu trên BCTC và CIC.",
+  "claims": [
+    {
+      "claim": "Dựa trên dữ liệu từ CIC và BCTC hợp nhất 2025, tổng dư nợ vay ngắn hạn của DHC (MST 1300358260) là 917.58 tỷ VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tổng dư nợ vay ngắn hạn bao gồm các khoản vay từ BIDV (547.16 tỷ VND), Vietcombank (273.03 tỷ VND) và VietinBank (97.40 tỷ VND).",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Các nghị quyết HĐQT năm 2025 (41/NQ-HĐQT, 16/NQ-HĐQT) đã phê duyệt các khoản vay này.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Các nghị quyết HĐQT khớp với số liệu trên BCTC và CIC.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Tỷ lệ chiếm phần trăm nợ ngắn hạn cuối năm 2025 là 100% (vì toàn bộ dư nợ vay ngân hàng được phân loại là ngắn hạn theo CIC và BCTC).",
+      "verdict": "supported"
+    }
+  ]
+}

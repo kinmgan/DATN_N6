@@ -1,0 +1,21 @@
+{
+  "reasoning": "Câu trả lời chứa thông tin về số dư tài khoản và tổng doanh số ghi Có, nhưng thời gian được đề cập không khớp với yêu cầu trong câu hỏi. Tuy nhiên, thông tin về số dư tài khoản và tổng doanh số ghi Có được hỗ trợ bởi dữ liệu từ hệ thống T24.",
+  "claims": [
+    {
+      "claim": "Số dư tài khoản thanh toán (CASA) hiện tại của khách hàng CIF-DHC-002 là 42.5 tỷ VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tổng doanh số ghi Có trong 12 tháng gần nhất là 1.25 nghìn tỷ VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Khoảng thời gian này không khớp với yêu cầu 12 tháng gần nhất tính đến 25/10/2023.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Hạn mức thời gian truy xuất dữ liệu trên hệ thống T24 là nguyên nhân cho sự không khớp này.",
+      "verdict": "unsupported"
+    }
+  ]
+}

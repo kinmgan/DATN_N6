@@ -1,0 +1,38 @@
+{
+  "reasoning": "Các chunk truy hồi không chứa thông tin về vốn điều lệ của Đông Hải Bến Tre tại ngày 31/12/2025 hoặc theo Giấy chứng nhận đăng ký doanh nghiệp thay đổi lần thứ 24. Các chunk chủ yếu nói về vốn điều lệ của công ty con (Giấy Giao Long) hoặc các hoạt động khác của công ty mẹ.",
+  "chunks": [
+    {
+      "rank": 1,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 2,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 3,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 4,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 5,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 6,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 7,
+      "verdict": "irrelevant"
+    },
+    {
+      "rank": 8,
+      "verdict": "irrelevant"
+    }
+  ],
+  "any_contains_answer": 0
+}

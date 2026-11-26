@@ -1,0 +1,11 @@
+{
+  "reasoning": "Câu trích dẫn từ nguồn hỗ trợ đầy đủ cho các thông tin trong nhận định. Điểm tín dụng là 785, nhóm nợ là 1, và tổng dư nợ là 917.580.568.886 VND đều được xác nhận trong nội dung nguồn. Các chi tiết về từng khoản nợ cũng được cung cấp rõ ràng, bao gồm số tiền và thời hạn vay, phù hợp với thông tin trong nhận định.",
+  "citations": [
+    {
+      "index": 0,
+      "verdict": "fully"
+    }
+  ],
+  "numeric_claims_total": 3,
+  "numeric_claims_supported_by_citation": 3
+}

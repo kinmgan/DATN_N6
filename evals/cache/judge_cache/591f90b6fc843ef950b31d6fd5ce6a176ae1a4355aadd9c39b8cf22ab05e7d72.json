@@ -1,0 +1,57 @@
+{
+  "reasoning": "Các mệnh đề về vốn điều lệ tại các thời điểm cụ thể được hỗ trợ trực tiếp bởi các tài liệu được trích dẫn. Tuy nhiên, các tính toán về mức tăng tuyệt đối và phần trăm không được hỗ trợ bởi công cụ `calculate` trong `EVIDENCE_AND_TOOL_OUTPUTS` và do đó không thể xác minh được.",
+  "claims": [
+    {
+      "claim": "Vốn điều lệ của Công ty Cổ phần Đông Hải Bến Tre (DHC) vào năm 2023 (số đầu năm 2024) là 804,930,480,000 VND.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Số liệu vốn điều lệ 804,930,480,000 VND được trích từ BCTC hợp nhất 2024, Trang 9.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Vốn điều lệ của Công ty Cổ phần Đông Hải Bến Tre (DHC) vào ngày 31/12/2025 là 965,912,060,000 VND.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Số liệu vốn điều lệ 965,912,060,000 VND được trích từ BCTC hợp nhất 2025, Trang 9.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Vốn điều lệ của Công ty Cổ phần Đông Hải Bến Tre (DHC) theo Giấy ĐKDN lần 24 (22/07/2026) là 1,062,496,200,000 VND.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Số liệu vốn điều lệ 1,062,496,200,000 VND được trích từ Giấy chứng nhận đăng ký doanh nghiệp lần 24, Trang 3.",
+      "verdict": "supported"
+    },
+    {
+      "claim": "Tăng tuyệt đối từ 2023 đến 2025 là 160,981,580,000 VND.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Mức tăng từ 2023 đến 2025 là 20.0% so với 2023.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Tăng tuyệt đối từ 2025 đến 2026 là 96,584,140,000 VND.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Mức tăng từ 2025 đến 2026 là 10.0% so với 2025.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Tổng tăng từ 2023 đến 2026 là 257,565,720,000 VND.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Tổng tăng từ 2023 đến 2026 là 32.0% so với 2023.",
+      "verdict": "unsupported"
+    },
+    {
+      "claim": "Các số liệu được xác minh qua công cụ `calculate`.",
+      "verdict": "unsupported"
+    }
+  ]
+}

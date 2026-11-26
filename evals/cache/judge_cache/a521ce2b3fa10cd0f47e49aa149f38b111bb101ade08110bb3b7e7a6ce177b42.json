@@ -1,0 +1,18 @@
+{
+  "reasoning": "Hệ thống tính toán đúng hệ số thanh toán ngắn hạn cho năm 2025 và 2024, khớp với gold_facts f1 và f2. Tuy nhiên, hệ thống khẳng định số liệu năm 2024 không khớp với báo cáo thường niên, trong khi gold_answer khẳng định là khớp. Điều này mâu thuẫn với gold_fact f3.",
+  "facts": [
+    {
+      "id": "f1",
+      "verdict": "supported"
+    },
+    {
+      "id": "f2",
+      "verdict": "supported"
+    },
+    {
+      "id": "f3",
+      "verdict": "contradicted"
+    }
+  ],
+  "extra_unsupported": []
+}
