@@ -1,7 +1,0 @@
-{
-  "reasoning": "Phân tích chuỗi suy luận cho thấy rằng DHC đã góp thêm 90 tỷ vào Công ty TNHH Giấy Giao Long theo Nghị quyết 21/NQ-HĐQT. Điều này được xác nhận bởi các nguồn dữ liệu đã thu thập. Về việc cho vay, quy định hiện hành không cho phép ngân hàng cho vay để góp vốn vào công ty TNHH, điều này cũng được nêu rõ trong các quy định. Do đó, các tiêu chí được đánh giá như sau: a_sufficient_sources là 1 vì đã thu thập đủ tài liệu cần thiết; b_correct_formula là 1 vì số tiền góp vốn đã được tính toán chính xác; c_correct_threshold_check là 1 vì đã đối chiếu đúng với quy định cho vay hiện hành; d_consistent_conclusion là 1 vì kết luận cuối cùng nhất quán với các số liệu đã tính toán và quy định hiện hành.",
-  "a_sufficient_sources": 1,
-  "b_correct_formula": 1,
-  "c_correct_threshold_check": 1,
-  "d_consistent_conclusion": 1
-}

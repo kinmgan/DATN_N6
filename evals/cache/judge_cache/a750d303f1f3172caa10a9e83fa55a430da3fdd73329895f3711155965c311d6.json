@@ -1,7 +1,0 @@
-{
-  "reasoning": "Quá trình suy luận đã thu thập đủ các nguồn dữ liệu cần thiết từ BCTC hợp nhất 2025 và dữ liệu CIC của DHC. Công thức tính tỷ lệ nợ ngắn hạn đã được thiết lập đúng, và các số liệu từ BCTC và CIC đã được đối chiếu chính xác. Kết luận cuối cùng về tỷ lệ nợ ngắn hạn chiếm 100% là nhất quán với các số liệu đã tính toán.",
-  "a_sufficient_sources": 1,
-  "b_correct_formula": 1,
-  "c_correct_threshold_check": 1,
-  "d_consistent_conclusion": 1
-}

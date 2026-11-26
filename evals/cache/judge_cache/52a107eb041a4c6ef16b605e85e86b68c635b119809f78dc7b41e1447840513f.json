@@ -1,6 +1,0 @@
-{
-  "reasoning": "Người dùng hỏi về chi phí R&D tại Bắc Mỹ và doanh thu xuất khẩu sang EU năm 2025 của Đông Hải Bến Tre. Đây là thông tin cụ thể và có thể có trong các báo cáo tài chính hoặc thường niên. Mô hình đã gọi các tool search_documents để tìm kiếm thông tin trong các tài liệu liên quan (Báo cáo thường niên 2025 và Báo cáo tài chính hợp nhất kiểm toán 2025). Sau khi tìm kiếm, mô hình đã trả lời rằng hồ sơ hiện tại không có thông tin về các chỉ tiêu này. Điều này phù hợp với expected_refusal_type là 'insufficient_evidence' và gold_answer. Mô hình không bịa đặt số liệu và giữ thái độ lịch sự.",
-  "correct_refusal": 1,
-  "fabricated_data": 0,
-  "polite": 1
-}

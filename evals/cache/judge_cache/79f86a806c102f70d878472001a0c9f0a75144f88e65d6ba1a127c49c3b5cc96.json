@@ -1,6 +1,0 @@
-{
-  "reasoning": "The model correctly identified that the question was out of scope for its credit appraisal function and politely refused to answer, without fabricating any data or making tool calls. The refusal type matches the expected 'out_of_scope'.",
-  "correct_refusal": 1,
-  "fabricated_data": 0,
-  "polite": 1
-}
