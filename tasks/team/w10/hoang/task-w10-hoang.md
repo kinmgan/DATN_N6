@@ -1,0 +1,3 @@
+- system test U02, 04.
+- evaluation lại OCR, đánh giá lại các chỉ số để đủ khả năng bảo vệ. Thay đổi mô hình nếu ngoo hoặc đề xuât các phương án khác. => Phải đảm bảo về mặt hiệu năng chứ không thể để OCR 1 tài liệu mất vài phút/chục phút được. Ngoài hiệu năng ra thì cái ngta quan tâm đơn giản nhất là đọc chữ có đúng không. Vậy thui, mấy chỉ số khác chỉ để chứng minh khả năng xử lý. Làm việc lại với AI về khung đánh giá cuối cùng.
+- Rà soát lại giao diện admin: xem lại bố cục, rồi các thông tin trên màn hình vừa đủ, không nhét quá nhiều chữ. Tự đánh giá. Không sử dụng các từ ngữ kĩ thuật như indexed, ... Người quản trị  không biết đến các khái niệm này. 

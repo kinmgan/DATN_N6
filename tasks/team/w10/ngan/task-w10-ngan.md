@@ -1,0 +1,3 @@
+- system test các UC còn lại
+- sửa lại golden set
+- - Rà soát lại giao diện user: xem lại bố cục, rồi các thông tin trên màn hình vừa đủ, không nhét quá nhiều chữ. Tự đánh giá. Không sử dụng các từ ngữ kĩ thuật như indexed, ... Người quản trị  không biết đến các khái niệm này. 
