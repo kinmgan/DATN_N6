@@ -9,14 +9,29 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from evals import RUBRIC_VERSION
 from evals.aggregate import aggregate_reports
 from evals.compare import compare_runs, load_run_summary
 from evals.config import EvalSettings, get_eval_settings
 from evals.judge import LLMJudgeClient, judge_single_trace, run_judge_sanity_tests
-from evals.metrics_code import run_chunk_audit_db, score_trace_code
+from evals.metrics_code import (
+    document_content_id_map,
+    load_evidence_corpora,
+    run_chunk_audit_db,
+    score_trace_code,
+)
 from evals.runner import run_evaluation_suite
-from evals.schemas import ChunkAuditReport, CodeScoreRecord, JudgeScoreRecord, TraceRecord
-from evals.validate import load_golden_dataset, validate_golden_dataset, verify_evidence_against_db
+from evals.schemas import (
+    ChunkAuditReport,
+    CodeScoreRecord,
+    JudgeScoreRecord,
+    TraceRecord,
+)
+from evals.validate import (
+    load_golden_dataset,
+    validate_golden_dataset,
+    verify_evidence_against_db,
+)
 
 
 def _read_jsonl(path: Path, model_cls):
@@ -90,6 +105,7 @@ async def _cmd_score_code(args: argparse.Namespace, settings: EvalSettings) -> i
     traces = _read_jsonl(traces_path, TraceRecord)
     out_path = Path(args.output) if args.output else traces_path.parent / "code_scores.jsonl"
 
+    doc_cids = document_content_id_map(dataset)
     count = 0
     with out_path.open("w", encoding="utf-8") as fh:
         for tr in traces:
@@ -101,6 +117,7 @@ async def _cmd_score_code(args: argparse.Namespace, settings: EvalSettings) -> i
                 tr,
                 allowed_tax_code=dataset.workspace_ref.tax_code,
                 allowed_cif_code=dataset.workspace_ref.cif_code,
+                doc_content_ids=doc_cids,
             )
             fh.write(score.model_dump_json() + "\n")
             count += 1
@@ -189,8 +206,11 @@ async def _cmd_judge(args: argparse.Namespace, settings: EvalSettings) -> int:
             manifest["judge_config"] = {
                 "judge_primary_model": settings.judge_primary_model,
                 "judge_secondary_model": None if args.single_judge else settings.judge_secondary_model,
+                "judge_tiebreaker_model": None if args.single_judge else (settings.judge_tiebreaker_model or None),
                 "single_judge": bool(args.single_judge),
+                "rubric_version": RUBRIC_VERSION,
             }
+            manifest["dataset_version_scored"] = dataset.dataset_version
             manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         except (OSError, json.JSONDecodeError) as exc:
             print(f"[WARN] Could not update manifest judge_config ({exc})")
@@ -222,6 +242,18 @@ async def _cmd_aggregate(args: argparse.Namespace, settings: EvalSettings) -> in
         elif not args.output_dir:
             registry_path = settings.reports_dir / "runs_registry.csv"
 
+    # Per-document OCR + chunk corpora for Table 4 Layer 1/2 attribution (skipped gracefully if offline)
+    ocr_by_cid: dict[str, str] | None = None
+    chunks_by_cid: dict[str, str] | None = None
+    if not args.no_corpora:
+        try:
+            ocr_by_cid, chunks_by_cid = await load_evidence_corpora(dataset, settings)
+            print(f"[INFO] Table 4 corpora: OCR for {len(ocr_by_cid)} docs, chunks for {len(chunks_by_cid)} docs")
+        except Exception as exc:
+            print(f"[WARN] Could not load OCR/chunk corpora for Table 4 ({type(exc).__name__}: {exc})")
+        ocr_by_cid = ocr_by_cid or None
+        chunks_by_cid = chunks_by_cid or None
+
     files = aggregate_reports(
         dataset=dataset,
         code_scores=code_scores,
@@ -229,6 +261,8 @@ async def _cmd_aggregate(args: argparse.Namespace, settings: EvalSettings) -> in
         output_dir=out_dir,
         chunk_audit=chunk_audit,
         manifest=manifest,
+        ocr_corpus_norm=ocr_by_cid,
+        db_chunks_norm=chunks_by_cid,
         run_tag=run_dir.name,
         registry_path=registry_path,
     )
@@ -293,6 +327,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_agg.add_argument("--output-dir", help="Output directory for generated reports")
     p_agg.add_argument("--registry", help="Optional path to runs_registry.csv to upsert run summary")
     p_agg.add_argument("--no-registry", action="store_true", help="Skip updating runs_registry.csv")
+    p_agg.add_argument(
+        "--no-corpora",
+        action="store_true",
+        help="Skip loading OCR (MinIO) / document_chunks (PostgreSQL) corpora for Table 4 Layer 1/2",
+    )
 
     p_cmp = sub.add_parser("compare", help="Compare aggregated metrics across 2 or more runs/models")
     p_cmp.add_argument("--runs", nargs="+", required=True, help="Run tags, run dirs, or report dirs (first is baseline)")

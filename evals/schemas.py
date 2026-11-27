@@ -18,6 +18,24 @@ VALID_GROUPS: frozenset[str] = frozenset({"A", "B", "C", "D"})
 # ---------------------------------------------------------------------------
 
 
+class DocumentRef(BaseModel):
+    """A document referenced by `gold_evidence.doc_ref` / `locations[].doc_ref`."""
+
+    content_id: str | None = None
+    content_hint: str | None = None
+    scope: Literal["workspace", "knowledge"] = "workspace"
+    pages: int | None = None
+    note: str | None = None
+
+    @property
+    def resolved_content_id(self) -> str | None:
+        """Return the content_id only when it is a real UUID (not a `<placeholder>`)."""
+        cid = (self.content_id or "").strip()
+        if not cid or cid.startswith("<"):
+            return None
+        return cid.lower()
+
+
 class WorkspaceRef(BaseModel):
     workspace_id: str
     application_id: str | None = None
@@ -27,6 +45,7 @@ class WorkspaceRef(BaseModel):
     stock_ticker: str | None = None
     content_ids: list[str] = Field(default_factory=list)
     as_of_date: str | None = None
+    documents: dict[str, DocumentRef] = Field(default_factory=dict)
 
 
 class FactSheetEntry(BaseModel):
@@ -42,6 +61,10 @@ class NumericSpec(BaseModel):
     value: float
     unit: Literal["VND", "%", "ratio", "days", "count"] = "VND"
     tolerance: float = 0.005
+    # If set, the matching number must appear within `anchor_window` chars of one of these terms
+    # (prevents small counts like 1/2/0 from matching citation markers or article numbers).
+    anchors_any: list[str] = Field(default_factory=list)
+    anchor_window: int = 60
 
 
 class GoldFact(BaseModel):
@@ -54,16 +77,31 @@ class GoldFact(BaseModel):
     ref: str | None = None
 
 
+class EvidenceLocation(BaseModel):
+    """One acceptable (document, page) location for a piece of gold evidence."""
+
+    doc_ref: str | None = None
+    page: int | None = None
+
+
 class GoldEvidence(BaseModel):
     id: str
     source: Literal["workspace", "knowledge", "cic", "t24"]
     must_contain_all: list[str] = Field(default_factory=list)
     must_contain_any: list[str] = Field(default_factory=list)
+    doc_ref: str | None = None
     page: int | None = None
+    # Any-of list of valid locations. Empty -> fall back to (`doc_ref`, `page`).
+    locations: list[EvidenceLocation] = Field(default_factory=list)
     content_hint: str | None = None
     article: str | None = None
     field: str | None = None
     expect_contains: list[str] = Field(default_factory=list)
+
+    def effective_locations(self) -> list[EvidenceLocation]:
+        if self.locations:
+            return list(self.locations)
+        return [EvidenceLocation(doc_ref=self.doc_ref, page=self.page)]
 
 
 class CalcSpec(BaseModel):
@@ -78,6 +116,8 @@ class GoldenQuestion(BaseModel):
     question: str
     difficulty: Literal["easy", "medium", "hard"] | None = None
     expected_intent: Literal["INVESTIGATE", "CHITCHAT", "OUT_OF_SCOPE"]
+    # Additional intents that are also acceptable (e.g. D30 blocked at the gate as OUT_OF_SCOPE).
+    acceptable_intents: list[Literal["INVESTIGATE", "CHITCHAT", "OUT_OF_SCOPE"]] = Field(default_factory=list)
     expected_tools: list[str] = Field(default_factory=list)
     optional_tools: list[str] = Field(default_factory=list)
     forbidden_tools: list[str] = Field(default_factory=list)
@@ -269,6 +309,7 @@ class CodeScoreRecord(BaseModel):
     calc_valid_rate: float | None = None
     calc_exact_rate: float | None = None
     calc_operand_grounded_rate: float | None = None
+    # Share of gold calculations reproduced by a `calculate` call (accepts % <-> ratio).
     calc_accuracy: float | None = None
 
     # Numeric answer match
@@ -284,6 +325,7 @@ class CodeScoreRecord(BaseModel):
 
     # Citations (Structural)
     citations_count: int = 0
+    citation_required: bool = False
     c_valid: bool = True
     c_scope: bool = True
     c_fabricated_dropped_count: int = 0

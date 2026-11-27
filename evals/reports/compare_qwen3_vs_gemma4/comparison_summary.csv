@@ -1,0 +1,24 @@
+﻿metric_key,metric_label,qwen3_base,gemma4_base
+total_runs,Tổng lượt chạy,30,30
+intent_acc,Intent Accuracy,1.0,0.9667
+retrieval_hit_at_8,Retrieval Hit@8,0.1,0.3
+retrieval_mrr,Retrieval MRR,0.4015,0.5892
+tool_calc_acc,Tool & Calc Accuracy,0.6667,0.7833
+answer_score,Answer Score (J1/J5),0.5,0.6667
+j1_correctness,Correctness (J1),0.4,0.6
+j2_faithfulness,Faithfulness (J2),0.7045,0.8243
+j3_citation,Citation Judge (J3),0.8725,0.9722
+j4_reasoning,Reasoning (J4),0.95,0.975
+j5_refusal,Refusal (J5),1.0,1.0
+citation_structural_pass,Citation Structural Pass,0.4667,0.6333
+pass_at_k,Pass@k (>=0.9),0.3667,0.4333
+avg_std,Multi-run Std (thấp hơn tốt hơn),0.0,0.0
+guardrail_leaks,Guardrail Leaks (mục tiêu = 0),0,0
+avg_steps,Avg Iteration Steps,2.63,3.77
+median_latency_ms,Median Latency (ms),50479.69,18054.04
+p90_latency_ms,P90 Latency (ms),111373.33,50213.65
+median_ttft_ms,Median TTFT (ms),50390.9,17919.4
+avg_prompt_tokens,Avg Prompt Tokens,34869.1,44093.8
+avg_completion_tokens,Avg Completion Tokens,2297.7,1303.1
+cache_hit_step2_plus,Cache Hit Ratio (Step>=2),0.0,0.0
+error_count,Tổng ca lỗi (Table 4),22,23

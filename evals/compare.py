@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import json
+import math
+import random
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +77,24 @@ def _fmt_delta(curr: Any, base: Any, kind: str) -> str:
     return ""
 
 
+def _bootstrap_mean_ci(values: list[float], *, n_boot: int = 10_000, seed: int = 0) -> tuple[float, float]:
+    """Percentile bootstrap 95% CI of the mean (deterministic seed)."""
+    rng = random.Random(seed)
+    n = len(values)
+    means = sorted(sum(rng.choices(values, k=n)) / n for _ in range(n_boot))
+    return means[int(0.025 * n_boot)], means[int(0.975 * n_boot) - 1]
+
+
+def _sign_test_p(better: int, worse: int) -> float:
+    """Exact two-sided sign test p-value (ties dropped)."""
+    n = better + worse
+    if n == 0:
+        return 1.0
+    k = min(better, worse)
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / (2**n)
+    return min(1.0, 2.0 * tail)
+
+
 def _write_csv(path: Path, headers: list[str], rows: list[list[Any]]) -> None:
     with path.open("w", encoding="utf-8-sig", newline="") as fh:
         w = csv.writer(fh)
@@ -85,10 +105,14 @@ def _write_csv(path: Path, headers: list[str], rows: list[list[Any]]) -> None:
 OVERALL_METRIC_SPECS: list[tuple[str, str, str]] = [
     ("total_runs", "Tổng lượt chạy", "int"),
     ("intent_acc", "Intent Accuracy", "pct"),
-    ("retrieval_hit_at_8", "Retrieval Hit@8", "pct"),
-    ("retrieval_mrr", "Retrieval MRR", "score"),
-    ("tool_calc_acc", "Tool & Calc Accuracy", "pct"),
-    ("answer_score", "Answer Score (J1/J5)", "score"),
+    ("retrieval_hit_at_8", "All-evidence Hit@8", "pct"),
+    ("retrieval_recall_at_8", "Evidence Recall@8", "score"),
+    ("retrieval_mrr", "Best-evidence RR", "score"),
+    ("tool_acc", "Tool Accuracy (policy)", "pct"),
+    ("calc_acc", "Calc Accuracy (nhóm có calc)", "pct"),
+    ("tool_calc_acc", "Tool & Calc (min, tương thích v1.0)", "pct"),
+    ("answer_score_ac", "Answer Score A–C (J1)", "score"),
+    ("answer_score", "Answer Score ALL (J1/J5)", "score"),
     ("j1_correctness", "Correctness (J1)", "score"),
     ("j2_faithfulness", "Faithfulness (J2)", "pct"),
     ("j3_citation", "Citation Judge (J3)", "pct"),
@@ -96,7 +120,8 @@ OVERALL_METRIC_SPECS: list[tuple[str, str, str]] = [
     ("j5_refusal", "Refusal (J5)", "pct"),
     ("citation_structural_pass", "Citation Structural Pass", "pct"),
     ("pass_at_k", "Pass@k (>=0.9)", "pct"),
-    ("avg_std", "Multi-run Std (thấp hơn tốt hơn)", "score"),
+    ("repeats", "Số lượt lặp (k)", "int"),
+    ("avg_std", "Multi-run Std (N/A khi k=1)", "score"),
     ("guardrail_leaks", "Guardrail Leaks (mục tiêu = 0)", "int"),
     ("avg_steps", "Avg Iteration Steps", "float2"),
     ("median_latency_ms", "Median Latency (ms)", "int"),
@@ -127,6 +152,9 @@ def compare_runs(summaries: list[dict[str, Any]], output_dir: Path) -> dict[str,
         ("Embedding Model", lambda m: (m.get("retrieval_config") or {}).get("embedding_model", "N/A")),
         ("Judge Primary", lambda m: (m.get("judge_config") or {}).get("judge_primary_model", "N/A")),
         ("Judge Secondary", lambda m: (m.get("judge_config") or {}).get("judge_secondary_model", "N/A")),
+        ("Judge Tiebreaker", lambda m: (m.get("judge_config") or {}).get("judge_tiebreaker_model", "N/A")),
+        ("Rubric Version", lambda m: (m.get("judge_config") or {}).get("rubric_version", m.get("rubric_version", "N/A"))),
+        ("Golden Version (scored)", lambda m: m.get("dataset_version_scored", m.get("dataset_version", "N/A"))),
         ("Repeats", lambda m: m.get("repeats", "N/A")),
         ("Git Commit", lambda m: m.get("git_commit", "N/A")),
         ("Created At", lambda m: m.get("created_at", "N/A")),
@@ -166,6 +194,38 @@ def compare_runs(summaries: list[dict[str, Any]], output_dir: Path) -> dict[str,
             row.append(cell)
         group_rows.append(row)
 
+    # --- 3b. Paired per-question comparison vs baseline on A–C (more robust than mean deltas) ---
+    paired_rows: list[list[Any]] = []
+    base_pq = summaries[0].get("per_question") or {}
+    for idx, s in enumerate(summaries[1:], start=1):
+        pq = s.get("per_question") or {}
+        diffs: list[float] = []
+        for qid, bq in base_pq.items():
+            cq = pq.get(qid) or {}
+            if bq.get("group") == "D":
+                continue
+            if bq.get("answer_score") is None or cq.get("answer_score") is None:
+                continue
+            diffs.append(float(cq["answer_score"]) - float(bq["answer_score"]))
+        if not diffs:
+            continue
+        better = sum(1 for d in diffs if d > 0)
+        worse = sum(1 for d in diffs if d < 0)
+        ties = len(diffs) - better - worse
+        lo, hi = _bootstrap_mean_ci(diffs)
+        paired_rows.append(
+            [
+                tags[idx],
+                len(diffs),
+                better,
+                worse,
+                ties,
+                f"{sum(diffs) / len(diffs):+.3f}",
+                f"[{lo:+.3f}; {hi:+.3f}]",
+                f"{_sign_test_p(better, worse):.3f}",
+            ]
+        )
+
     # --- Write comparison_summary.csv ---
     summary_csv = output_dir / "comparison_summary.csv"
     _write_csv(summary_csv, ["metric_key", "metric_label"] + tags, metric_csv_rows)
@@ -197,6 +257,19 @@ def compare_runs(summaries: list[dict[str, Any]], output_dir: Path) -> dict[str,
         *["| " + " | ".join(str(x) for x in r) + " |" for r in group_rows],
         "",
     ]
+    if paired_rows:
+        md_lines.extend(
+            [
+                f"## 4. So sánh ghép cặp từng câu với `{tags[0]}` (Answer Score, nhóm A–C)",
+                "",
+                "| Run | Số câu | Hơn | Kém | Hòa | Δ trung bình | Bootstrap 95% CI | Sign test p (2 phía) |",
+                "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+                *["| " + " | ".join(str(x) for x in r) + " |" for r in paired_rows],
+                "",
+                "*Với repeats = 1 và judge còn nhiễu, chỉ nên diễn giải hướng chênh lệch, không diễn giải độ lớn.*",
+                "",
+            ]
+        )
     summary_md = output_dir / "comparison_summary.md"
     summary_md.write_text("\n".join(md_lines), encoding="utf-8")
 

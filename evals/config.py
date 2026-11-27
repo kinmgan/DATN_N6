@@ -81,15 +81,21 @@ class EvalSettings(BaseSettings):
     judge_api_key: str = Field(default="", alias="EVAL_JUDGE_API_KEY")
     llm_api_key: str = Field(default="", alias="LLM_API_KEY")
     judge_primary_model: str = Field(
-        default="openai/gpt-4o-mini",
+        default="anthropic/claude-sonnet-4.6",
         alias="EVAL_JUDGE_PRIMARY_MODEL",
     )
     judge_secondary_model: str = Field(
-        default="google/gemini-2.5-flash",
+        default="google/gemini-2.5-pro",
         alias="EVAL_JUDGE_SECONDARY_MODEL",
     )
-    judge_max_tokens: int = Field(default=1500, alias="EVAL_JUDGE_MAX_TOKENS")
-    judge_timeout_s: float = Field(default=90.0, alias="EVAL_JUDGE_TIMEOUT_S")
+    # Independent third judge used only when primary and secondary disagree by > 0.5.
+    # Must differ from both; empty -> no tiebreak (mean of the two scores).
+    judge_tiebreaker_model: str = Field(
+        default="openai/gpt-5.1",
+        alias="EVAL_JUDGE_TIEBREAKER_MODEL",
+    )
+    judge_max_tokens: int = Field(default=4000, alias="EVAL_JUDGE_MAX_TOKENS")
+    judge_timeout_s: float = Field(default=180.0, alias="EVAL_JUDGE_TIMEOUT_S")
     judge_concurrency: int = Field(default=4, alias="EVAL_JUDGE_CONCURRENCY")
 
     # --- Chunking parameters (matches backend chunker.py) ---
@@ -148,6 +154,7 @@ class EvalSettings(BaseSettings):
             "judge_config": {
                 "judge_primary_model": self.judge_primary_model,
                 "judge_secondary_model": self.judge_secondary_model,
+                "judge_tiebreaker_model": self.judge_tiebreaker_model,
             },
         }
 

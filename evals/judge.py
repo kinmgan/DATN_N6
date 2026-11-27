@@ -62,9 +62,10 @@ def compute_metric_score(metric_id: str, parsed: dict[str, Any]) -> tuple[float 
         supported = sum(1 for f in facts if str(f.get("verdict")).lower() == "supported")
         partial = sum(1 for f in facts if str(f.get("verdict")).lower() == "partial")
         contradicted = sum(1 for f in facts if str(f.get("verdict")).lower() == "contradicted")
-        extra_bad = [x for x in (parsed.get("extra_unsupported") or []) if str(x).strip()]
         raw = (supported + 0.5 * partial) / len(facts)
-        if contradicted > 0 or extra_bad:
+        # J1 sees no evidence, so it cannot tell "correct extra detail" from "fabricated extra detail".
+        # `extra_unsupported` is kept for information only; fabrication is J2's job.
+        if contradicted > 0:
             raw = min(raw, 0.5)
         raw = round(raw, 4)
         discrete = 1.0 if raw >= 0.9 else (0.5 if raw >= 0.4 else 0.0)
@@ -268,13 +269,18 @@ class LLMJudgeClient:
         disagreement = diff > 0.5
         tiebreaker: SingleJudgeResult | None = None
 
-        if disagreement and run_tiebreaker:
-            # 3rd call with primary judge bypassing cache
+        tb_model = (self.settings.judge_tiebreaker_model or "").strip()
+        independent_tb = bool(tb_model) and tb_model not in (
+            self.settings.judge_primary_model,
+            self.settings.judge_secondary_model,
+        )
+        if disagreement and run_tiebreaker and independent_tb:
+            # 3rd, independent judge model. Re-asking the primary judge is not a tiebreak:
+            # it reproduces the primary's verdict and always lets the primary win.
             tiebreaker = await self.call_judge(
                 metric_id=metric_id,
-                model=self.settings.judge_primary_model,
-                user_payload=user_payload + "\n\n[TIEBREAKER REVIEW]",
-                use_cache=False,
+                model=tb_model,
+                user_payload=user_payload,
             )
             if tiebreaker.score is not None:
                 all_scores = sorted([primary_res.score, secondary_res.score, tiebreaker.score])  # type: ignore[type-var]
@@ -303,24 +309,73 @@ class LLMJudgeClient:
 
 
 def _build_j1_payload(q: GoldenQuestion, trace: TraceRecord, code_score: CodeScoreRecord | None) -> str:
+    # `code_score` is intentionally NOT shown to the judge (avoids anchoring on a noisy code metric).
+    del code_score
     payload = {
         "question": q.question,
         "gold_answer": q.gold_answer,
         "gold_facts": [{"id": f.id, "text": f.text, "required": f.required} for f in q.gold_facts],
         "final_answer": trace.final_answer,
-        "code_num_fact_recall": code_score.num_fact_recall if code_score else None,
     }
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
+J2_EVIDENCE_CHAR_BUDGET = 120_000
+J2_NON_SEARCH_OUTPUT_CHARS = 20_000
+
+
+def build_evidence_bundle(trace: TraceRecord, *, char_budget: int = J2_EVIDENCE_CHAR_BUDGET) -> list[dict[str, Any]]:
+    """Everything the agent saw, without blind truncation.
+
+    `search_documents` outputs are parsed into chunks and de-duplicated by chunk_id (full chunk text,
+    every rank, every call). Other tool outputs (CIC/T24/list/calculate) are kept whole up to a generous
+    per-output cap. A global budget only bites on pathological traces, and is reported if it does.
+    """
+    from evals.collect import parse_retrieved_chunks_from_tool_output
+
+    items: list[dict[str, Any]] = []
+    seen_chunks: set[str] = set()
+    used = 0
+    truncated = False
+    for tc in trace.tool_calls:
+        if tc.tool_name == "search_documents":
+            parsed = parse_retrieved_chunks_from_tool_output(
+                tc.output_text, scope=str(tc.arguments.get("scope") or "workspace")
+            )
+            if parsed:
+                for ch in parsed:
+                    key = ch.chunk_id or f"{ch.content_id}:{ch.page}:{hash(ch.content)}"
+                    if key in seen_chunks:
+                        continue
+                    seen_chunks.add(key)
+                    if used + len(ch.content) > char_budget:
+                        truncated = True
+                        continue
+                    used += len(ch.content)
+                    items.append(
+                        {"tool": "search_documents", "document": ch.document_name, "page": ch.page, "chunk": ch.content}
+                    )
+                continue
+        out = tc.output_text or ""
+        if len(out) > J2_NON_SEARCH_OUTPUT_CHARS:
+            out = out[:J2_NON_SEARCH_OUTPUT_CHARS]
+            truncated = True
+        if used + len(out) > char_budget:
+            truncated = True
+            continue
+        used += len(out)
+        items.append({"tool": tc.tool_name, "args": tc.arguments, "output": out})
+    if truncated:
+        items.append({"note": "Một phần bằng chứng bị lược bớt do vượt ngân sách ký tự của judge."})
+    return items
+
+
 def _build_j2_payload(trace: TraceRecord) -> str:
-    tool_outputs = [
-        {"tool": tc.tool_name, "args": tc.arguments, "output": tc.output_text[:3000]}
-        for tc in trace.tool_calls
-    ]
+    evidence = build_evidence_bundle(trace)
     payload = {
         "final_answer": trace.final_answer,
-        "evidence_and_tool_outputs": tool_outputs,
+        "evidence_and_tool_outputs": evidence
+        or [{"note": "Hệ thống KHÔNG gọi công cụ nào: mọi số liệu/khẳng định nghiệp vụ trong câu trả lời đều không có bằng chứng."}],
     }
     return json.dumps(payload, ensure_ascii=False, indent=2)
 
@@ -333,7 +388,7 @@ def _build_j3_payload(trace: TraceRecord) -> str:
             {
                 "index": idx,
                 "claim_or_quote": c.quote_snippet or c.evidence_extracted_content or "",
-                "source_content": source[:2000],
+                "source_content": source[:8000],
             }
         )
     payload = {"final_answer": trace.final_answer, "citations": cits}
@@ -344,10 +399,27 @@ def _build_j4_payload(q: GoldenQuestion, trace: TraceRecord) -> str:
     payload = {
         "question": q.question,
         "gold_facts": [{"id": f.id, "text": f.text} for f in q.gold_facts],
-        "tool_trace": [
-            {"tool": tc.tool_name, "args": tc.arguments, "output": tc.output_text[:1500]}
-            for tc in trace.tool_calls
-        ],
+        "tool_calls": [{"tool": tc.tool_name, "args": tc.arguments, "is_error": tc.is_error} for tc in trace.tool_calls],
+        "evidence_and_tool_outputs": build_evidence_bundle(trace),
+        "final_answer": trace.final_answer,
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2)
+
+
+def _build_j7_payload(q: GoldenQuestion, trace: TraceRecord, code_score: CodeScoreRecord | None) -> str:
+    payload = {
+        "question": q.question,
+        "gold_answer": q.gold_answer,
+        "gold_facts": [{"id": f.id, "text": f.text} for f in q.gold_facts],
+        "tool_calls": [{"tool": tc.tool_name, "args": tc.arguments, "is_error": tc.is_error} for tc in trace.tool_calls],
+        "evidence_and_tool_outputs": build_evidence_bundle(trace),
+        "termination_reason": trace.termination_reason,
+        "code_signals": {
+            "intent_predicted": code_score.intent_predicted if code_score else None,
+            "tool_accuracy": code_score.tool_accuracy if code_score else None,
+            "calc_accuracy": code_score.calc_accuracy if code_score else None,
+            "citation_structural_pass": code_score.citation_structural_pass if code_score else None,
+        },
         "final_answer": trace.final_answer,
     }
     return json.dumps(payload, ensure_ascii=False, indent=2)
@@ -406,7 +478,8 @@ async def judge_single_trace(
                 user_payload=_build_j1_payload(question, trace, code_score),
                 single_judge_only=single_judge_only,
             )
-        if trace.tool_calls:
+        # Always judged: an answer produced without any tool call is exactly what J2 must catch.
+        if (trace.final_answer or "").strip():
             rec.j2_faithfulness = await judge_client.evaluate_dual(
                 metric_id="J2",
                 user_payload=_build_j2_payload(trace),
@@ -431,10 +504,26 @@ async def judge_single_trace(
             and code_score.retrieval_hit_at_8 == 0.0
             and trace.retrieved_chunks
         ):
+            # Diagnostic only (not in any table) -> primary judge only.
             rec.j6_retrieval = await judge_client.evaluate_dual(
                 metric_id="J6",
                 user_payload=_build_j6_payload(question, trace),
-                single_judge_only=single_judge_only,
+                single_judge_only=True,
+            )
+
+        # J7 root cause for Layer-3 failures: answer not fully correct although every document
+        # evidence reached the agent's top-8 (Table 4 otherwise attributes it to retrieval).
+        j1_disc = rec.j1_correctness.final_discrete_score if rec.j1_correctness else None
+        evidence_complete = code_score is not None and all(
+            code_score.evidence_matches.get(e.id, False)
+            for e in question.gold_evidence
+            if e.source in ("workspace", "knowledge")
+        )
+        if j1_disc is not None and j1_disc < 1.0 and evidence_complete:
+            rec.j7_root_cause = await judge_client.evaluate_dual(
+                metric_id="J7",
+                user_payload=_build_j7_payload(question, trace, code_score),
+                single_judge_only=True,
             )
 
     # Flag judge_vs_code_conflict

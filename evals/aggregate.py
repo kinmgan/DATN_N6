@@ -9,7 +9,11 @@ import statistics
 from pathlib import Path
 from typing import Any
 
-from evals.metrics_code import normalize_for_match
+from evals.metrics_code import (
+    contains_term,
+    document_content_id_map,
+    normalize_for_match,
+)
 from evals.schemas import (
     ChunkAuditReport,
     CodeScoreRecord,
@@ -115,15 +119,49 @@ def _write_csv(path: Path, headers: list[str], rows: list[list[Any]]) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _corpus_for_evidence(
+    ev: Any,
+    corpus: str | dict[str, str] | None,
+    doc_content_ids: dict[str, str | None] | None,
+) -> str | None:
+    """Pick the corpus text relevant to an evidence's acceptable documents.
+
+    `corpus` is either one normalized string (legacy) or `{content_id: normalized_text}`. Returns None
+    when no text is available for any of the evidence's documents, so the caller does not misattribute
+    a missing store (e.g. MinIO offline) to an OCR/chunking failure.
+    """
+    if corpus is None:
+        return None
+    if isinstance(corpus, str):
+        return corpus
+    cids = {
+        (doc_content_ids or {}).get(loc.doc_ref or "")
+        for loc in ev.effective_locations()
+        if loc.doc_ref
+    }
+    cids.discard(None)
+    if not cids:
+        return "\n".join(corpus.values()) if corpus else None
+    texts = [corpus[c] for c in cids if c in corpus]  # type: ignore[index]
+    if len(texts) < len(cids):
+        return None
+    return "\n".join(texts)
+
+
 def classify_error_layer(
     question: GoldenQuestion,
     code_score: CodeScoreRecord,
     judge_score: JudgeScoreRecord | None,
     *,
-    ocr_corpus_norm: str | None = None,
-    db_chunks_norm: str | None = None,
+    ocr_corpus_norm: str | dict[str, str] | None = None,
+    db_chunks_norm: str | dict[str, str] | None = None,
+    doc_content_ids: dict[str, str | None] | None = None,
 ) -> dict[str, Any] | None:
-    """Apply Section 6.3 decision tree to failed turns (`Answer < 1.0` or `Hit@8 == 0` or `Intent == 0`)."""
+    """Apply Section 6.3 decision tree to failed turns (`Answer < 1.0`, `Intent == 0` or a guardrail leak).
+
+    A retrieval miss on its own is NOT a failure: when the answer is fully correct, the agent found the
+    facts elsewhere (or in a location the golden did not list). Retrieval quality is reported in Table 2.
+    """
     j1_disc = (
         judge_score.j1_correctness.final_discrete_score
         if (judge_score and judge_score.j1_correctness)
@@ -141,7 +179,6 @@ def classify_error_layer(
     is_failure = (
         code_score.intent_correct == 0
         or code_score.guardrail_leak == 1
-        or (code_score.retrieval_applicable and code_score.retrieval_hit_at_8 == 0.0)
         or (ans_score is not None and ans_score < 1.0)
     )
     if not is_failure:
@@ -174,8 +211,10 @@ def classify_error_layer(
     if missing_evs:
         ev = missing_evs[0]
         terms = ev.must_contain_all or ev.must_contain_any
-        if ocr_corpus_norm is not None and terms:
-            in_ocr = all(normalize_for_match(t) in ocr_corpus_norm for t in terms)
+        ocr_text = _corpus_for_evidence(ev, ocr_corpus_norm, doc_content_ids)
+        chunk_text = _corpus_for_evidence(ev, db_chunks_norm, doc_content_ids)
+        if ocr_text is not None and terms:
+            in_ocr = all(contains_term(normalize_for_match(t), ocr_text) for t in terms)
             if not in_ocr:
                 return {
                     "question_id": question.id,
@@ -184,8 +223,8 @@ def classify_error_layer(
                     "sub_cause": "ocr_missing_text",
                     "detail": f"Evidence {ev.id} missing in ocr.txt",
                 }
-        if db_chunks_norm is not None and terms:
-            in_chunks = all(normalize_for_match(t) in db_chunks_norm for t in terms)
+        if chunk_text is not None and terms:
+            in_chunks = all(contains_term(normalize_for_match(t), chunk_text) for t in terms)
             if not in_chunks:
                 return {
                     "question_id": question.id,
@@ -202,18 +241,19 @@ def classify_error_layer(
             "detail": f"Evidence {ev.id} not in Top-8 retrieved chunks",
         }
 
-    # Otherwise Layer 3 (Reasoning / Synthesis)
+    # Otherwise Layer 3 (Reasoning / Synthesis): prefer the J7 root-cause judge, fall back to code signals.
     sub = "synthesis_or_reasoning"
-    if code_score.tool_accuracy == 0:
+    j7_sub = None
+    if judge_score and judge_score.j7_root_cause and judge_score.j7_root_cause.primary:
+        j7_sub = (judge_score.j7_root_cause.primary.raw_json or {}).get("sub_cause")
+    if j7_sub:
+        sub = str(j7_sub)
+    elif code_score.tool_accuracy == 0:
         sub = "wrong_tool"
     elif code_score.calc_applicable and (code_score.calc_accuracy or 0.0) < 1.0:
         sub = "calc_error"
     elif not code_score.citation_structural_pass:
         sub = "citation_error"
-    elif judge_score and judge_score.j7_root_cause and judge_score.j7_root_cause.primary:
-        raw_sub = judge_score.j7_root_cause.primary.raw_json.get("sub_cause")
-        if raw_sub:
-            sub = str(raw_sub)
 
     return {
         "question_id": question.id,
@@ -248,6 +288,8 @@ REGISTRY_HEADERS: list[str] = [
     "intent_acc",
     "retrieval_hit_at_8",
     "retrieval_mrr",
+    "tool_acc",
+    "calc_acc",
     "tool_calc_acc",
     "answer_score",
     "j2_faithfulness",
@@ -287,6 +329,8 @@ def upsert_runs_registry(registry_path: Path, summary: dict[str, Any]) -> Path:
         "intent_acc": ov.get("intent_acc", ""),
         "retrieval_hit_at_8": ov.get("retrieval_hit_at_8", ""),
         "retrieval_mrr": ov.get("retrieval_mrr", ""),
+        "tool_acc": ov.get("tool_acc", ""),
+        "calc_acc": ov.get("calc_acc", ""),
         "tool_calc_acc": ov.get("tool_calc_acc", ""),
         "answer_score": ov.get("answer_score", ""),
         "j2_faithfulness": ov.get("j2_faithfulness", ""),
@@ -330,8 +374,8 @@ def aggregate_reports(
     output_dir: Path,
     chunk_audit: ChunkAuditReport | None = None,
     manifest: dict[str, Any] | None = None,
-    ocr_corpus_norm: str | None = None,
-    db_chunks_norm: str | None = None,
+    ocr_corpus_norm: str | dict[str, str] | None = None,
+    db_chunks_norm: str | dict[str, str] | None = None,
     run_tag: str | None = None,
     registry_path: Path | None = None,
 ) -> dict[str, Path]:
@@ -339,6 +383,8 @@ def aggregate_reports(
     output_dir.mkdir(parents=True, exist_ok=True)
     q_map = {q.id: q for q in dataset.questions}
     j_map = {(j.question_id, j.run_idx): j for j in judge_scores}
+    doc_cids = document_content_id_map(dataset)
+    max_repeats = max((sum(1 for s in code_scores if s.question_id == qid) for qid in {s.question_id for s in code_scores}), default=0)
 
     # ---- TABLE 2: Chunking & Retrieval ----
     t2_rows: list[list[Any]] = []
@@ -353,19 +399,21 @@ def aggregate_reports(
             return [code, label, "0/0", "N/A", "N/A"]
         hits = sum(1 for s in app if (s.retrieval_hit_at_8 or 0.0) >= 1.0)
         lo, hi = wilson_ci_95(hits, len(app))
+        rec_vals = [s.retrieval_recall_at_8 for s in app if s.retrieval_recall_at_8 is not None]
+        rec_mean = statistics.mean(rec_vals) if rec_vals else 0.0
         mrr_vals = [s.retrieval_mrr for s in app if s.retrieval_mrr is not None]
         mrr_mean = statistics.mean(mrr_vals) if mrr_vals else 0.0
         return [
             code,
             label,
             f"{hits}/{len(app)}",
-            f"{hits / len(app) * 100:.1f}% (MRR={mrr_mean:.3f})",
+            f"{hits / len(app) * 100:.1f}% (Recall@8={rec_mean:.3f}; best-evidence RR={mrr_mean:.3f})",
             f"[{lo * 100:.1f}%, {hi * 100:.1f}%]",
         ]
 
-    t2_rows.append(_ret_row("RET-01", "Retrieval Hit@8 (Nhóm A+B)", [s for s in code_scores if s.group in ("A", "B")]))
-    t2_rows.append(_ret_row("RET-02", "Retrieval Hit@8 (Nhóm C)", [s for s in code_scores if s.group == "C"]))
-    t2_rows.append(_ret_row("RET-ALL", "Retrieval Hit@8 (Tổng hợp)", code_scores))
+    t2_rows.append(_ret_row("RET-01", "All-evidence Hit@8 (Nhóm A+B)", [s for s in code_scores if s.group in ("A", "B")]))
+    t2_rows.append(_ret_row("RET-02", "All-evidence Hit@8 (Nhóm C)", [s for s in code_scores if s.group == "C"]))
+    t2_rows.append(_ret_row("RET-ALL", "All-evidence Hit@8 (Tổng hợp)", code_scores))
 
     t2_headers = ["Mã", "Chỉ số", "Số đạt / Tổng", "Tỷ lệ / Điểm", "Wilson 95% CI"]
     t2_csv = output_dir / "table2_chunking_retrieval.csv"
@@ -376,7 +424,14 @@ def aggregate_reports(
         "",
         "| " + " | ".join(t2_headers) + " |",
         "| :--- | :--- | :---: | :---: | :---: |",
-    ] + ["| " + " | ".join(str(x) for x in r) + " |" for r in t2_rows]
+    ] + ["| " + " | ".join(str(x) for x in r) + " |" for r in t2_rows] + [
+        "",
+        (
+            "*CHK-01..03 không phụ thuộc model. RET đo trên truy vấn do agent tự sinh (truy vấn + retriever),"
+            " Hit@8 = mọi evidence đều có trong top-8 của ít nhất một lượt `search_documents`; Recall@8 = tỷ lệ"
+            " evidence tìm thấy; best-evidence RR = 1/rank của evidence tìm thấy sớm nhất.*"
+        ),
+    ]
     t2_md.write_text("\n".join(t2_md_lines) + "\n", encoding="utf-8")
 
     # ---- TABLE 3: Agent Performance by Group A-D + Total ----
@@ -384,7 +439,8 @@ def aggregate_reports(
         "Nhóm",
         "Lượt",
         "Intent Acc",
-        "Tool&Calc Acc",
+        "Tool Acc",
+        "Calc Acc",
         "Answer (J1/J5)",
         "Citation Struct",
         "Citation Judge (J3)",
@@ -404,11 +460,8 @@ def aggregate_reports(
         if not subset:
             continue
         intent_acc = statistics.mean(s.intent_correct for s in subset)
-        tool_calc_vals = [
-            min(float(s.tool_accuracy), s.calc_accuracy) if (s.calc_applicable and s.calc_accuracy is not None) else float(s.tool_accuracy)
-            for s in subset
-        ]
-        tool_calc_acc = statistics.mean(tool_calc_vals)
+        tool_acc = statistics.mean(float(s.tool_accuracy) for s in subset)
+        calc_vals = [s.calc_accuracy for s in subset if s.calc_applicable and s.calc_accuracy is not None]
 
         ans_vals: list[float] = []
         j3_vals: list[float] = []
@@ -438,7 +491,8 @@ def aggregate_reports(
                 grp_label,
                 len(subset),
                 _fmt_pct(intent_acc),
-                _fmt_pct(tool_calc_acc),
+                _fmt_pct(tool_acc),
+                _fmt_pct(statistics.mean(calc_vals)) if calc_vals else "N/A",
                 _fmt_num(statistics.mean(ans_vals), 3) if ans_vals else "N/A",
                 _fmt_pct(cit_struct),
                 _fmt_pct(statistics.mean(j3_vals)) if j3_vals else "N/A",
@@ -456,8 +510,15 @@ def aggregate_reports(
         "# Bảng 3 — Kết quả Thực nghiệm IntentGate, ReAct Agent & Citation",
         "",
         "| " + " | ".join(t3_headers) + " |",
-        "| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
-    ] + ["| " + " | ".join(str(x) for x in r) + " |" for r in t3_rows]
+        "| " + " | ".join(":---:" for _ in t3_headers) + " |",
+    ] + ["| " + " | ".join(str(x) for x in r) + " |" for r in t3_rows] + [
+        "",
+        (
+            "*Tool Acc = gọi đủ tool kỳ vọng (kể cả `calculate`), không gọi tool cấm. Calc Acc = tỷ lệ phép tính"
+            " golden được tái lập bằng tool `calculate` (chấp nhận % ↔ tỷ số). Citation Struct yêu cầu ≥1 trích dẫn"
+            " với câu INVESTIGATE dùng tài liệu/CIC/T24. Answer = J1 rời rạc (A–C) / J5 (D).*"
+        ),
+    ]
     t3_md.write_text("\n".join(t3_md_lines) + "\n", encoding="utf-8")
 
     # ---- TABLE 3b: Multi-Run Stability & Inter-Judge Agreement ----
@@ -501,10 +562,14 @@ def aggregate_reports(
     spearman = spearman_corr(p_scores, s_scores)
 
     t3b_headers = ["Chỉ số Độ tin cậy / Ổn định", "Giá trị"]
+    multi_run = max_repeats >= 2
     t3b_rows = [
         ["Số câu hỏi duy nhất", len(by_q)],
-        ["Pass@k (ít nhất 1 lượt đạt >= 0.9)", _fmt_pct(pass_at_k)],
-        ["Độ lệch chuẩn trung bình giữa các lượt lặp (Std)", _fmt_num(avg_std, 4)],
+        [f"Pass@{max_repeats} (ít nhất 1 lượt đạt >= 0.9)", _fmt_pct(pass_at_k)],
+        [
+            "Độ lệch chuẩn trung bình giữa các lượt lặp (Std)",
+            _fmt_num(avg_std, 4) if multi_run else "N/A (repeats = 1)",
+        ],
         ["Inter-Judge Agreement (Cohen's κ)", _fmt_num(kappa, 4) if kappa is not None else "N/A"],
         ["Inter-Judge Rank Correlation (Spearman ρ)", _fmt_num(spearman, 4) if spearman is not None else "N/A"],
         ["Số lượt Judge bất đồng (|diff| > 0.5)", disagreements],
@@ -534,6 +599,7 @@ def aggregate_reports(
             j_map.get((s.question_id, s.run_idx)),
             ocr_corpus_norm=ocr_corpus_norm,
             db_chunks_norm=db_chunks_norm,
+            doc_content_ids=doc_cids,
         )
         if err:
             errors.append(err)
@@ -615,6 +681,9 @@ def aggregate_reports(
             else float(s.tool_accuracy)
             for s in subset
         ]
+        calc_list = [s.calc_accuracy for s in subset if s.calc_applicable and s.calc_accuracy is not None]
+        rec_list = [s.retrieval_recall_at_8 for s in ret_app if s.retrieval_recall_at_8 is not None]
+        ans_ac_list: list[float] = []
         ans_list: list[float] = []
         j1_list: list[float] = []
         j2_list: list[float] = []
@@ -638,6 +707,7 @@ def aggregate_reports(
                     ans_list.append(jr.j5_refusal.final_score)
                 elif jr.j1_correctness and jr.j1_correctness.final_discrete_score is not None:
                     ans_list.append(jr.j1_correctness.final_discrete_score)
+                    ans_ac_list.append(jr.j1_correctness.final_discrete_score)
             elif s.num_fact_recall is not None:
                 ans_list.append(s.num_fact_recall)
 
@@ -652,9 +722,13 @@ def aggregate_reports(
             "count": len(subset),
             "intent_acc": _mean_or_none([float(s.intent_correct) for s in subset]),
             "retrieval_hit_at_8": round(ret_hits / len(ret_app), 4) if ret_app else None,
+            "retrieval_recall_at_8": _mean_or_none(rec_list),
             "retrieval_mrr": _mean_or_none(mrr_vals),
+            "tool_acc": _mean_or_none([float(s.tool_accuracy) for s in subset]),
+            "calc_acc": _mean_or_none(calc_list),
             "tool_calc_acc": _mean_or_none(tool_calc_list),
             "answer_score": _mean_or_none(ans_list),
+            "answer_score_ac": _mean_or_none(ans_ac_list),
             "j1_correctness": _mean_or_none(j1_list),
             "j2_faithfulness": _mean_or_none(j2_list),
             "j3_citation": _mean_or_none(j3_list),
@@ -679,7 +753,8 @@ def aggregate_reports(
             "total_runs": len(code_scores),
             "unique_questions": len(by_q),
             "pass_at_k": round(pass_at_k, 4),
-            "avg_std": round(avg_std, 4),
+            "repeats": max_repeats,
+            "avg_std": round(avg_std, 4) if multi_run else None,
             "cohens_kappa": kappa,
             "spearman_rho": spearman,
             "judge_disagreements": disagreements,
@@ -704,6 +779,8 @@ def aggregate_reports(
             "runs": len(q_sub),
             "intent_acc": q_metrics.get("intent_acc"),
             "retrieval_hit_at_8": q_metrics.get("retrieval_hit_at_8"),
+            "tool_acc": q_metrics.get("tool_acc"),
+            "calc_acc": q_metrics.get("calc_acc"),
             "tool_calc_acc": q_metrics.get("tool_calc_acc"),
             "answer_score": q_metrics.get("answer_score"),
             "j2_faithfulness": q_metrics.get("j2_faithfulness"),

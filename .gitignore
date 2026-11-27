@@ -16,3 +16,4 @@ dist/
 note-local/
 DATA/
 backend/build/
+evals/cache/

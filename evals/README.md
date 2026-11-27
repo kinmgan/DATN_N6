@@ -70,4 +70,5 @@ EVAL_JUDGE_BASE_URL=https://openrouter.ai/api/v1
 EVAL_JUDGE_API_KEY=<openrouter_api_key>
 EVAL_JUDGE_PRIMARY_MODEL=anthropic/claude-sonnet-4.5
 EVAL_JUDGE_SECONDARY_MODEL=google/gemini-2.5-pro
+EVAL_JUDGE_TIEBREAKER_MODEL=openai/gpt-5.1   # judge thứ 3, phải khác 2 judge trên
 ```

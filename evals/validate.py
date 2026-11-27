@@ -13,7 +13,7 @@ from typing import Any
 import asyncpg
 
 from evals.config import EvalSettings
-from evals.schemas import GoldenDataset
+from evals.schemas import GoldenDataset, GoldEvidence
 
 _ALLOWED_BINOPS: dict[type[ast.operator], Any] = {
     ast.Add: operator.add,
@@ -133,6 +133,17 @@ def validate_golden_dataset(
             except Exception as exc:
                 res.add_error(f"{q.id} calc[{idx}]: invalid expression '{c.expression}': {exc}")
 
+        # Evidence doc_ref / locations must point at declared documents
+        known_docs = set(dataset.workspace_ref.documents)
+        for ev in q.gold_evidence:
+            if ev.source not in ("workspace", "knowledge"):
+                if ev.field is None:
+                    res.add_warning(f"{q.id} evidence[{ev.id}] ({ev.source}): no `field`; falls back to substring match.")
+                continue
+            for loc in ev.effective_locations():
+                if loc.doc_ref and known_docs and loc.doc_ref not in known_docs:
+                    res.add_error(f"{q.id} evidence[{ev.id}]: unknown doc_ref '{loc.doc_ref}'.")
+
         # Validate D group refusal metadata
         if q.group == "D" and q.should_refuse and not q.refusal_type:
             res.add_warning(f"{q.id}: should_refuse=True but refusal_type is null.")
@@ -188,29 +199,45 @@ async def verify_evidence_against_db(
               AND (kdv.expiry_date IS NULL OR kdv.expiry_date >= CURRENT_DATE)
             """
         )
+        # Group chunk text per (content_id, page) so split tables on one page are accepted,
+        # mirroring the per-location matching in metrics_code._match_gold_evidence.
+        doc_cids = {k: d.resolved_content_id for k, d in dataset.workspace_ref.documents.items()}
+        cid_rows = await conn.fetch(
+            "SELECT content_id::text AS cid, chunk_text, page_number FROM document_chunks WHERE content_id = ANY($1::uuid[])",
+            [c for c in doc_cids.values() if c],
+        ) if any(doc_cids.values()) else []
+        by_loc: dict[tuple[str, int | None], list[str]] = {}
+        for r in cid_rows:
+            by_loc.setdefault((r["cid"].lower(), r["page_number"]), []).append(_normalize_text(r["chunk_text"]))
+
         ws_norm = [(_normalize_text(r["chunk_text"]), r["page_number"]) for r in rows]
         kb_norm = [(_normalize_text(r["chunk_text"]), r["page_number"]) for r in kb_rows]
+
+        def _ok(ev: GoldEvidence, text_norm: str) -> bool:
+            all_ok = all(_normalize_text(s) in text_norm for s in ev.must_contain_all)
+            any_ok = (not ev.must_contain_any) or any(_normalize_text(s) in text_norm for s in ev.must_contain_any)
+            return all_ok and any_ok
 
         for q in dataset.questions:
             for ev in q.gold_evidence:
                 if ev.source not in ("workspace", "knowledge"):
                     continue
-                pool = ws_norm if ev.source == "workspace" else kb_norm
-                found = False
-                for text_norm, page in pool:
-                    if ev.page is not None and page != ev.page:
-                        continue
-                    all_ok = all(_normalize_text(s) in text_norm for s in ev.must_contain_all)
-                    any_ok = (not ev.must_contain_any) or any(
-                        _normalize_text(s) in text_norm for s in ev.must_contain_any
-                    )
-                    if all_ok and any_ok:
-                        found = True
-                        break
-                if not found:
-                    res.add_warning(
-                        f"{q.id} evidence[{ev.id}] ({ev.source}, page={ev.page}): "
-                        f"must_contain not found in current DB document_chunks."
-                    )
+                for loc in ev.effective_locations():
+                    cid = doc_cids.get(loc.doc_ref or "") if loc.doc_ref else None
+                    if cid:
+                        texts = [
+                            "\n".join(t)
+                            for (c, p), t in by_loc.items()
+                            if c == cid and (loc.page is None or p == loc.page)
+                        ]
+                        found = any(_ok(ev, t) for t in texts)
+                    else:
+                        pool = ws_norm if ev.source == "workspace" else kb_norm
+                        found = any(_ok(ev, t) for t, p in pool if loc.page is None or p == loc.page)
+                    if not found:
+                        res.add_warning(
+                            f"{q.id} evidence[{ev.id}] location ({loc.doc_ref}, page={loc.page}): "
+                            f"must_contain not found in current DB document_chunks."
+                        )
     finally:
         await conn.close()

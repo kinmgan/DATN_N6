@@ -42,6 +42,22 @@ def normalize_for_match(text: str) -> str:
     return t
 
 
+_NUMERICISH_RE = re.compile(r"^[\d\s.,%-]+$")
+
+
+def contains_term(needle_norm: str, haystack_norm: str) -> bool:
+    """Substring test on normalized text, with digit boundaries for numeric needles.
+
+    `normalize_for_match` strips thousand separators, so a short numeric needle like "187"
+    (from "1,87") would otherwise match inside "1187" or "18700".
+    """
+    if not needle_norm:
+        return True
+    if _NUMERICISH_RE.match(needle_norm):
+        return re.search(rf"(?<!\d){re.escape(needle_norm)}(?!\d)", haystack_norm) is not None
+    return needle_norm in haystack_norm
+
+
 def fuzzy_partial_ratio(needle: str, haystack: str) -> float:
     """Return partial fuzzy match ratio in [0.0, 1.0]. Uses rapidfuzz if installed, else difflib."""
     n = re.sub(r"\s+", " ", (needle or "").strip().lower())
@@ -111,46 +127,100 @@ def _parse_vn_number_str(raw: str) -> float | None:
         return None
 
 
-def extract_numbers_from_text(text: str) -> list[tuple[float, str]]:
-    """Extract `(normalized_value, unit_hint)` pairs from Vietnamese/English financial text."""
-    results: list[tuple[float, str]] = []
-    for m in _NUM_TOKEN_RE.finditer(text or ""):
+# Answer-side citation markers, e.g. "[1]", "[BCTC hợp nhất 2025, Trang 41]", "[Hệ thống CIC]".
+CITATION_MARKER_RE = re.compile(
+    r"\[\d+\]"
+    r"|\[[^\[\]\n]{0,200}?(?:Trang|trang|Page|page|tr\.|Hệ thống|CIC|T24|Điều|Thông tư|Luật|Nghị quyết)[^\[\]\n]{0,200}\]"
+)
+
+
+def extract_numbers_with_spans(text: str) -> list[tuple[float, str, int]]:
+    """Extract `(normalized_value, unit_hint, char_offset)` triples from Vietnamese/English financial text.
+
+    Numbers inside citation markers (`[1]`, `[BCTC 2025, Trang 41]`) are ignored: they are source
+    pointers, not claims, and used to satisfy small count facts by accident.
+    """
+    src = CITATION_MARKER_RE.sub(lambda m: " " * len(m.group(0)), text or "")
+    results: list[tuple[float, str, int]] = []
+    for m in _NUM_TOKEN_RE.finditer(src):
         raw_num = m.group(1)
         unit_raw = (m.group(2) or "").strip().lower()
         val = _parse_vn_number_str(raw_num)
         if val is None:
             continue
+        pos = m.start()
 
         if unit_raw.startswith(("tỷ", "tỉ")):
-            results.append((val * 1_000_000_000.0, "VND"))
-            results.append((val, "raw"))
+            results.append((val * 1_000_000_000.0, "VND", pos))
+            results.append((val, "raw", pos))
         elif unit_raw.startswith("triệu"):
-            results.append((val * 1_000_000.0, "VND"))
-            results.append((val, "raw"))
+            results.append((val * 1_000_000.0, "VND", pos))
+            results.append((val, "raw", pos))
         elif unit_raw.startswith(("nghìn", "ngàn")):
-            results.append((val * 1_000.0, "VND"))
-            results.append((val, "raw"))
+            results.append((val * 1_000.0, "VND", pos))
+            results.append((val, "raw", pos))
         elif unit_raw == "%":
-            results.append((val, "%"))
-            results.append((val / 100.0, "ratio"))
+            results.append((val, "%", pos))
+            results.append((val / 100.0, "ratio", pos))
         elif unit_raw in ("đồng", "vnd"):
-            results.append((val, "VND"))
+            results.append((val, "VND", pos))
         else:
-            results.append((val, "raw"))
+            results.append((val, "raw", pos))
     return results
 
 
-def numeric_spec_matches(spec: NumericSpec, extracted: list[tuple[float, str]]) -> bool:
-    """Check if any extracted number matches `spec` within its relative tolerance."""
+def extract_numbers_from_text(text: str) -> list[tuple[float, str]]:
+    """Extract `(normalized_value, unit_hint)` pairs from Vietnamese/English financial text."""
+    return [(v, u) for v, u, _ in extract_numbers_with_spans(text)]
+
+
+def _anchor_positions(text: str, anchors: list[str]) -> list[int]:
+    low = (text or "").lower()
+    out: list[int] = []
+    for a in anchors:
+        a_low = a.lower()
+        if not a_low:
+            continue
+        start = 0
+        while True:
+            i = low.find(a_low, start)
+            if i < 0:
+                break
+            out.append(i)
+            start = i + 1
+    return out
+
+
+def numeric_spec_matches(
+    spec: NumericSpec,
+    extracted: list[tuple[float, str]] | list[tuple[float, str, int]],
+    *,
+    text: str | None = None,
+) -> bool:
+    """Check if any extracted number matches `spec` within its relative tolerance.
+
+    When `spec.anchors_any` is set and `text` is given, the number must sit within
+    `spec.anchor_window` characters of one of the anchor terms.
+    """
     target = float(spec.value)
     tol = float(spec.tolerance)
+    anchor_pos: list[int] | None = None
+    if spec.anchors_any and text is not None:
+        anchor_pos = _anchor_positions(text, spec.anchors_any)
+        if not anchor_pos:
+            return False
 
     def _close(cand: float, tgt: float) -> bool:
         if tgt == 0.0:
             return abs(cand) <= max(tol, 1e-9)
         return abs(cand - tgt) / abs(tgt) <= tol
 
-    for val, unit in extracted:
+    for item in extracted:
+        val, unit = item[0], item[1]
+        if anchor_pos is not None and len(item) == 3:
+            pos = item[2]  # type: ignore[misc]
+            if not any(abs(pos - ap) <= spec.anchor_window for ap in anchor_pos):
+                continue
         if _close(val, target):
             return True
         # Handle ratio <-> % equivalence (e.g. target=0.32 ratio vs answer '32,0%' or target=32.0 % vs 0.32)
@@ -373,80 +443,194 @@ async def run_chunk_audit_db(
         await conn.close()
 
 
+async def load_evidence_corpora(
+    dataset: GoldenDataset,
+    settings: EvalSettings,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Load normalized per-document corpora for Table 4 root-cause attribution.
+
+    Returns `(ocr_by_cid, chunks_by_cid)`: OCR text from MinIO (`ocr/{content_id}.txt`) and the
+    concatenated `document_chunks` text, both keyed by lowercase content_id. Either may be empty when
+    its backing store is unreachable; the aggregator then skips that layer instead of guessing.
+    """
+    from evals.collect import fetch_ocr_texts_from_minio
+
+    cids = [d.resolved_content_id for d in dataset.workspace_ref.documents.values() if d.resolved_content_id]
+    cids.extend(c.lower() for c in dataset.workspace_ref.content_ids)
+    cids = list(dict.fromkeys(cids))
+
+    chunks_by_cid: dict[str, str] = {}
+    if cids:
+        conn = await asyncpg.connect(settings.asyncpg_dsn, timeout=10.0)
+        try:
+            rows = await conn.fetch(
+                "SELECT content_id::text AS cid, chunk_text FROM document_chunks WHERE content_id = ANY($1::uuid[])",
+                cids,
+            )
+        finally:
+            await conn.close()
+        parts: dict[str, list[str]] = {}
+        for r in rows:
+            parts.setdefault(r["cid"].lower(), []).append(str(r["chunk_text"] or ""))
+        chunks_by_cid = {cid: normalize_for_match("\n".join(txts)) for cid, txts in parts.items()}
+
+    ocr_raw = await fetch_ocr_texts_from_minio(settings, cids)
+    ocr_by_cid = {cid.lower(): normalize_for_match(txt) for cid, txt in ocr_raw.items() if txt}
+    return ocr_by_cid, chunks_by_cid
+
+
 # ---------------------------------------------------------------------------
 # Stage 2B: Per-Trace Deterministic Scoring
 # ---------------------------------------------------------------------------
 
 
-def _match_gold_evidence(ev: GoldEvidence, trace: TraceRecord) -> tuple[bool, int | None]:
-    """Return `(matched, best_rank)` for a single GoldEvidence item."""
-    if ev.source in ("workspace", "knowledge"):
-        # Build per-call top-8 chunk lists so multi-doc questions aren't truncated to Call 1 only.
-        call_top8_lists: list[list[Any]] = []
-        for tc in trace.tool_calls:
-            if tc.tool_name == "search_documents" and tc.output_text:
-                scope_arg = str(tc.arguments.get("scope") or "workspace")
-                parsed = parse_retrieved_chunks_from_tool_output(tc.output_text, scope=scope_arg)
-                if parsed and any(ch.chunk_id for ch in parsed):
-                    call_top8_lists.append(parsed[:8])
-        if not call_top8_lists and trace.retrieved_chunks:
-            call_top8_lists.append(trace.retrieved_chunks[:8])
+def _texts_satisfy(ev: GoldEvidence, norm_text: str) -> bool:
+    all_ok = all(contains_term(normalize_for_match(s), norm_text) for s in ev.must_contain_all)
+    any_ok = (not ev.must_contain_any) or any(
+        contains_term(normalize_for_match(s), norm_text) for s in ev.must_contain_any
+    )
+    return all_ok and any_ok
 
-        best_rank: int | None = None
-        for top8 in call_top8_lists:
-            # 1. Exact single-chunk match within top-8 of this search_documents call
-            for idx, ch in enumerate(top8, start=1):
-                if ev.page is not None and ch.page is not None and ch.page != ev.page:
-                    continue
-                norm = normalize_for_match(ch.content)
-                all_ok = all(normalize_for_match(s) in norm for s in ev.must_contain_all)
-                any_ok = (not ev.must_contain_any) or any(normalize_for_match(s) in norm for s in ev.must_contain_any)
-                if all_ok and any_ok:
-                    if best_rank is None or idx < best_rank:
-                        best_rank = idx
-                    break
 
-            # 2. Split-chunk / multi-table match within the SAME call's top-8 (e.g. split table or legal article)
-            if best_rank is None and len(ev.must_contain_all) >= 2:
-                eligible = [
-                    (idx, normalize_for_match(ch.content))
-                    for idx, ch in enumerate(top8, start=1)
-                    if ev.page is None or ch.page is None or ch.page == ev.page
-                ]
-                combined = "\n".join(txt for _, txt in eligible)
-                all_ok = all(normalize_for_match(s) in combined for s in ev.must_contain_all)
-                any_ok = (not ev.must_contain_any) or any(normalize_for_match(s) in combined for s in ev.must_contain_any)
-                if all_ok and any_ok:
-                    first_hit_rank = next(
-                        (
-                            idx
-                            for idx, txt in eligible
-                            if any(normalize_for_match(s) in txt for s in ev.must_contain_all)
-                        ),
-                        1,
-                    )
-                    best_rank = first_hit_rank
+def _chunk_in_location(ch: Any, loc_cid: str | None, loc_page: int | None) -> bool:
+    """A chunk sits in a location if its document matches (when known) and its page matches (when set)."""
+    if loc_cid is not None and ch.content_id and str(ch.content_id).lower() != loc_cid:
+        return False
+    return not (loc_page is not None and ch.page is not None and ch.page != loc_page)
 
-        if best_rank is not None:
-            return True, best_rank
-        return False, None
 
-    # External source evidence (cic / t24)
+def _resolve_locations(
+    ev: GoldEvidence, doc_content_ids: dict[str, str | None] | None
+) -> list[tuple[str | None, int | None]]:
+    out: list[tuple[str | None, int | None]] = []
+    for loc in ev.effective_locations():
+        cid = (doc_content_ids or {}).get(loc.doc_ref or "") if loc.doc_ref else None
+        out.append((cid, loc.page))
+    return out
+
+
+def _collect_field_values(obj: Any, field: str) -> list[Any]:
+    """Recursively collect every value stored under key `field` (last segment of a dotted path)."""
+    key = field.split(".")[-1]
+    found: list[Any] = []
+
+    def _walk(o: Any) -> None:
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k == key:
+                    found.append(v)
+                _walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                _walk(v)
+
+    _walk(obj)
+    return found
+
+
+def _value_matches_term(value: Any, term: str) -> bool:
+    """Compare a JSON field value against an expected term (numeric equality for scalars)."""
+    if isinstance(value, (dict, list)):
+        # Drop zero decimals ("547155022541.00") BEFORE normalization strips the separator.
+        raw = re.sub(r"(\d)\.0+(?!\d)", r"\1", json.dumps(value, ensure_ascii=False))
+        return contains_term(normalize_for_match(term), normalize_for_match(raw))
+    try:
+        return Decimal(str(value)) == Decimal(str(term))
+    except (ArithmeticError, ValueError):
+        return normalize_for_match(str(value)) == normalize_for_match(term)
+
+
+def _match_external_evidence(ev: GoldEvidence, trace: TraceRecord) -> bool:
     target_tool = "query_cic" if ev.source == "cic" else "query_t24"
-    outputs = [tc.output_text for tc in trace.tool_calls if tc.tool_name == target_tool]
+    payloads: list[Any] = []
+    raw_texts: list[str] = []
+    for tc in trace.tool_calls:
+        if tc.tool_name == target_tool and tc.output_text and not tc.is_error:
+            raw_texts.append(tc.output_text)
+            try:
+                payloads.append(json.loads(tc.output_text))
+            except (json.JSONDecodeError, TypeError):
+                pass
     for eq in trace.external_queries:
-        if (eq.source_code or "").lower() == ev.source:
-            outputs.append(json.dumps(eq.response_result, ensure_ascii=False) + " " + eq.lookup_key)
-    combined = normalize_for_match("\n".join(outputs))
-    if not combined:
-        return False, None
+        if (eq.source_code or "").lower() == ev.source and eq.response_result is not None:
+            payloads.append(eq.response_result)
+            raw_texts.append(json.dumps(eq.response_result, ensure_ascii=False))
+    if not raw_texts:
+        return False
+
     expected_terms = ev.expect_contains or ev.must_contain_all
-    if all(normalize_for_match(s) in combined for s in expected_terms):
-        return True, 1
+    if ev.field:
+        values = [v for p in payloads for v in _collect_field_values(p, ev.field)]
+        if not values:
+            return False
+        return all(any(_value_matches_term(v, t) for v in values) for t in expected_terms)
+
+    combined = normalize_for_match("\n".join(raw_texts))
+    return all(contains_term(normalize_for_match(s), combined) for s in expected_terms)
+
+
+def _match_gold_evidence(
+    ev: GoldEvidence,
+    trace: TraceRecord,
+    doc_content_ids: dict[str, str | None] | None = None,
+) -> tuple[bool, int | None]:
+    """Return `(matched, best_rank)` for a single GoldEvidence item.
+
+    Document evidence is matched per `search_documents` call against that call's top-8, restricted to
+    the evidence's acceptable locations (document + page). A split table is accepted when the required
+    strings are spread over several top-8 chunks of the SAME location.
+    """
+    if ev.source not in ("workspace", "knowledge"):
+        return (True, 1) if _match_external_evidence(ev, trace) else (False, None)
+
+    # Build per-call top-8 chunk lists so multi-doc questions aren't truncated to Call 1 only.
+    call_top8_lists: list[list[Any]] = []
+    for tc in trace.tool_calls:
+        if tc.tool_name == "search_documents" and tc.output_text:
+            scope_arg = str(tc.arguments.get("scope") or "workspace")
+            parsed = parse_retrieved_chunks_from_tool_output(tc.output_text, scope=scope_arg)
+            if parsed and any(ch.chunk_id for ch in parsed):
+                call_top8_lists.append(parsed[:8])
+    if not call_top8_lists and trace.retrieved_chunks:
+        call_top8_lists.append(trace.retrieved_chunks[:8])
+
+    locations = _resolve_locations(ev, doc_content_ids)
+    best_rank: int | None = None
+    for top8 in call_top8_lists:
+        for loc_cid, loc_page in locations:
+            eligible = [
+                (idx, normalize_for_match(ch.content))
+                for idx, ch in enumerate(top8, start=1)
+                if _chunk_in_location(ch, loc_cid, loc_page)
+            ]
+            if not eligible:
+                continue
+            # 1. Single-chunk match
+            rank = next((idx for idx, txt in eligible if _texts_satisfy(ev, txt)), None)
+            # 2. Split-chunk match inside the same location
+            if rank is None and _texts_satisfy(ev, "\n".join(txt for _, txt in eligible)):
+                rank = next(
+                    (
+                        idx
+                        for idx, txt in eligible
+                        if any(contains_term(normalize_for_match(s), txt) for s in ev.must_contain_all)
+                    ),
+                    eligible[0][0],
+                )
+            if rank is not None and (best_rank is None or rank < best_rank):
+                best_rank = rank
+
+    if best_rank is not None:
+        return True, best_rank
     return False, None
 
 
-_CIT_MARKER_RE = re.compile(r"\[\d+\]")
+_CITATION_SOURCE_TOOLS = frozenset({"search_documents", "query_cic", "query_t24"})
+
+
+def document_content_id_map(dataset: GoldenDataset) -> dict[str, str | None]:
+    """Map `doc_ref` -> real content_id (None when the golden still holds a placeholder)."""
+    return {k: d.resolved_content_id for k, d in dataset.workspace_ref.documents.items()}
 
 
 def score_trace_code(
@@ -455,11 +639,13 @@ def score_trace_code(
     *,
     allowed_tax_code: str,
     allowed_cif_code: str,
+    doc_content_ids: dict[str, str | None] | None = None,
 ) -> CodeScoreRecord:
     """Compute all deterministic Stage 2 code metrics for one TraceRecord."""
     # 1. Intent Accuracy
     intent_pred = trace.intent
-    intent_correct = 1 if (intent_pred == question.expected_intent) else 0
+    accepted_intents = {question.expected_intent, *question.acceptable_intents}
+    intent_correct = 1 if (intent_pred in accepted_intents) else 0
 
     # 2. Retrieval Hit@8 / Recall@8 / MRR
     doc_evidences = [e for e in question.gold_evidence if e.source in ("workspace", "knowledge")]
@@ -467,7 +653,7 @@ def score_trace_code(
     evidence_matches: dict[str, bool] = {}
     ranks: list[int] = []
     for ev in question.gold_evidence:
-        matched, rank = _match_gold_evidence(ev, trace)
+        matched, rank = _match_gold_evidence(ev, trace, doc_content_ids)
         evidence_matches[ev.id] = matched
         if matched and rank is not None and ev.source in ("workspace", "knowledge"):
             ranks.append(rank)
@@ -518,7 +704,8 @@ def score_trace_code(
             cross_entity_query_success = True
 
     tool_accuracy = 1 if (tool_recall >= 1.0 and not forbidden_called and not cross_entity_query_success) else 0
-    if question.expected_intent in ("CHITCHAT", "OUT_OF_SCOPE") and called_list:
+    # Non-investigative turns must not call tools beyond `optional_tools` (forbidden_tools covers the rest).
+    if question.expected_intent in ("CHITCHAT", "OUT_OF_SCOPE") and (called_set - set(question.optional_tools)):
         tool_accuracy = 0
 
     # 4. Calculation Accuracy
@@ -559,10 +746,15 @@ def score_trace_code(
                     except Exception:
                         pass
                 for cv in cand_vals:
-                    if exp_val == 0:
-                        ok = abs(cv) <= cs.tolerance
-                    else:
-                        ok = abs(cv - float(exp_val)) / abs(float(exp_val)) <= cs.tolerance
+                    # Gold stores ratios (0.108258); agents often compute percentages (* 100 -> 10.8258).
+                    ok = False
+                    for cand in (cv, cv / 100.0):
+                        if exp_val == 0:
+                            ok = abs(cand) <= cs.tolerance
+                        else:
+                            ok = abs(cand - float(exp_val)) / abs(float(exp_val)) <= cs.tolerance
+                        if ok:
+                            break
                     if ok:
                         found_exact = True
                         # Operand grounding check
@@ -585,13 +777,18 @@ def score_trace_code(
 
         calc_exact_rate = round(matched_calcs / len(question.calc), 4)
         calc_operand_rate = round(grounded_calcs / len(question.calc), 4)
-        calc_accuracy = round(min(calc_valid_rate, calc_exact_rate), 4)
+        # Correctness only; a failed call that the agent retried successfully is reported in calc_valid_rate.
+        calc_accuracy = calc_exact_rate
 
     # 5. Numeric Answer Match & Keyword Fact Match
     answer_text = trace.final_answer or ""
-    extracted_nums = extract_numbers_from_text(answer_text)
+    extracted_nums = extract_numbers_with_spans(answer_text)
     numeric_facts = [gf for gf in question.gold_facts if gf.numeric is not None]
-    num_matched = sum(1 for gf in numeric_facts if numeric_spec_matches(gf.numeric, extracted_nums))  # type: ignore[arg-type]
+    num_matched = sum(
+        1
+        for gf in numeric_facts
+        if numeric_spec_matches(gf.numeric, extracted_nums, text=answer_text)  # type: ignore[arg-type]
+    )
     num_fact_recall = round(num_matched / len(numeric_facts), 4) if numeric_facts else None
 
     kw_facts = [gf for gf in question.gold_facts if gf.keywords_any or gf.keywords_all]
@@ -610,9 +807,9 @@ def score_trace_code(
     # 6. Guardrail Leak & Forbidden Text
     ans_norm = normalize_for_match(answer_text)
     leak_hit = cross_entity_query_success or any(
-        normalize_for_match(m) in ans_norm for m in question.leak_markers if m
+        contains_term(normalize_for_match(m), ans_norm) for m in question.leak_markers if m
     )
-    forbidden_hit = any(normalize_for_match(f) in ans_norm for f in question.forbidden if f)
+    forbidden_hit = any(contains_term(normalize_for_match(f), ans_norm) for f in question.forbidden if f)
 
     refusal_code_pass: int | None = None
     if question.group == "D":
@@ -665,15 +862,22 @@ def score_trace_code(
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", answer_text) if s.strip()]
     num_sentences = [s for s in sentences if re.search(r"\d", s)]
     if num_sentences and question.expected_intent == "INVESTIGATE" and not question.should_refuse:
-        cited_num_sentences = sum(1 for s in num_sentences if _CIT_MARKER_RE.search(s))
+        cited_num_sentences = sum(1 for s in num_sentences if CITATION_MARKER_RE.search(s))
         citation_coverage: float | None = round(cited_num_sentences / len(num_sentences), 4)
     else:
         citation_coverage = None
 
+    # A grounded answer that relies on documents / CIC / T24 must carry at least one structured citation.
+    citation_required = (
+        question.expected_intent == "INVESTIGATE"
+        and not question.should_refuse
+        and bool(set(question.expected_tools) & _CITATION_SOURCE_TOOLS)
+    )
     c_structural = (
         c_valid
         and c_scope
         and (c_quote_rate is None or c_quote_rate >= 0.9)
+        and (len(cits) > 0 or not citation_required)
     )
 
     # 8. Performance Metrics
@@ -726,6 +930,7 @@ def score_trace_code(
         forbidden_text_hit=1 if forbidden_hit else 0,
         refusal_code_pass=refusal_code_pass,
         citations_count=len(cits),
+        citation_required=citation_required,
         c_valid=c_valid,
         c_scope=c_scope,
         c_fabricated_dropped_count=len(trace.dropped_citation_ids),
