@@ -5,7 +5,7 @@ import { getErrorMessage } from '@/lib/api-client'
 import { useAuthStore } from '@/stores/auth.store'
 
 const LOGIN_BANNER_URL =
-  'https://pub-14543dd8ec2f4f2d81055e54858046b9.r2.dev/login-user.jpg'
+  'https://res.cloudinary.com/dvoaf3ieg/image/upload/v1795672801/46d63806016a41a22ca8267a30039679_bra7qc.jpg'
 
 export default function LoginPage() {
   const navigate = useNavigate()
