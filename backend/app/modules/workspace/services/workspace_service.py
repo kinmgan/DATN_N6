@@ -28,10 +28,12 @@ from app.infrastructure.redis import (
 from app.infrastructure.storage import StorageClient, get_storage
 from app.modules.credit.models import CreditApplication
 from app.modules.identity.models import User
-from app.modules.investigation.tools.search_documents import (
+from app.modules.investigation.tools.hybrid_search import (
     MAX_VECTOR_DISTANCE_THRESHOLD,
-    SearchDocumentsTool,
     _expand_query_for_embedding,
+    keyword_fallback_search,
+    merge_hybrid_hits,
+    resolve_content_meta_map,
 )
 from app.modules.knowledge.models import (
     DocumentChunk,
@@ -720,14 +722,11 @@ class WorkspaceService:
             )
 
         clamped_top_k = max(1, min(int(top_k), 20))
-        search_tool = SearchDocumentsTool(
-            workspace.workspace_id,
-            embedder=self._embedder,
-        )
 
         # Bước 1: Phân giải tập content_ids hợp lệ trong phạm vi Workspace & Knowledge Base
-        content_meta_map = await search_tool._resolve_content_meta_map(
+        content_meta_map = await resolve_content_meta_map(
             self.session,
+            workspace_id=workspace.workspace_id,
             scope=norm_scope,
             doc_id=doc_id,
         )
@@ -740,9 +739,10 @@ class WorkspaceService:
             )
 
         valid_content_ids = list(content_meta_map.keys())
+        use_accounting_expansion = norm_scope != "knowledge"
 
         # Bước 2: Hybrid Search (Vector Search với Accounting Expansion + Keyword/ASCII Rescue)
-        vector_query = _expand_query_for_embedding(clean_query)
+        vector_query = _expand_query_for_embedding(clean_query) if use_accounting_expansion else clean_query
         vector_hits: list[ChunkHit] = []
         try:
             ks = KnowledgeService(self.session, embedder=self._embedder)
@@ -763,21 +763,24 @@ class WorkspaceService:
 
         kw_chunks: list[DocumentChunk] = []
         try:
-            kw_chunks = await search_tool._keyword_fallback_search(
+            kw_chunks = await keyword_fallback_search(
                 self.session,
                 query=clean_query,
                 content_ids=valid_content_ids,
                 exclude_chunk_ids=seen_chunk_ids,
                 limit=clamped_top_k,
+                enable_accounting_expansion=use_accounting_expansion,
             )
         except Exception:
             kw_chunks = []
 
-        merged_hits = search_tool._merge_hybrid_hits(
+        merged_hits = merge_hybrid_hits(
             vector_hits=vector_hits,
             keyword_chunks=kw_chunks,
             query=clean_query,
             top_k=clamped_top_k,
+            enable_financial_signals=norm_scope != "knowledge",
+            enable_legal_signals=norm_scope != "workspace",
         )
 
         # Bước 3: Đóng gói kết quả kèm bounding_boxes và paragraph_index

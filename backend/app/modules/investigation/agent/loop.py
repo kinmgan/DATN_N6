@@ -55,7 +55,8 @@ logger = logging.getLogger(__name__)
 
 _TOOL_DISPLAY_MESSAGES: dict[str, str] = {
     "list_documents": "Đang tra cứu danh mục tài liệu...",
-    "search_documents": "Đang tìm kiếm thông tin trong hồ sơ...",
+    "search_documents": "Đang tìm kiếm thông tin trong hồ sơ doanh nghiệp...",
+    "search_knowledge": "Đang tra cứu quy định và kho tri thức nội bộ...",
     "query_cic": "Đang truy vấn báo cáo tín dụng trên hệ thống CIC...",
     "query_t24": "Đang tra cứu số dư và dòng tiền trên Core Banking T24...",
     "calculate": "Đang thực hiện phép tính tài chính...",
@@ -101,7 +102,7 @@ def _ingest_tool_sources(state: AgentState, sources: list[dict[str, Any]]) -> No
         if not isinstance(src, dict):
             continue
 
-        # 1. Bằng chứng văn bản từ `search_documents`
+        # 1. Bằng chứng văn bản từ `search_documents` / `search_knowledge`
         raw_chunk_id = src.get("chunk_id") or src.get("document_chunk_id")
         chunk_uuid = _to_uuid(raw_chunk_id)
         if chunk_uuid is not None:

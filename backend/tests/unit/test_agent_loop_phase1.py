@@ -57,6 +57,7 @@ from app.modules.investigation.repositories.investigation_repository import (
 from app.modules.investigation.services.investigation_service import (
     InvestigationService,
 )
+from app.modules.investigation.tools import build_default_tools
 from app.modules.investigation.tools.base_tool import BaseTool, ToolResult
 from app.modules.investigation.tools.calculate import CalculateTool
 from app.modules.investigation.tools.query_cic import QueryCicTool
@@ -67,6 +68,7 @@ from app.modules.investigation.tools.search_documents import (
     _extract_search_keywords,
     _strip_accents,
 )
+from app.modules.investigation.tools.search_knowledge import SearchKnowledgeTool
 from app.modules.knowledge.models import DocumentChunk
 from app.modules.knowledge.repositories.knowledge_repository import ChunkHit
 from app.modules.workspace.models import Workspace
@@ -358,8 +360,9 @@ async def test_search_documents_tool_empty_workspace_isolation():
         yield session
 
     tool = SearchDocumentsTool(ws_id, session_factory=fake_session_factory)
-    res = await tool.run(query="vốn điều lệ", scope="workspace")
+    res = await tool.run(query="vốn điều lệ")
     assert res.is_error is False
+    assert res.content["scope"] == "workspace"
     assert res.content["results"] == []
     assert res.sources == []
     assert "Không có tài liệu nào khớp bộ lọc" in res.content["message"]
@@ -1594,4 +1597,227 @@ async def test_agent_loop_and_service_end_to_end_with_5_tools_and_polymorphic_db
     assert len(ev_payload["citations"]) == 2
     cit_types = {c["source_type"] for c in ev_payload["citations"]}
     assert cit_types == {"DOCUMENT_CHUNK", "EXTERNAL_RECORD"}
+
+
+# ============================================================================
+# 10. Test Tách biệt `search_documents` (Workspace) & `search_knowledge` (KB)
+# ============================================================================
+
+
+def test_build_default_tools_splits_documents_and_knowledge():
+    """Đảm bảo `build_default_tools` trả về đủ 6 tool với `search_documents` và `search_knowledge` tách biệt."""
+    tools = build_default_tools(uuid.uuid4())
+    tool_map = {t.name: t for t in tools}
+
+    assert len(tools) == 6
+    assert set(tool_map.keys()) == {
+        "list_documents",
+        "search_documents",
+        "search_knowledge",
+        "query_cic",
+        "query_t24",
+        "calculate",
+    }
+
+    doc_props = tool_map["search_documents"].parameters["properties"]
+    kb_props = tool_map["search_knowledge"].parameters["properties"]
+
+    assert "scope" not in doc_props
+    assert "scope" not in kb_props
+    assert "category" in kb_props
+    assert "doc_id" in doc_props
+    assert "doc_id" in kb_props
+
+
+@pytest.mark.asyncio
+async def test_search_knowledge_tool_empty_and_validation():
+    """Kiểm thử validate đầu vào và trường hợp Kho tri thức trống trong `SearchKnowledgeTool`."""
+
+    @asynccontextmanager
+    async def fake_session_factory():
+        session = AsyncMock()
+        mock_result = AsyncMock()
+        mock_result.all = lambda: []
+        session.execute = AsyncMock(return_value=mock_result)
+        yield session
+
+    tool = SearchKnowledgeTool(session_factory=fake_session_factory)
+
+    err_empty = await tool.run(query="   ")
+    assert err_empty.is_error is True
+
+    err_uuid = await tool.run(query="Điều 5 LTV", doc_id="not-a-uuid")
+    assert err_uuid.is_error is True
+
+    res = await tool.run(query="Điều 5 điều kiện cấp tín dụng", category="Chính sách nội bộ")
+    assert res.is_error is False
+    assert res.content["scope"] == "knowledge"
+    assert res.content["results"] == []
+    assert res.sources == []
+
+
+@pytest.mark.asyncio
+async def test_search_knowledge_tool_returns_knowledge_chunks_without_accounting_expansion(monkeypatch):
+    """Kiểm thử `SearchKnowledgeTool`:
+    - Trả về `source_scope="knowledge"` và nạp đúng `sources`.
+    - KHÔNG mở rộng thuật ngữ kế toán BCTC (Thông tư 200) khi tìm kiếm trong Kho tri thức.
+    """
+    content_id = uuid.uuid4()
+    doc_id = uuid.uuid4()
+    chunk_id = uuid.uuid4()
+
+    class _FakeRow:
+        def __init__(self) -> None:
+            self.content_id = content_id
+            self.doc_id = doc_id
+            self.doc_title = "Quy định tín dụng nội bộ 2026"
+            self.category_title = "Chính sách nội bộ"
+
+    class _FakeScalarsResult:
+        def __init__(self, items: list[DocumentChunk]) -> None:
+            self._items = items
+
+        def all(self) -> list[DocumentChunk]:
+            return self._items
+
+    kb_chunk = DocumentChunk(
+        chunk_id=chunk_id,
+        content_id=content_id,
+        page_number=5,
+        paragraph_index=1,
+        chunk_text="Điều 5. Trần LTV tối đa đối với bất động sản là 70% và tỷ lệ vốn góp thực tế tối thiểu 60%.",
+    )
+
+    @asynccontextmanager
+    async def fake_session_factory():
+        session = AsyncMock()
+        mock_exec = AsyncMock()
+        mock_exec.all = lambda: [_FakeRow()]
+        session.execute = AsyncMock(return_value=mock_exec)
+        session.scalars = AsyncMock(return_value=_FakeScalarsResult([kb_chunk]))
+        yield session
+
+    captured_vector_queries: list[str] = []
+
+    class _FakeKnowledgeService:
+        def __init__(self, session: Any, *, embedder: Any = None) -> None:
+            self.session = session
+
+        async def search(self, query: str, *, content_ids: list[uuid.UUID], top_k: int) -> list[ChunkHit]:
+            captured_vector_queries.append(query)
+            return [ChunkHit(chunk=kb_chunk, distance=0.25)]
+
+    monkeypatch.setattr(
+        "app.modules.investigation.tools.hybrid_search.KnowledgeService",
+        _FakeKnowledgeService,
+    )
+
+    tool = SearchKnowledgeTool(session_factory=fake_session_factory)
+    # Dùng cụm có trigger 'vốn điều lệ' để kiểm chứng KHÔNG bị mở rộng thuật ngữ BCTC
+    res = await tool.run(query="Điều 5 vốn điều lệ tối thiểu")
+
+    assert res.is_error is False
+    assert res.content["scope"] == "knowledge"
+    assert res.content["total_found"] == 1
+    assert captured_vector_queries == ["Điều 5 vốn điều lệ tối thiểu"]
+    assert res.sources[0]["chunk_id"] == str(chunk_id)
+    assert res.sources[0]["source_scope"] == "knowledge"
+    assert res.sources[0]["document_type"] == "Chính sách nội bộ"
+
+
+@pytest.mark.asyncio
+async def test_agent_loop_ingests_both_search_documents_and_search_knowledge():
+    """Đảm bảo AgentLoop nạp bằng chứng từ cả `search_documents` và `search_knowledge`
+    vào `working_memory` với đúng `source_scope` và vượt qua guardrail trích dẫn.
+    """
+    ws_chunk_id = uuid.uuid4()
+    ws_doc_id = uuid.uuid4()
+    kb_chunk_id = uuid.uuid4()
+    kb_doc_id = uuid.uuid4()
+
+    class _StubSearchKnowledgeTool(BaseTool):
+        name = "search_knowledge"
+        description = "Stub search_knowledge"
+        parameters = {"type": "object", "properties": {"query": {"type": "string"}}}
+
+        async def run(self, **kwargs: Any) -> ToolResult:
+            item = {
+                "chunk_id": str(kb_chunk_id),
+                "content_id": str(uuid.uuid4()),
+                "doc_id": str(kb_doc_id),
+                "doc_title": "Quy định tín dụng nội bộ",
+                "document_type": "Chính sách nội bộ",
+                "source_scope": "knowledge",
+                "page_number": 4,
+                "quote": "Điều 5. Yêu cầu vốn góp thực tế tối thiểu đạt 70% vốn điều lệ đăng ký.",
+                "distance": 0.2,
+            }
+            return ToolResult(
+                content={"query": kwargs.get("query", ""), "scope": "knowledge", "total_found": 1, "results": [item]},
+                sources=[item],
+            )
+
+    final_payload = {
+        "final_answer": (
+            "Vốn điều lệ thực góp là 180 tỷ [BCTC Kiểm toán 2024.pdf, Trang 12], "
+            "đối chiếu theo quy định nội bộ yêu cầu tối thiểu 70% [Quy định tín dụng nội bộ, Trang 4]."
+        ),
+        "insufficient_evidence": False,
+        "evidences": [
+            {
+                "extracted_content": "Đối chiếu vốn góp thực tế với quy định nội bộ.",
+                "reasoning_notes": "Đạt yêu cầu tối thiểu theo Điều 5.",
+                "confidence_score": 0.96,
+                "citations": [
+                    {
+                        "chunk_id": str(ws_chunk_id),
+                        "quote_snippet": "Vốn điều lệ thực góp tại ngày 31/12/2024: 180 tỷ đồng.",
+                    },
+                    {
+                        "chunk_id": str(kb_chunk_id),
+                        "quote_snippet": "Điều 5. Yêu cầu vốn góp thực tế tối thiểu đạt 70% vốn điều lệ đăng ký.",
+                    },
+                ],
+            }
+        ],
+    }
+
+    fake_llm = FakeLLMGateway(
+        [
+            FakeLLMGateway.tool_calls(
+                [
+                    ("search_documents", {"query": "vốn điều lệ thực góp"}),
+                    ("search_knowledge", {"query": "Điều 5 vốn góp thực tế tối thiểu"}),
+                ]
+            ),
+            FakeLLMGateway.answer(json.dumps(final_payload, ensure_ascii=False)),
+        ]
+    )
+
+    loop = AgentLoop(
+        llm=fake_llm,
+        tools=[
+            _StubSearchDocumentsTool(ws_chunk_id, ws_doc_id),
+            _StubSearchKnowledgeTool(),
+        ],
+    )
+    state = AgentState.new(
+        uuid.uuid4(),
+        uuid.uuid4(),
+        "Kiểm tra vốn góp thực tế có đạt quy định nội bộ không?",
+        max_steps=6,
+        timeout_s=60.0,
+        max_tool_calls=7,
+    )
+
+    events = [ev async for ev in loop.run(state)]
+    tool_msgs = [ev["message"] for ev in events if ev.get("type") == "step" and ev.get("phase") == "tool_execution"]
+
+    assert state.termination == TerminationReason.GOAL_REACHED
+    assert "Đang tra cứu quy định và kho tri thức nội bộ..." in tool_msgs
+    assert state.working_memory[str(ws_chunk_id)].source_scope == "workspace"
+    assert state.working_memory[str(kb_chunk_id)].source_scope == "knowledge"
+    assert len(state.parsed_evidences) == 1
+    assert {c.chunk_id for c in state.parsed_evidences[0].citations} == {ws_chunk_id, kb_chunk_id}
+
 
