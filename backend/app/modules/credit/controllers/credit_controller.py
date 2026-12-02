@@ -12,6 +12,8 @@ from app.core.enums import ApplicationStatus
 from app.infrastructure.database import get_session
 from app.infrastructure.redis import subscribe_workspace_events
 from app.modules.credit.dtos.credit import (
+    AssignAnalystRequest,
+    AssignmentResultOut,
     CloseApplicationRequest,
     CreditApplicationDetailOut,
     CreditApplicationListResponse,
@@ -159,3 +161,32 @@ async def sync_los_applications(
 ):
     synced = await svc.sync_los_applications()
     return {"synced": synced, "message": f"Đã đồng bộ {synced} hồ sơ mới từ LOS"}
+
+
+@router.put("/applications/{application_id}/assignment", response_model=AssignmentResultOut)
+async def update_application_assignment(
+    application_id: uuid.UUID,
+    payload: AssignAnalystRequest,
+    admin: User = Depends(require_admin),
+    svc: CreditService = Depends(_svc),
+):
+    """Gán, đổi hoặc gỡ chuyên viên phụ trách Workspace của hồ sơ vay."""
+    return await svc.update_application_assignment(
+        application_id=application_id,
+        admin_user=admin,
+        analyst_id=payload.analyst_id,
+    )
+
+
+@router.delete("/applications/{application_id}/assignment", response_model=AssignmentResultOut)
+async def revoke_application_assignment(
+    application_id: uuid.UUID,
+    admin: User = Depends(require_admin),
+    svc: CreditService = Depends(_svc),
+):
+    """Gỡ chuyên viên phụ trách khỏi Workspace của hồ sơ vay."""
+    return await svc.update_application_assignment(
+        application_id=application_id,
+        admin_user=admin,
+        analyst_id=None,
+    )

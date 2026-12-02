@@ -79,6 +79,9 @@ export function ApplicationDetailView({
   const [retryingDocId, setRetryingDocId] = useState<string | null>(null)
   const [processError, setProcessError] = useState('')
   const [retryFeedback, setRetryFeedback] = useState('')
+  const [assignSuccess, setAssignSuccess] = useState('')
+  const [confirmAction, setConfirmAction] = useState<'change' | 'revoke' | null>(null)
+  const [analystsLoaded, setAnalystsLoaded] = useState(false)
 
   // Step 30 & 31: processResult
   const [processResult, setProcessResult] = useState<ProcessResult | null>(null)
@@ -154,6 +157,8 @@ export function ApplicationDetailView({
         if (mounted) setAnalysts(res.items)
       } catch {
         // Có thể phân công sau
+      } finally {
+        if (mounted) setAnalystsLoaded(true)
       }
     }
     loadAnalysts()
@@ -162,11 +167,45 @@ export function ApplicationDetailView({
     }
   }, [])
 
-  // 2. Thao tác xử lý hồ sơ (Step 17 -> Step 18: Click process -> processApplication)
+  // 2. Thao tác xử lý hồ sơ hoặc cập nhật phân công
+  const executeAssignOrRevoke = async () => {
+    setProcessing(true)
+    setProcessError('')
+    setAssignSuccess('')
+    setConfirmAction(null)
+    try {
+      const res = selectedAnalystId
+        ? await applicationsService.assignAnalyst(applicationId, selectedAnalystId)
+        : await applicationsService.revokeAnalyst(applicationId)
+      setAssignSuccess(res.message)
+      await fetchDetail(true)
+      onProcessed?.()
+    } catch {
+      setProcessError('Không thể cập nhật phân công chuyên viên. Vui lòng thử lại.')
+    } finally {
+      setProcessing(false)
+    }
+  }
+
   const handleProcess = async () => {
+    if (detail?.workspace_id) {
+      const currentAnalystId = detail.assigned_analyst_id ?? ''
+      if (currentAnalystId && !selectedAnalystId) {
+        setConfirmAction('revoke')
+        return
+      }
+      if (currentAnalystId && selectedAnalystId && currentAnalystId !== selectedAnalystId) {
+        setConfirmAction('change')
+        return
+      }
+      await executeAssignOrRevoke()
+      return
+    }
+
     setProcessing(true)
     setProcessError('')
     setRetryFeedback('')
+    setAssignSuccess('')
     try {
       const result = await applicationsService.processApplication(
         applicationId,
@@ -232,6 +271,12 @@ export function ApplicationDetailView({
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {error && <ErrorAlert message={error} />}
           {processError && <ErrorAlert message={processError} />}
+          {assignSuccess && (
+            <div className="p-3.5 rounded-xl bg-brand/10 border border-brand/30 text-xs text-heading flex items-center gap-2 animate-in fade-in duration-200">
+              <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
+              <span>{assignSuccess}</span>
+            </div>
+          )}
 
           {isRealtimeReady && (
             <div className="p-3.5 rounded-xl bg-brand/10 border border-brand/30 text-xs text-heading flex items-center gap-2 animate-in fade-in duration-200">
@@ -510,7 +555,10 @@ export function ApplicationDetailView({
                     </label>
                     <select
                       value={selectedAnalystId}
-                      onChange={(e) => setSelectedAnalystId(e.target.value)}
+                      onChange={(e) => {
+                        setSelectedAnalystId(e.target.value)
+                        setConfirmAction(null)
+                      }}
                       disabled={processing}
                       className="w-full px-3 py-2 rounded-lg bg-page border border-line text-xs text-heading focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
                     >
@@ -521,6 +569,38 @@ export function ApplicationDetailView({
                         </option>
                       ))}
                     </select>
+                    {analystsLoaded && analysts.length === 0 && (
+                      <p className="text-[11px] text-amber-600 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+                        Không tìm thấy chuyên viên hợp lệ đang hoạt động.
+                      </p>
+                    )}
+                    {confirmAction && (
+                      <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs space-y-2">
+                        <p className="text-heading font-medium">
+                          {confirmAction === 'revoke'
+                            ? `Xác nhận gỡ chuyên viên ${detail.assigned_analyst_name ?? ''}? Quyền truy cập vào workspace này của chuyên viên sẽ bị thu hồi ngay lập tức.`
+                            : `Xác nhận đổi chuyên viên phụ trách từ ${detail.assigned_analyst_name ?? ''} sang ${analysts.find((a) => a.user_id === selectedAnalystId)?.username ?? 'chuyên viên mới'}? Chuyên viên cũ sẽ bị thu hồi quyền truy cập.`}
+                        </p>
+                        <div className="flex items-center gap-2 justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmAction(null)}
+                            disabled={processing}
+                            className="px-3 py-1 rounded border border-line bg-page text-heading hover:bg-surface transition cursor-pointer"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            onClick={executeAssignOrRevoke}
+                            disabled={processing}
+                            className="px-3 py-1 rounded bg-brand text-brand-foreground font-semibold hover:bg-brand-hover transition cursor-pointer"
+                          >
+                            Xác nhận
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

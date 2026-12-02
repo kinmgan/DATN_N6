@@ -166,9 +166,9 @@ class AuditLogFilter:
         self.actor_type = actor_type
         self.user_id = user_id
         self.workspace_id = workspace_id
-        self.workspace_q = workspace_q
+        self.workspace_q = workspace_q.strip() or None if workspace_q else None
         self.statuses = [s.upper() for s in statuses] if statuses else None
-        self.lookup_key = lookup_key
+        self.lookup_key = lookup_key.strip() or None if lookup_key else None
         self.run_id = run_id
         self.sort = sort
         self.offset = offset

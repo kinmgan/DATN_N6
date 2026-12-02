@@ -119,3 +119,16 @@ class RetryApplicationResultOut(BaseModel):
     workspace_id: uuid.UUID
     workspace_status: WorkspaceStatus
     message: str
+
+
+class AssignAnalystRequest(BaseModel):
+    analyst_id: uuid.UUID | None = None
+
+
+class AssignmentResultOut(BaseModel):
+    application_id: uuid.UUID
+    workspace_id: uuid.UUID
+    workspace_status: WorkspaceStatus
+    assigned_analyst_id: uuid.UUID | None = None
+    assigned_analyst_name: str | None = None
+    message: str

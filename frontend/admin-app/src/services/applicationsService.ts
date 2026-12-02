@@ -97,6 +97,15 @@ export interface ProcessResult {
   message: string
 }
 
+export interface AssignmentResult {
+  application_id: string
+  workspace_id: string
+  workspace_status: WorkspaceStatus
+  assigned_analyst_id: string | null
+  assigned_analyst_name: string | null
+  message: string
+}
+
 export interface CreditApplicationListResponse {
   items: CreditApplicationListItem[]
   total: number
@@ -171,6 +180,24 @@ export const applicationsService = {
     const { data } = await apiClient.post<CreditApplicationDetail>(
       `/credit/applications/${applicationId}/close`,
       reason ? { reason } : {}
+    )
+    return data
+  },
+
+  assignAnalyst: async (
+    applicationId: string,
+    analystId: string | null
+  ): Promise<AssignmentResult> => {
+    const { data } = await apiClient.put<AssignmentResult>(
+      `/credit/applications/${applicationId}/assignment`,
+      { analyst_id: analystId }
+    )
+    return data
+  },
+
+  revokeAnalyst: async (applicationId: string): Promise<AssignmentResult> => {
+    const { data } = await apiClient.delete<AssignmentResult>(
+      `/credit/applications/${applicationId}/assignment`
     )
     return data
   },

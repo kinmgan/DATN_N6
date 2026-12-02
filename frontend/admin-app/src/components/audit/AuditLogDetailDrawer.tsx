@@ -249,6 +249,12 @@ export function AuditLogDetailDrawer({ item, onClose }: Props) {
                   <StatusBadge status={detail.response_status as Parameters<typeof StatusBadge>[0]['status']} />
                 </Row>
 
+                {detail.response_result === null && (
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 text-xs">
+                    Dữ liệu chi tiết không khả dụng đầy đủ cho bản ghi này.
+                  </div>
+                )}
+
                 {/* Nút bật Raw JSON */}
                 <div className="pt-1">
                   <button
