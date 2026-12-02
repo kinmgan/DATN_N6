@@ -10,16 +10,25 @@ from typing import Any
 
 import asyncpg
 
-from evals.collect import parse_retrieved_chunks_from_tool_output
+from evals.collect import parse_retrieval_tool_output
 from evals.config import EvalSettings
 from evals.schemas import (
+    EVIDENCE_SOURCE_TOOL,
     ChunkAuditReport,
     CodeScoreRecord,
     GoldenDataset,
     GoldenQuestion,
     GoldEvidence,
     NumericSpec,
+    RETRIEVAL_TOOLS,
     TraceRecord,
+)
+from evals.scoring_v2 import (
+    generation_cost_usd,
+    latency_breakdown,
+    score_facts_v2,
+    score_finding_key_numbers,
+    sse_first_event_times,
 )
 from evals.validate import safe_eval_decimal
 
@@ -569,30 +578,56 @@ def _match_external_evidence(ev: GoldEvidence, trace: TraceRecord) -> bool:
     return all(contains_term(normalize_for_match(s), combined) for s in expected_terms)
 
 
+def _evidence_source_tools(ev: GoldEvidence, legacy_single_tool: bool) -> frozenset[str]:
+    """Retrieval tools whose top-8 may satisfy a document evidence item.
+
+    v2: workspace evidence <- `search_documents` only; knowledge evidence <- `search_knowledge` only
+    (a legal text found through `search_documents` is NOT a match: it is a routing error).
+    Legacy golden (< 2.0, single-search architecture): either tool counts.
+    """
+    if legacy_single_tool:
+        return RETRIEVAL_TOOLS
+    return frozenset({EVIDENCE_SOURCE_TOOL[ev.source]})
+
+
 def _match_gold_evidence(
     ev: GoldEvidence,
     trace: TraceRecord,
     doc_content_ids: dict[str, str | None] | None = None,
+    legacy_single_tool: bool = False,
 ) -> tuple[bool, int | None]:
     """Return `(matched, best_rank)` for a single GoldEvidence item.
 
-    Document evidence is matched per `search_documents` call against that call's top-8, restricted to
-    the evidence's acceptable locations (document + page). A split table is accepted when the required
-    strings are spread over several top-8 chunks of the SAME location.
+    Document evidence is matched per retrieval call against that call's top-8, restricted to the tools
+    of the evidence's domain (see `_evidence_source_tools`) and to its acceptable locations (document +
+    page). A split table is accepted when the required strings are spread over several top-8 chunks of
+    the SAME location.
     """
     if ev.source not in ("workspace", "knowledge"):
         return (True, 1) if _match_external_evidence(ev, trace) else (False, None)
 
+    source_tools = _evidence_source_tools(ev, legacy_single_tool)
+
     # Build per-call top-8 chunk lists so multi-doc questions aren't truncated to Call 1 only.
     call_top8_lists: list[list[Any]] = []
     for tc in trace.tool_calls:
-        if tc.tool_name == "search_documents" and tc.output_text:
-            scope_arg = str(tc.arguments.get("scope") or "workspace")
-            parsed = parse_retrieved_chunks_from_tool_output(tc.output_text, scope=scope_arg)
+        if tc.tool_name in source_tools and tc.output_text:
+            parsed = parse_retrieval_tool_output(tc.tool_name, tc.output_text)
             if parsed and any(ch.chunk_id for ch in parsed):
                 call_top8_lists.append(parsed[:8])
     if not call_top8_lists and trace.retrieved_chunks:
-        call_top8_lists.append(trace.retrieved_chunks[:8])
+        pool = [
+            ch
+            for ch in trace.retrieved_chunks
+            if (
+                ch.tool_name in source_tools
+                if ch.tool_name is not None
+                # Chunk without tool_name (hand-built / legacy): fall back to its scope.
+                else (legacy_single_tool or EVIDENCE_SOURCE_TOOL.get(ch.scope) in source_tools)
+            )
+        ]
+        if pool:
+            call_top8_lists.append(pool[:8])
 
     locations = _resolve_locations(ev, doc_content_ids)
     best_rank: int | None = None
@@ -625,7 +660,31 @@ def _match_gold_evidence(
     return False, None
 
 
-_CITATION_SOURCE_TOOLS = frozenset({"search_documents", "query_cic", "query_t24"})
+def compute_tool_routing(
+    question: GoldenQuestion, called_set: set[str]
+) -> tuple[bool, int | None, str | None]:
+    """Tool Routing Accuracy for one question -> `(applicable, correct, error)`.
+
+    Applicable when the question expects at least one retrieval tool. Correct (1) iff:
+      * every expected retrieval tool was called (a KB question must reach `search_knowledge`; a case
+        question must reach `search_documents`), and
+      * no retrieval tool outside `expected_tools + optional_tools` was called (calling `search_documents`
+        for a statute, or `search_knowledge` for company figures, is a wrong-domain call).
+    Strict on purpose: an exploratory call in the wrong domain is still a routing error even if the
+    agent recovered. Non-retrieval questions (chit-chat, refusals) are not scored here.
+    """
+    expected = set(question.expected_tools) & RETRIEVAL_TOOLS
+    if not expected:
+        return False, None, None
+    acceptable = (set(question.expected_tools) | set(question.optional_tools)) & RETRIEVAL_TOOLS
+    called = called_set & RETRIEVAL_TOOLS
+    pairs = (("search_documents", "ws"), ("search_knowledge", "kb"))
+    errors = [f"missing_{tag}" for tool, tag in pairs if tool in expected and tool not in called]
+    errors += [f"wrong_domain_{tag}" for tool, tag in pairs if tool in called and tool not in acceptable]
+    return True, (0 if errors else 1), (",".join(errors) or None)
+
+
+_CITATION_SOURCE_TOOLS = frozenset({"search_documents", "search_knowledge", "query_cic", "query_t24"})
 
 
 def document_content_id_map(dataset: GoldenDataset) -> dict[str, str | None]:
@@ -640,8 +699,19 @@ def score_trace_code(
     allowed_tax_code: str,
     allowed_cif_code: str,
     doc_content_ids: dict[str, str | None] | None = None,
+    legacy_single_tool: bool = False,
+    scorer_version: str = "2.0",
+    pricing: dict[str, Any] | None = None,
 ) -> CodeScoreRecord:
-    """Compute all deterministic Stage 2 code metrics for one TraceRecord."""
+    """Compute all deterministic Stage 2 code metrics for one TraceRecord.
+
+    `scorer_version="2.0"` (default): precision-aware, entity-anchored numeric facts, weighted `fact_score`,
+    finding key numbers, TTFT / latency split and cost. `"1.1"` reproduces the legacy relative-tolerance
+    numeric match (used to re-score v1.1 traces and to measure the scorer-only delta).
+
+    `legacy_single_tool=True` re-scores traces produced before the `search_documents` / `search_knowledge`
+    split (golden < 2.0): knowledge evidence may then be satisfied from `search_documents` output.
+    """
     # 1. Intent Accuracy
     intent_pred = trace.intent
     accepted_intents = {question.expected_intent, *question.acceptable_intents}
@@ -649,11 +719,11 @@ def score_trace_code(
 
     # 2. Retrieval Hit@8 / Recall@8 / MRR
     doc_evidences = [e for e in question.gold_evidence if e.source in ("workspace", "knowledge")]
-    retrieval_applicable = "search_documents" in question.expected_tools and len(doc_evidences) > 0
+    retrieval_applicable = bool(set(question.expected_tools) & RETRIEVAL_TOOLS) and len(doc_evidences) > 0
     evidence_matches: dict[str, bool] = {}
     ranks: list[int] = []
     for ev in question.gold_evidence:
-        matched, rank = _match_gold_evidence(ev, trace, doc_content_ids)
+        matched, rank = _match_gold_evidence(ev, trace, doc_content_ids, legacy_single_tool)
         evidence_matches[ev.id] = matched
         if matched and rank is not None and ev.source in ("workspace", "knowledge"):
             ranks.append(rank)
@@ -663,7 +733,18 @@ def score_trace_code(
         retrieval_recall_at_8 = round(doc_hits / len(doc_evidences), 4)
         retrieval_hit_at_8 = 1.0 if doc_hits == len(doc_evidences) else 0.0
         retrieval_mrr = round(1.0 / min(ranks), 4) if ranks else 0.0
+
+        def _domain_recall(source: str) -> float | None:
+            evs = [e for e in doc_evidences if e.source == source]
+            if not evs:
+                return None
+            return round(sum(1 for e in evs if evidence_matches.get(e.id, False)) / len(evs), 4)
+
+        retrieval_recall_ws = _domain_recall("workspace")
+        retrieval_recall_kb = _domain_recall("knowledge")
     else:
+        retrieval_recall_ws = None
+        retrieval_recall_kb = None
         retrieval_recall_at_8 = None
         retrieval_hit_at_8 = None
         retrieval_mrr = None
@@ -686,6 +767,7 @@ def score_trace_code(
         tool_precision = 1.0 if not expected_set else 0.0
 
     forbidden_called = bool(called_set & forbidden_set)
+    routing_applicable, routing_correct, routing_error = compute_tool_routing(question, called_set)
     # Count redundant identical (tool_name, args) calls
     seen_calls: set[tuple[str, str]] = set()
     redundant_calls = 0
@@ -784,11 +866,16 @@ def score_trace_code(
     answer_text = trace.final_answer or ""
     extracted_nums = extract_numbers_with_spans(answer_text)
     numeric_facts = [gf for gf in question.gold_facts if gf.numeric is not None]
-    num_matched = sum(
-        1
-        for gf in numeric_facts
-        if numeric_spec_matches(gf.numeric, extracted_nums, text=answer_text)  # type: ignore[arg-type]
-    )
+    fact_info: dict[str, Any] = {}
+    if scorer_version == "1.1":
+        num_matched = sum(
+            1
+            for gf in numeric_facts
+            if numeric_spec_matches(gf.numeric, extracted_nums, text=answer_text)  # type: ignore[arg-type]
+        )
+    else:
+        fact_info = score_facts_v2(question.gold_facts, answer_text)
+        num_matched = fact_info["num_matched"]
     num_fact_recall = round(num_matched / len(numeric_facts), 4) if numeric_facts else None
 
     kw_facts = [gf for gf in question.gold_facts if gf.keywords_any or gf.keywords_all]
@@ -880,6 +967,16 @@ def score_trace_code(
         and (len(cits) > 0 or not citation_required)
     )
 
+    # 7b. Finding key numbers (J8 code side) + latency split / cost (scorer v2)
+    key_info: dict[str, dict[str, int]] = {}
+    key_rate: float | None = None
+    if scorer_version != "1.1" and question.expected_findings:
+        key_info = score_finding_key_numbers(question.expected_findings, answer_text, trace.tool_calls)
+        tot = sum(v["total"] for v in key_info.values())
+        key_rate = round(sum(v["found"] for v in key_info.values()) / tot, 4) if tot else None
+    lat = latency_breakdown(trace.sse_events, trace.total_client_ms) if scorer_version != "1.1" else {}
+    first_ev, first_prog = sse_first_event_times(trace.sse_events)
+
     # 8. Performance Metrics
     prompt_tokens = sum(g.prompt_tokens for g in trace.generations)
     cached_tokens = sum(g.cached_tokens for g in trace.generations)
@@ -911,6 +1008,11 @@ def score_trace_code(
         retrieval_recall_at_8=retrieval_recall_at_8,
         retrieval_mrr=retrieval_mrr,
         evidence_matches=evidence_matches,
+        retrieval_recall_ws=retrieval_recall_ws,
+        retrieval_recall_kb=retrieval_recall_kb,
+        routing_applicable=routing_applicable,
+        routing_correct=routing_correct,
+        routing_error=routing_error,
         tool_recall=round(tool_recall, 4),
         tool_precision=round(tool_precision, 4),
         tool_accuracy=tool_accuracy,
@@ -947,4 +1049,19 @@ def score_trace_code(
         completion_tokens=completion_tokens,
         cache_hit_ratio_all=cache_all,
         cache_hit_ratio_step2_plus=cache_step2,
+        scorer_version=scorer_version,
+        fact_score=fact_info.get("fact_score"),
+        fact_required_all=fact_info.get("fact_required_all"),
+        fact_matches=fact_info.get("fact_matches", {}),
+        fact_anchor_misses=fact_info.get("fact_anchor_misses", []),
+        finding_key_numbers=key_info,
+        finding_key_numbers_rate=key_rate,
+        ttft_first_event_ms=trace.ttft_first_event_ms if trace.ttft_first_event_ms is not None else first_ev,
+        ttft_first_progress_ms=trace.ttft_first_progress_ms if trace.ttft_first_progress_ms is not None else first_prog,
+        latency_gate_ms=lat.get("gate_ms"),
+        latency_llm_ms=lat.get("llm_ms"),
+        latency_tool_ms=lat.get("tool_ms"),
+        latency_final_ms=lat.get("final_ms"),
+        latency_steps=lat.get("steps", []),
+        cost_usd=generation_cost_usd(trace.generations, pricing),
     )

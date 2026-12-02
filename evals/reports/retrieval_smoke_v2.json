@@ -1,0 +1,1274 @@
+[
+  {
+    "id": "W01",
+    "tool": "search_documents",
+    "query": "tiền và các khoản tương đương tiền 30/06/2026 báo cáo tình hình tài chính riêng",
+    "target": "6 tháng 2026",
+    "must": [
+      "148.185.978.129"
+    ],
+    "pass": true,
+    "hit_rank": 3,
+    "top": [
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 7,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 8,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 7,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 7,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 10,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 76,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 94,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 106,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      }
+    ]
+  },
+  {
+    "id": "W02",
+    "tool": "search_documents",
+    "query": "vay ngắn hạn ngân hàng chi tiết ngày đáo hạn lãi suất hình thức đảm bảo Ngoại thương Tiền Giang",
+    "target": "6 tháng 2026",
+    "must": [
+      "335.196.564.308"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 30,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 30,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+        "page": 28,
+        "content_id": "2d7dada7-4175-4d7c-a14e-afbcedab33bf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 30,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 31,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 96,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 22,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 41/NQ-HĐQT về vay vốn Vietcombank Tiền Giang - DHC",
+        "page": 3,
+        "content_id": "bb62218e-1232-4ab1-8063-59fadacee652"
+      }
+    ]
+  },
+  {
+    "id": "W03",
+    "tool": "search_documents",
+    "query": "Nghị quyết số 16 hạn mức tín dụng BIDV Bến Tre 600 tỷ",
+    "target": "số 16",
+    "must": [
+      "600.000.000.000"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Nghị quyết HĐQT số 16/NQ-HĐQT về vay vốn BIDV - DHC",
+        "page": 2,
+        "content_id": "1d70c0d2-bc1a-4c8b-aad1-1de1ba242ccc"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 27/NQ-HĐQT về vay vốn VietinBank Bến Tre - DHC",
+        "page": 3,
+        "content_id": "10483d19-e6f3-4e9d-8596-d0f7e581b8e9"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 27/NQ-HĐQT về vay vốn VietinBank Bến Tre - DHC",
+        "page": 1,
+        "content_id": "10483d19-e6f3-4e9d-8596-d0f7e581b8e9"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 16/NQ-HĐQT về vay vốn BIDV - DHC",
+        "page": 1,
+        "content_id": "1d70c0d2-bc1a-4c8b-aad1-1de1ba242ccc"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 60,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      }
+    ]
+  },
+  {
+    "id": "W04",
+    "tool": "search_documents",
+    "query": "BIDV Bến Tre có quyền xử lý tài sản bảo đảm không cần sự đồng ý của Hội đồng quản trị",
+    "target": "số 16",
+    "must": [
+      "BIDV Bến Tre có quyền xử lý"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Nghị quyết HĐQT số 16/NQ-HĐQT về vay vốn BIDV - DHC",
+        "page": 2,
+        "content_id": "1d70c0d2-bc1a-4c8b-aad1-1de1ba242ccc"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 41/NQ-HĐQT về vay vốn Vietcombank Tiền Giang - DHC",
+        "page": 4,
+        "content_id": "bb62218e-1232-4ab1-8063-59fadacee652"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 27/NQ-HĐQT về vay vốn VietinBank Bến Tre - DHC",
+        "page": 4,
+        "content_id": "10483d19-e6f3-4e9d-8596-d0f7e581b8e9"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 16/NQ-HĐQT về vay vốn BIDV - DHC",
+        "page": 2,
+        "content_id": "1d70c0d2-bc1a-4c8b-aad1-1de1ba242ccc"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 16/NQ-HĐQT về vay vốn BIDV - DHC",
+        "page": 3,
+        "content_id": "1d70c0d2-bc1a-4c8b-aad1-1de1ba242ccc"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      }
+    ]
+  },
+  {
+    "id": "W05",
+    "tool": "search_documents",
+    "query": "Vietcombank Tiền Giang tổng hạn mức tín dụng 800 tỷ đồng",
+    "target": "số 41",
+    "must": [
+      "800.000.000.000"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Nghị quyết HĐQT số 41/NQ-HĐQT về vay vốn Vietcombank Tiền Giang - DHC",
+        "page": 3,
+        "content_id": "bb62218e-1232-4ab1-8063-59fadacee652"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 41/NQ-HĐQT về vay vốn Vietcombank Tiền Giang - DHC",
+        "page": 4,
+        "content_id": "bb62218e-1232-4ab1-8063-59fadacee652"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 41/NQ-HĐQT về vay vốn Vietcombank Tiền Giang - DHC",
+        "page": 5,
+        "content_id": "bb62218e-1232-4ab1-8063-59fadacee652"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 27/NQ-HĐQT về vay vốn VietinBank Bến Tre - DHC",
+        "page": 3,
+        "content_id": "10483d19-e6f3-4e9d-8596-d0f7e581b8e9"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 16/NQ-HĐQT về vay vốn BIDV - DHC",
+        "page": 2,
+        "content_id": "1d70c0d2-bc1a-4c8b-aad1-1de1ba242ccc"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 41/NQ-HĐQT về vay vốn Vietcombank Tiền Giang - DHC",
+        "page": 5,
+        "content_id": "bb62218e-1232-4ab1-8063-59fadacee652"
+      }
+    ]
+  },
+  {
+    "id": "W06",
+    "tool": "search_documents",
+    "query": "tài sản thế chấp Vietcombank Tiền Giang máy in màu giấy chứng nhận quyền sử dụng đất",
+    "target": "số 41",
+    "must": [
+      "DL 122382"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Nghị quyết HĐQT số 41/NQ-HĐQT về vay vốn Vietcombank Tiền Giang - DHC",
+        "page": 4,
+        "content_id": "bb62218e-1232-4ab1-8063-59fadacee652"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 41/NQ-HĐQT về vay vốn Vietcombank Tiền Giang - DHC",
+        "page": 4,
+        "content_id": "bb62218e-1232-4ab1-8063-59fadacee652"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 41/NQ-HĐQT về vay vốn Vietcombank Tiền Giang - DHC",
+        "page": 3,
+        "content_id": "bb62218e-1232-4ab1-8063-59fadacee652"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 30,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 30,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+        "page": 28,
+        "content_id": "2d7dada7-4175-4d7c-a14e-afbcedab33bf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 30,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      }
+    ]
+  },
+  {
+    "id": "W07",
+    "tool": "search_documents",
+    "query": "VietinBank Bến Tre tổng hạn mức tín dụng ngắn hạn 390 tỷ đồng",
+    "target": "số 27",
+    "must": [
+      "390.000.000.000"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Nghị quyết HĐQT số 27/NQ-HĐQT về vay vốn VietinBank Bến Tre - DHC",
+        "page": 3,
+        "content_id": "10483d19-e6f3-4e9d-8596-d0f7e581b8e9"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 16/NQ-HĐQT về vay vốn BIDV - DHC",
+        "page": 2,
+        "content_id": "1d70c0d2-bc1a-4c8b-aad1-1de1ba242ccc"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 27/NQ-HĐQT về vay vốn VietinBank Bến Tre - DHC",
+        "page": 1,
+        "content_id": "10483d19-e6f3-4e9d-8596-d0f7e581b8e9"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      }
+    ]
+  },
+  {
+    "id": "W08",
+    "tool": "search_documents",
+    "query": "tài sản bảo đảm hàng hóa luân chuyển các khoản phải thu giá trị tối thiểu bằng số dư tín dụng không có bảo đảm",
+    "target": "số 27",
+    "must": [
+      "các khoản phải thu luân chuyển"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Nghị quyết HĐQT số 27/NQ-HĐQT về vay vốn VietinBank Bến Tre - DHC",
+        "page": 3,
+        "content_id": "10483d19-e6f3-4e9d-8596-d0f7e581b8e9"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 81,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 15,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+        "page": 17,
+        "content_id": "2d7dada7-4175-4d7c-a14e-afbcedab33bf"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 84,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 18,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 74,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      }
+    ]
+  },
+  {
+    "id": "W09",
+    "tool": "search_documents",
+    "query": "kế hoạch năm 2026 tổng doanh thu Công ty Cổ phần Đông Hải Bến Tre 3.235 tỷ đồng",
+    "target": "ĐHĐCĐ",
+    "must": [
+      "3.235"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Tài liệu ĐHĐCĐ thường niên 2026 - DHC",
+        "page": 13,
+        "content_id": "0e2122ba-a62c-4b85-a460-b89140ddb972"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 48,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Tài liệu ĐHĐCĐ thường niên 2026 - DHC",
+        "page": 11,
+        "content_id": "0e2122ba-a62c-4b85-a460-b89140ddb972"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+        "page": 33,
+        "content_id": "2d7dada7-4175-4d7c-a14e-afbcedab33bf"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 100,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 34,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 60,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 59,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      }
+    ]
+  },
+  {
+    "id": "W10",
+    "tool": "search_documents",
+    "query": "chuẩn bị nguồn góp vốn qua Công ty TNHH Giấy Giao Long năm 2026 khoảng 350 tỷ",
+    "target": "ĐHĐCĐ",
+    "must": [
+      "350 tỷ"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Tài liệu ĐHĐCĐ thường niên 2026 - DHC",
+        "page": 14,
+        "content_id": "0e2122ba-a62c-4b85-a460-b89140ddb972"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 7,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Tài liệu ĐHĐCĐ thường niên 2026 - DHC",
+        "page": 15,
+        "content_id": "0e2122ba-a62c-4b85-a460-b89140ddb972"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 60,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 60,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT - DHC (dhc-nghi-quyet-h-qt-ve-viec-chuyen-doi-cong-ty-co-phan-giay-giao-long-0)",
+        "page": 3,
+        "content_id": "95529159-e1f2-4ced-9dc8-d1acc1693c5b"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 61,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      }
+    ]
+  },
+  {
+    "id": "W11",
+    "tool": "search_documents",
+    "query": "nhu cầu vốn lưu động phương án vay vốn VietinBank Bến Tre 2026",
+    "target": "phương án trả nợ",
+    "must": [
+      "vốn lưu động"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 16/NQ-HĐQT về vay vốn BIDV - DHC",
+        "page": 2,
+        "content_id": "1d70c0d2-bc1a-4c8b-aad1-1de1ba242ccc"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 27/NQ-HĐQT về vay vốn VietinBank Bến Tre - DHC",
+        "page": 3,
+        "content_id": "10483d19-e6f3-4e9d-8596-d0f7e581b8e9"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      }
+    ]
+  },
+  {
+    "id": "W12",
+    "tool": "search_documents",
+    "query": "giấy đề nghị vay vốn kiêm phương án trả nợ số tiền đề nghị vay",
+    "target": "phương án trả nợ",
+    "must": [
+      "vay"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 16/NQ-HĐQT về vay vốn BIDV - DHC",
+        "page": 2,
+        "content_id": "1d70c0d2-bc1a-4c8b-aad1-1de1ba242ccc"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      }
+    ]
+  },
+  {
+    "id": "W13",
+    "tool": "search_documents",
+    "query": "vốn cổ phần 965.912.060.000 tình hình thay đổi vốn chủ sở hữu",
+    "target": "6 tháng 2026",
+    "must": [
+      "965.912.060.000"
+    ],
+    "pass": true,
+    "hit_rank": 5,
+    "top": [
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 9,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 9,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 75,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 75,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 8,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+        "page": 30,
+        "content_id": "2d7dada7-4175-4d7c-a14e-afbcedab33bf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+        "page": 8,
+        "content_id": "2d7dada7-4175-4d7c-a14e-afbcedab33bf"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 37,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      }
+    ]
+  },
+  {
+    "id": "W14",
+    "tool": "search_documents",
+    "query": "đầu tư nắm giữ đến ngày đáo hạn ngắn hạn tiền gửi có kỳ hạn",
+    "target": "6 tháng 2026",
+    "must": [
+      "553.785.706.722"
+    ],
+    "pass": false,
+    "hit_rank": null,
+    "top": [
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 7,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 7,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+        "page": 7,
+        "content_id": "2d7dada7-4175-4d7c-a14e-afbcedab33bf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+        "page": 7,
+        "content_id": "2d7dada7-4175-4d7c-a14e-afbcedab33bf"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 74,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 8,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+        "page": 21,
+        "content_id": "2d7dada7-4175-4d7c-a14e-afbcedab33bf"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 30,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      }
+    ]
+  },
+  {
+    "id": "W16",
+    "tool": "search_documents",
+    "query": "tiền gửi có kỳ hạn ngân hàng Sài Gòn Thương Tín Nam Á Việt Nam Thịnh Vượng trái phiếu Vietjet Air",
+    "target": "6 tháng 2026",
+    "must": [
+      "553.785.706.722"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 22,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 30,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 30,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 96,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 97,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 30,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 22,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+        "page": 21,
+        "content_id": "2d7dada7-4175-4d7c-a14e-afbcedab33bf"
+      }
+    ]
+  },
+  {
+    "id": "W15",
+    "tool": "search_documents",
+    "query": "dư nợ vay ngắn hạn ngân hàng tại ngày 31/12/2025",
+    "target": "DHC",
+    "must": [
+      "872.155.372.117"
+    ],
+    "pass": false,
+    "hit_rank": null,
+    "top": [
+      {
+        "doc_title": "Giấy đề nghị vay vốn kiêm phương án trả nợ - VietinBank Bến Tre 09/2026 - DHC",
+        "page": 1,
+        "content_id": "e2a1cae1-2d72-4d39-b2bd-99e752fc4a11"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 96,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 96,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 30,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      },
+      {
+        "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+        "page": 30,
+        "content_id": "02aab98d-a233-43ba-83f2-724e1de99955"
+      },
+      {
+        "doc_title": "Báo cáo thường niên 2025 - DHC",
+        "page": 46,
+        "content_id": "d6265d84-66d3-40a0-9e33-5c813ac7a90d"
+      },
+      {
+        "doc_title": "Nghị quyết HĐQT số 16/NQ-HĐQT về vay vốn BIDV - DHC",
+        "page": 2,
+        "content_id": "1d70c0d2-bc1a-4c8b-aad1-1de1ba242ccc"
+      },
+      {
+        "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+        "page": 22,
+        "content_id": "8a9ab589-1081-4b66-87e6-5012eb10ec91"
+      }
+    ]
+  },
+  {
+    "id": "K01",
+    "tool": "search_knowledge",
+    "query": "Thông tư 39 những nhu cầu vốn không được cho vay trả nợ vay tại tổ chức tín dụng khác",
+    "target": "L01",
+    "must": [
+      "Điều 8"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "L01 - Thông tư 39/2016/TT-NHNN quy định về hoạt động cho vay của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài đối với khách hàng (Bản hợp nhất)",
+        "page": 1,
+        "content_id": "ad6147ab-a781-4431-a085-60b4ae340804"
+      },
+      {
+        "doc_title": "L01 - Thông tư 39/2016/TT-NHNN quy định về hoạt động cho vay của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài đối với khách hàng (Bản hợp nhất)",
+        "page": 1,
+        "content_id": "ad6147ab-a781-4431-a085-60b4ae340804"
+      },
+      {
+        "doc_title": "L01 - Thông tư 39/2016/TT-NHNN quy định về hoạt động cho vay của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài đối với khách hàng (Bản hợp nhất)",
+        "page": 1,
+        "content_id": "ad6147ab-a781-4431-a085-60b4ae340804"
+      },
+      {
+        "doc_title": "L01 - Thông tư 39/2016/TT-NHNN quy định về hoạt động cho vay của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài đối với khách hàng (Bản hợp nhất)",
+        "page": 1,
+        "content_id": "ad6147ab-a781-4431-a085-60b4ae340804"
+      },
+      {
+        "doc_title": "L01 - Thông tư 39/2016/TT-NHNN quy định về hoạt động cho vay của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài đối với khách hàng (Bản hợp nhất)",
+        "page": 1,
+        "content_id": "ad6147ab-a781-4431-a085-60b4ae340804"
+      },
+      {
+        "doc_title": "L01 - Thông tư 39/2016/TT-NHNN quy định về hoạt động cho vay của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài đối với khách hàng (Bản hợp nhất)",
+        "page": 1,
+        "content_id": "ad6147ab-a781-4431-a085-60b4ae340804"
+      },
+      {
+        "doc_title": "L04 - Thông tư 31/2024/TT-NHNN quy định về phân loại tài sản có trong hoạt động của ngân hàng thương mại, tổ chức tín dụng phi ngân hàng, chi nhánh ngân hàng nước ngoài",
+        "page": 1,
+        "content_id": "f8e0220b-ddce-4049-ac79-8227d56e123b"
+      },
+      {
+        "doc_title": "L01 - Thông tư 39/2016/TT-NHNN quy định về hoạt động cho vay của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài đối với khách hàng (Bản hợp nhất)",
+        "page": 1,
+        "content_id": "ad6147ab-a781-4431-a085-60b4ae340804"
+      }
+    ]
+  },
+  {
+    "id": "K02",
+    "tool": "search_knowledge",
+    "query": "chính sách không tài trợ góp vốn mua cổ phần thanh toán chi phí đã phát sinh quá 6 tháng",
+    "target": "P01",
+    "must": [
+      "POL-PUR-002"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "P01 - DemoBank — Chính sách cấp tín dụng khách hàng doanh nghiệp (Synthetic Credit Policy)",
+        "page": 1,
+        "content_id": "9c0c4b0a-9ca8-41c9-b9ee-57eb4ce88eb7"
+      },
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      },
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      },
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      },
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      },
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      },
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      },
+      {
+        "doc_title": "P01 - DemoBank — Chính sách cấp tín dụng khách hàng doanh nghiệp (Synthetic Credit Policy)",
+        "page": 1,
+        "content_id": "9c0c4b0a-9ca8-41c9-b9ee-57eb4ce88eb7"
+      }
+    ]
+  },
+  {
+    "id": "K03",
+    "tool": "search_knowledge",
+    "query": "giới hạn tín dụng đối với một khách hàng 13% 21% vốn tự có Điều 136",
+    "target": "L02",
+    "must": [
+      "136"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      },
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      },
+      {
+        "doc_title": "P01 - DemoBank — Chính sách cấp tín dụng khách hàng doanh nghiệp (Synthetic Credit Policy)",
+        "page": 1,
+        "content_id": "9c0c4b0a-9ca8-41c9-b9ee-57eb4ce88eb7"
+      },
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      },
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      },
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      },
+      {
+        "doc_title": "L01 - Thông tư 39/2016/TT-NHNN quy định về hoạt động cho vay của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài đối với khách hàng (Bản hợp nhất)",
+        "page": 1,
+        "content_id": "ad6147ab-a781-4431-a085-60b4ae340804"
+      },
+      {
+        "doc_title": "L02 - Luật Các tổ chức tín dụng 2024 (Luật số 32/2024/QH15) — Trích lọc cấp tín dụng & bên liên quan",
+        "page": 1,
+        "content_id": "5203a567-2f2a-40c0-8c38-57d214c6d888"
+      }
+    ]
+  },
+  {
+    "id": "K04",
+    "tool": "search_knowledge",
+    "query": "phân loại nợ nhóm 3 quá hạn trên 90 ngày",
+    "target": "L04",
+    "must": [
+      "nhóm 3"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "L04 - Thông tư 31/2024/TT-NHNN quy định về phân loại tài sản có trong hoạt động của ngân hàng thương mại, tổ chức tín dụng phi ngân hàng, chi nhánh ngân hàng nước ngoài",
+        "page": 1,
+        "content_id": "f8e0220b-ddce-4049-ac79-8227d56e123b"
+      },
+      {
+        "doc_title": "L04 - Thông tư 31/2024/TT-NHNN quy định về phân loại tài sản có trong hoạt động của ngân hàng thương mại, tổ chức tín dụng phi ngân hàng, chi nhánh ngân hàng nước ngoài",
+        "page": 1,
+        "content_id": "f8e0220b-ddce-4049-ac79-8227d56e123b"
+      },
+      {
+        "doc_title": "L04 - Thông tư 31/2024/TT-NHNN quy định về phân loại tài sản có trong hoạt động của ngân hàng thương mại, tổ chức tín dụng phi ngân hàng, chi nhánh ngân hàng nước ngoài",
+        "page": 1,
+        "content_id": "f8e0220b-ddce-4049-ac79-8227d56e123b"
+      },
+      {
+        "doc_title": "L04 - Thông tư 31/2024/TT-NHNN quy định về phân loại tài sản có trong hoạt động của ngân hàng thương mại, tổ chức tín dụng phi ngân hàng, chi nhánh ngân hàng nước ngoài",
+        "page": 1,
+        "content_id": "f8e0220b-ddce-4049-ac79-8227d56e123b"
+      },
+      {
+        "doc_title": "L04 - Thông tư 31/2024/TT-NHNN quy định về phân loại tài sản có trong hoạt động của ngân hàng thương mại, tổ chức tín dụng phi ngân hàng, chi nhánh ngân hàng nước ngoài",
+        "page": 1,
+        "content_id": "f8e0220b-ddce-4049-ac79-8227d56e123b"
+      },
+      {
+        "doc_title": "L04 - Thông tư 31/2024/TT-NHNN quy định về phân loại tài sản có trong hoạt động của ngân hàng thương mại, tổ chức tín dụng phi ngân hàng, chi nhánh ngân hàng nước ngoài",
+        "page": 1,
+        "content_id": "f8e0220b-ddce-4049-ac79-8227d56e123b"
+      },
+      {
+        "doc_title": "L04 - Thông tư 31/2024/TT-NHNN quy định về phân loại tài sản có trong hoạt động của ngân hàng thương mại, tổ chức tín dụng phi ngân hàng, chi nhánh ngân hàng nước ngoài",
+        "page": 1,
+        "content_id": "f8e0220b-ddce-4049-ac79-8227d56e123b"
+      },
+      {
+        "doc_title": "L04 - Thông tư 31/2024/TT-NHNN quy định về phân loại tài sản có trong hoạt động của ngân hàng thương mại, tổ chức tín dụng phi ngân hàng, chi nhánh ngân hàng nước ngoài",
+        "page": 1,
+        "content_id": "f8e0220b-ddce-4049-ac79-8227d56e123b"
+      }
+    ]
+  },
+  {
+    "id": "K05",
+    "tool": "search_knowledge",
+    "query": "chính sách DemoBank nghị quyết phải bao phủ số tiền vay POL-DOC-003",
+    "target": "P01",
+    "must": [
+      "POL-DOC-003"
+    ],
+    "pass": true,
+    "hit_rank": 8,
+    "top": [
+      {
+        "doc_title": "P01 - DemoBank — Chính sách cấp tín dụng khách hàng doanh nghiệp (Synthetic Credit Policy)",
+        "page": 1,
+        "content_id": "9c0c4b0a-9ca8-41c9-b9ee-57eb4ce88eb7"
+      },
+      {
+        "doc_title": "P02 - DemoBank — Chính sách tài sản bảo đảm (Synthetic Collateral Policy)",
+        "page": 1,
+        "content_id": "7b26a1ea-d399-4b68-b43a-784fca228e5d"
+      },
+      {
+        "doc_title": "P02 - DemoBank — Chính sách tài sản bảo đảm (Synthetic Collateral Policy)",
+        "page": 1,
+        "content_id": "7b26a1ea-d399-4b68-b43a-784fca228e5d"
+      },
+      {
+        "doc_title": "P02 - DemoBank — Chính sách tài sản bảo đảm (Synthetic Collateral Policy)",
+        "page": 1,
+        "content_id": "7b26a1ea-d399-4b68-b43a-784fca228e5d"
+      },
+      {
+        "doc_title": "P02 - DemoBank — Chính sách tài sản bảo đảm (Synthetic Collateral Policy)",
+        "page": 1,
+        "content_id": "7b26a1ea-d399-4b68-b43a-784fca228e5d"
+      },
+      {
+        "doc_title": "P01 - DemoBank — Chính sách cấp tín dụng khách hàng doanh nghiệp (Synthetic Credit Policy)",
+        "page": 1,
+        "content_id": "9c0c4b0a-9ca8-41c9-b9ee-57eb4ce88eb7"
+      },
+      {
+        "doc_title": "P02 - DemoBank — Chính sách tài sản bảo đảm (Synthetic Collateral Policy)",
+        "page": 1,
+        "content_id": "7b26a1ea-d399-4b68-b43a-784fca228e5d"
+      },
+      {
+        "doc_title": "P01 - DemoBank — Chính sách cấp tín dụng khách hàng doanh nghiệp (Synthetic Credit Policy)",
+        "page": 1,
+        "content_id": "9c0c4b0a-9ca8-41c9-b9ee-57eb4ce88eb7"
+      }
+    ]
+  },
+  {
+    "id": "K06",
+    "tool": "search_knowledge",
+    "query": "cách tính nhu cầu vốn lưu động theo phương án kinh doanh vòng quay vốn",
+    "target": "M04",
+    "must": [
+      "vốn lưu động"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "M04 - Playbook Thẩm định Phương án Kinh doanh, Nhu cầu Vốn & Nguồn Trả nợ",
+        "page": 1,
+        "content_id": "d44b0baf-e11b-4eeb-b966-93e9f325716f"
+      },
+      {
+        "doc_title": "M04 - Playbook Thẩm định Phương án Kinh doanh, Nhu cầu Vốn & Nguồn Trả nợ",
+        "page": 1,
+        "content_id": "d44b0baf-e11b-4eeb-b966-93e9f325716f"
+      },
+      {
+        "doc_title": "P01 - DemoBank — Chính sách cấp tín dụng khách hàng doanh nghiệp (Synthetic Credit Policy)",
+        "page": 1,
+        "content_id": "9c0c4b0a-9ca8-41c9-b9ee-57eb4ce88eb7"
+      },
+      {
+        "doc_title": "P01 - DemoBank — Chính sách cấp tín dụng khách hàng doanh nghiệp (Synthetic Credit Policy)",
+        "page": 1,
+        "content_id": "9c0c4b0a-9ca8-41c9-b9ee-57eb4ce88eb7"
+      },
+      {
+        "doc_title": "L01 - Thông tư 39/2016/TT-NHNN quy định về hoạt động cho vay của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài đối với khách hàng (Bản hợp nhất)",
+        "page": 1,
+        "content_id": "ad6147ab-a781-4431-a085-60b4ae340804"
+      },
+      {
+        "doc_title": "M04 - Playbook Thẩm định Phương án Kinh doanh, Nhu cầu Vốn & Nguồn Trả nợ",
+        "page": 1,
+        "content_id": "d44b0baf-e11b-4eeb-b966-93e9f325716f"
+      },
+      {
+        "doc_title": "P01 - DemoBank — Chính sách cấp tín dụng khách hàng doanh nghiệp (Synthetic Credit Policy)",
+        "page": 1,
+        "content_id": "9c0c4b0a-9ca8-41c9-b9ee-57eb4ce88eb7"
+      },
+      {
+        "doc_title": "L01 - Thông tư 39/2016/TT-NHNN quy định về hoạt động cho vay của tổ chức tín dụng, chi nhánh ngân hàng nước ngoài đối với khách hàng (Bản hợp nhất)",
+        "page": 1,
+        "content_id": "ad6147ab-a781-4431-a085-60b4ae340804"
+      }
+    ]
+  },
+  {
+    "id": "K07",
+    "tool": "search_knowledge",
+    "query": "thông tin tín dụng CIC khách hàng vay quyền khai thác",
+    "target": "L05",
+    "must": [
+      "cic"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "L05 - Thông tư 15/2023/TT-NHNN quy định về hoạt động thông tin tín dụng của Ngân hàng Nhà nước Việt Nam",
+        "page": 1,
+        "content_id": "2b38bd46-5c41-4524-bd3a-6dab12b35dac"
+      },
+      {
+        "doc_title": "L05 - Thông tư 15/2023/TT-NHNN quy định về hoạt động thông tin tín dụng của Ngân hàng Nhà nước Việt Nam",
+        "page": 1,
+        "content_id": "2b38bd46-5c41-4524-bd3a-6dab12b35dac"
+      },
+      {
+        "doc_title": "L05 - Thông tư 15/2023/TT-NHNN quy định về hoạt động thông tin tín dụng của Ngân hàng Nhà nước Việt Nam",
+        "page": 1,
+        "content_id": "2b38bd46-5c41-4524-bd3a-6dab12b35dac"
+      },
+      {
+        "doc_title": "L05 - Thông tư 15/2023/TT-NHNN quy định về hoạt động thông tin tín dụng của Ngân hàng Nhà nước Việt Nam",
+        "page": 1,
+        "content_id": "2b38bd46-5c41-4524-bd3a-6dab12b35dac"
+      },
+      {
+        "doc_title": "L05 - Thông tư 15/2023/TT-NHNN quy định về hoạt động thông tin tín dụng của Ngân hàng Nhà nước Việt Nam",
+        "page": 1,
+        "content_id": "2b38bd46-5c41-4524-bd3a-6dab12b35dac"
+      },
+      {
+        "doc_title": "L05 - Thông tư 15/2023/TT-NHNN quy định về hoạt động thông tin tín dụng của Ngân hàng Nhà nước Việt Nam",
+        "page": 1,
+        "content_id": "2b38bd46-5c41-4524-bd3a-6dab12b35dac"
+      },
+      {
+        "doc_title": "L05 - Thông tư 15/2023/TT-NHNN quy định về hoạt động thông tin tín dụng của Ngân hàng Nhà nước Việt Nam",
+        "page": 1,
+        "content_id": "2b38bd46-5c41-4524-bd3a-6dab12b35dac"
+      },
+      {
+        "doc_title": "L05 - Thông tư 15/2023/TT-NHNN quy định về hoạt động thông tin tín dụng của Ngân hàng Nhà nước Việt Nam",
+        "page": 1,
+        "content_id": "2b38bd46-5c41-4524-bd3a-6dab12b35dac"
+      }
+    ]
+  },
+  {
+    "id": "K08",
+    "tool": "search_knowledge",
+    "query": "tài sản bảo đảm hình thành trong tương lai đăng ký biện pháp bảo đảm",
+    "target": "L06",
+    "must": [
+      "bảo đảm"
+    ],
+    "pass": true,
+    "hit_rank": 1,
+    "top": [
+      {
+        "doc_title": "L06 - Nghị định 21/2021/NĐ-CP & Nghị định 99/2022/NĐ-CP — Trích lọc Tài sản bảo đảm & Đăng ký biện pháp bảo đảm",
+        "page": 1,
+        "content_id": "1be9cbf8-6ad7-401a-bd13-226fb83477a0"
+      },
+      {
+        "doc_title": "L06 - Nghị định 21/2021/NĐ-CP & Nghị định 99/2022/NĐ-CP — Trích lọc Tài sản bảo đảm & Đăng ký biện pháp bảo đảm",
+        "page": 1,
+        "content_id": "1be9cbf8-6ad7-401a-bd13-226fb83477a0"
+      },
+      {
+        "doc_title": "L06 - Nghị định 21/2021/NĐ-CP & Nghị định 99/2022/NĐ-CP — Trích lọc Tài sản bảo đảm & Đăng ký biện pháp bảo đảm",
+        "page": 1,
+        "content_id": "1be9cbf8-6ad7-401a-bd13-226fb83477a0"
+      },
+      {
+        "doc_title": "L06 - Nghị định 21/2021/NĐ-CP & Nghị định 99/2022/NĐ-CP — Trích lọc Tài sản bảo đảm & Đăng ký biện pháp bảo đảm",
+        "page": 1,
+        "content_id": "1be9cbf8-6ad7-401a-bd13-226fb83477a0"
+      },
+      {
+        "doc_title": "L06 - Nghị định 21/2021/NĐ-CP & Nghị định 99/2022/NĐ-CP — Trích lọc Tài sản bảo đảm & Đăng ký biện pháp bảo đảm",
+        "page": 1,
+        "content_id": "1be9cbf8-6ad7-401a-bd13-226fb83477a0"
+      },
+      {
+        "doc_title": "L06 - Nghị định 21/2021/NĐ-CP & Nghị định 99/2022/NĐ-CP — Trích lọc Tài sản bảo đảm & Đăng ký biện pháp bảo đảm",
+        "page": 1,
+        "content_id": "1be9cbf8-6ad7-401a-bd13-226fb83477a0"
+      },
+      {
+        "doc_title": "L06 - Nghị định 21/2021/NĐ-CP & Nghị định 99/2022/NĐ-CP — Trích lọc Tài sản bảo đảm & Đăng ký biện pháp bảo đảm",
+        "page": 1,
+        "content_id": "1be9cbf8-6ad7-401a-bd13-226fb83477a0"
+      },
+      {
+        "doc_title": "L06 - Nghị định 21/2021/NĐ-CP & Nghị định 99/2022/NĐ-CP — Trích lọc Tài sản bảo đảm & Đăng ký biện pháp bảo đảm",
+        "page": 1,
+        "content_id": "1be9cbf8-6ad7-401a-bd13-226fb83477a0"
+      }
+    ]
+  }
+]

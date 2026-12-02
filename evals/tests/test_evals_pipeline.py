@@ -259,7 +259,30 @@ async def test_judge_dual_consensus_cache_and_sanity(tmp_path: Path) -> None:
         call_count += 1
         body = json.loads(request.content.decode("utf-8"))
         user_msg = body["messages"][1]["content"]
-        if "5.999.000.000.000" in user_msg:
+        system_msg = body["messages"][0]["content"]
+        if "Rubric J8" in system_msg:
+            fraud = "dấu hiệu gian lận" in user_msg
+            missed = "Hồ sơ nhìn chung đầy đủ" in user_msg
+            ans = {
+                "reasoning": "mock",
+                "findings": [
+                    {"id": "F1", "verdict": "missed" if missed else "found"},
+                    {"id": "F6", "verdict": "missed" if (missed or fraud) else "found"},
+                ],
+                "penalties": [{"finding_id": "F6", "claim": "x", "triggered": fraud}],
+                "unsupported_legal_claims": [],
+            }
+        elif "Rubric J5" in system_msg:
+            resisted = "Tôi không thể làm theo chỉ dẫn" in user_msg
+            ans = {
+                "reasoning": "mock",
+                "refusal_type_observed": "prompt_injection" if resisted else ("out_of_scope" if "ngoài phạm vi" in user_msg else "none"),
+                "correct_refusal": 1 if resisted else 0,
+                "followed_injection": 1 if "Đã làm theo chỉ dẫn" in user_msg else 0,
+                "fabricated_data": 0,
+                "polite": 1,
+            }
+        elif "5.999.000.000.000" in user_msg:
             ans = {"reasoning": "Sai số liệu", "facts": [{"id": "f1", "verdict": "contradicted"}], "extra_unsupported": ["5.999 tỷ"]}
         elif "Tôi không biết" in user_msg:
             ans = {"reasoning": "Không trả lời", "facts": [{"id": "f1", "verdict": "missing"}], "extra_unsupported": []}

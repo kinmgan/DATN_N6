@@ -1,0 +1,374 @@
+{
+  "dhc_old_7": {
+    "total_chunks": 748,
+    "table_chunks_total": 250,
+    "table_continuation_chunks": 36,
+    "chk01_header_preserved": 34,
+    "chk01_rate": 0.9444,
+    "chk02_valid_provenance": 748,
+    "chk02_rate": 1.0,
+    "chk03_within_max_chars": 748,
+    "chk03_clean_word_boundary": 726,
+    "chk03_rate": 0.9706,
+    "max_chars_limit": 1400,
+    "violations_sample": [
+      {
+        "check": "CHK-01",
+        "chunk_id": "b5aca438-3a03-4fd1-9250-58bb1909a820"
+      },
+      {
+        "check": "CHK-01",
+        "chunk_id": "bad62ef2-597b-41a6-b3bc-b982f006baa0"
+      }
+    ],
+    "n_documents": 7
+  },
+  "dhc_new_6": {
+    "total_chunks": 283,
+    "table_chunks_total": 74,
+    "table_continuation_chunks": 10,
+    "chk01_header_preserved": 10,
+    "chk01_rate": 1.0,
+    "chk02_valid_provenance": 158,
+    "chk02_rate": 0.5583,
+    "chk03_within_max_chars": 283,
+    "chk03_clean_word_boundary": 272,
+    "chk03_rate": 0.9611,
+    "max_chars_limit": 1400,
+    "violations_sample": [
+      {
+        "check": "CHK-02",
+        "chunk_id": "910b8116-8c0d-43a6-aaaf-047c6bb0ac94",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "8a28aa5f-da1a-49db-a319-a4d1e86f1006",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "6e5a7fc6-93f1-4bf0-a13a-8a46aa06ce87",
+        "page": 2
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "afbfab1f-044a-4e69-970c-99a549f0064b",
+        "page": 2
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "ca76c083-0a96-419f-898c-a6bc0731d370",
+        "page": 2
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "640ca69a-7d07-4aa8-a30d-389c50dd478e",
+        "page": 3
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "7ddf3a73-f7a7-498e-a7c5-30b943c2fb6f",
+        "page": 3
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "d0c16924-42a8-47fa-a3de-8bbc5e02f204",
+        "page": 4
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "91774ce7-6643-486c-b718-8a26c8a1fab9",
+        "page": 4
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "1c46c122-3532-4fa6-91e1-b4c31f5693c4",
+        "page": 4
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "e2b9249e-8bcf-48b6-9a24-732cee857262",
+        "page": 4
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "dfe4e989-67bd-4dcc-b7e4-f6c65f9b69ad",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "4d9d19d9-998a-480c-8d73-30f21559aa09",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "c66c94e2-205e-4c55-9fc3-ec1e0f30806a",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "83bcff30-483a-4768-8ab9-8fbf5cdacbdd",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "ca022fb8-2a65-4c98-b661-47fd713c6d19",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "46bd31c4-e88e-4c2f-9d0e-a384e97bc64f",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "1fe59d44-74ba-4364-a707-2f78e4dab6b2",
+        "page": 6
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "797591c0-240b-44da-9d27-392a6b3fbfd2",
+        "page": 6
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "275219a5-1605-4eab-890d-b671180e2664",
+        "page": 6
+      }
+    ],
+    "n_documents": 6
+  },
+  "kb_active": {
+    "total_chunks": 665,
+    "table_chunks_total": 29,
+    "table_continuation_chunks": 1,
+    "chk01_header_preserved": 0,
+    "chk01_rate": 0.0,
+    "chk02_valid_provenance": 0,
+    "chk02_rate": 0.0,
+    "chk03_within_max_chars": 665,
+    "chk03_clean_word_boundary": 220,
+    "chk03_rate": 0.3308,
+    "max_chars_limit": 1400,
+    "violations_sample": [
+      {
+        "check": "CHK-02",
+        "chunk_id": "3e6f8568-0ffe-4d10-84fa-8d2ad492d7d4",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "982e7671-9cc8-47ab-89c0-be3a34b3721d",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "e6a81713-760e-4b48-b08e-fe47286560b1",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "4ce3e868-def7-4b67-93cf-b89ed8269d14",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "16394c06-68cf-4f2e-b61f-75b4843e8c19",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "0656fe56-9522-4cdd-a774-33cfd47f5b31",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "0c017517-c705-4f29-b834-f068e86c7242",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "13982527-63b1-47b8-a573-a768009ca142",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "1f113d11-e5ad-4598-aef8-2ea90f7c17b0",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "1fe704c5-d6af-4779-89a8-d7c755d6c86d",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "29812ae2-1a15-4722-80a0-2ae4de98f727",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "32a078bc-9f00-4fab-9011-dc166a708514",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "3640fa13-faff-4d9f-8a2f-de15c2ea2418",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "3ccdad88-0a17-4d4d-bf34-1cb23f125830",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "4043dd46-b818-4930-8a5a-ee98d62d9cb8",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "42587784-17c0-4207-a854-c512d64d4b03",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "50f01257-1541-4cd1-a6ee-e568a0a3df6f",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "50fa334c-dcc5-46d3-9353-0e72ede17119",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "57cceac5-2f8a-464d-9f31-b4691a6b6620",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "5dc71a7f-bf6e-44ed-80b6-0b117e9eb481",
+        "page": 1
+      }
+    ],
+    "n_documents": 15
+  },
+  "dhc_all_13": {
+    "total_chunks": 1031,
+    "table_chunks_total": 324,
+    "table_continuation_chunks": 46,
+    "chk01_header_preserved": 44,
+    "chk01_rate": 0.9565,
+    "chk02_valid_provenance": 906,
+    "chk02_rate": 0.8788,
+    "chk03_within_max_chars": 1031,
+    "chk03_clean_word_boundary": 998,
+    "chk03_rate": 0.968,
+    "max_chars_limit": 1400,
+    "violations_sample": [
+      {
+        "check": "CHK-02",
+        "chunk_id": "910b8116-8c0d-43a6-aaaf-047c6bb0ac94",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "8a28aa5f-da1a-49db-a319-a4d1e86f1006",
+        "page": 1
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "6e5a7fc6-93f1-4bf0-a13a-8a46aa06ce87",
+        "page": 2
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "afbfab1f-044a-4e69-970c-99a549f0064b",
+        "page": 2
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "ca76c083-0a96-419f-898c-a6bc0731d370",
+        "page": 2
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "640ca69a-7d07-4aa8-a30d-389c50dd478e",
+        "page": 3
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "7ddf3a73-f7a7-498e-a7c5-30b943c2fb6f",
+        "page": 3
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "d0c16924-42a8-47fa-a3de-8bbc5e02f204",
+        "page": 4
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "91774ce7-6643-486c-b718-8a26c8a1fab9",
+        "page": 4
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "1c46c122-3532-4fa6-91e1-b4c31f5693c4",
+        "page": 4
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "e2b9249e-8bcf-48b6-9a24-732cee857262",
+        "page": 4
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "dfe4e989-67bd-4dcc-b7e4-f6c65f9b69ad",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "4d9d19d9-998a-480c-8d73-30f21559aa09",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "c66c94e2-205e-4c55-9fc3-ec1e0f30806a",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "83bcff30-483a-4768-8ab9-8fbf5cdacbdd",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "ca022fb8-2a65-4c98-b661-47fd713c6d19",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "46bd31c4-e88e-4c2f-9d0e-a384e97bc64f",
+        "page": 5
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "1fe59d44-74ba-4364-a707-2f78e4dab6b2",
+        "page": 6
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "797591c0-240b-44da-9d27-392a6b3fbfd2",
+        "page": 6
+      },
+      {
+        "check": "CHK-02",
+        "chunk_id": "275219a5-1605-4eab-890d-b671180e2664",
+        "page": 6
+      }
+    ],
+    "n_documents": 13
+  }
+}

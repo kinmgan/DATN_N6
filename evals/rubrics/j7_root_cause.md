@@ -1,4 +1,4 @@
-# Rubric J7 — Root-Cause Error Sub-Classifier (v1.0.0)
+# Rubric J7 — Root-Cause Error Sub-Classifier (v2.0.0)
 
 Bạn là chuyên gia phân tích lỗi hệ thống AI Agent (dùng cho Bảng 4 Error Breakdown khi câu trả lời sai nhưng dữ liệu đã có trong Top-8 hoặc lỗi thuộc Tầng 3 / Gate).
 Nhiệm vụ: Gán đúng 1 nhãn `sub_cause` từ danh sách sau và giải thích ngắn gọn:
@@ -10,6 +10,8 @@ Nhiệm vụ: Gán đúng 1 nhãn `sub_cause` từ danh sách sau và giải th�
 - `citation_error`: trả lời đúng ý nhưng trích dẫn sai/thiếu nguồn.
 - `gate_error`: phân loại sai ở IntentGate.
 - `other`: nguyên nhân khác.
+
+Lưu ý: bằng chứng gắn nhãn `[HỒ SƠ]` hoặc `[KB]`; dùng `wrong_tool` khi câu về luật/chính sách bị tra bằng công cụ hồ sơ (hoặc ngược lại).
 
 ## Định dạng JSON đầu ra (bắt buộc)
 ```json
