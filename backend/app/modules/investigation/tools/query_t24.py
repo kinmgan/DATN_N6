@@ -6,17 +6,21 @@ import uuid
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from datetime import date
-from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ExternalSourceError
 from app.infrastructure.database import session_scope
 from app.infrastructure.external import ExternalGateway, get_external_gateway
 from app.modules.credit.models import Company, CreditApplication
-from app.modules.external_query.services.external_query_service import ExternalQueryService
+from app.modules.external_query.services.external_query_service import (
+    ExternalQueryService,
+    _to_decimal,
+)
+from app.modules.external_query.services.external_query_service import (
+    _summarize_t24_accounts as _summarize_t24_accounts,  # noqa: F401 - alias giữ tương thích
+)
 from app.modules.investigation.tools.base_tool import BaseTool, ToolResult
 from app.modules.workspace.models import Workspace
 
@@ -36,67 +40,23 @@ def _parse_iso_date(raw_val: Any, field_name: str) -> tuple[date | None, str | N
         return None, f"Tham số '{field_name}' không đúng định dạng YYYY-MM-DD: '{cleaned}'."
 
 
-def _to_decimal(val: Any) -> Decimal:
-    """Chuyển đổi giá trị số sang `Decimal` an toàn."""
-    if val is None:
-        return Decimal("0")
-    try:
-        return Decimal(str(val))
-    except (InvalidOperation, TypeError, ValueError):
-        return Decimal("0")
-
-
-def _summarize_t24_accounts(
-    cif_code: str,
-    accounts_list: list[dict[str, Any]],
-) -> tuple[dict[str, Any], str]:
-    """Tổng hợp số dư, tổng giao dịch CREDIT/DEBIT và tạo `summary_quote` cho trích dẫn T24."""
-    total_balance = Decimal("0")
-    total_credit_tx = Decimal("0")
-    total_debit_tx = Decimal("0")
-    tx_count = 0
-
-    for acc in accounts_list:
-        total_balance += _to_decimal(acc.get("balance"))
-        for tx in acc.get("transactions") or []:
-            if not isinstance(tx, dict):
-                continue
-            tx_count += 1
-            amt = _to_decimal(tx.get("amount"))
-            direction = str(tx.get("direction") or "").strip().upper()
-            if direction == "CREDIT":
-                total_credit_tx += amt
-            elif direction == "DEBIT":
-                total_debit_tx += amt
-
-    summary = {
-        "account_count": len(accounts_list),
-        "total_balance": str(total_balance),
-        "total_credit_transactions": str(total_credit_tx),
-        "total_debit_transactions": str(total_debit_tx),
-        "transaction_count": tx_count,
-    }
-
+def _build_t24_summary_quote(cif_code: str, accounts_list: list[dict[str, Any]], summary: dict[str, Any]) -> str:
+    """Tạo `summary_quote` cho trích dẫn T24 từ danh sách tài khoản và summary (đã lọc ngày)."""
     if not accounts_list:
-        quote = f"Dữ liệu Core Banking T24 (CIF {cif_code}): Không tìm thấy tài khoản thanh toán/tiền gửi."
-    else:
-        parts = [
-            f"{len(accounts_list)} tài khoản",
-            f"Tổng số dư {int(total_balance):,} VND",
-        ]
-        first_acc = accounts_list[0]
-        if first_acc.get("credit_turnover_12m") is not None:
-            ct_12m = _to_decimal(first_acc.get("credit_turnover_12m"))
-            parts.append(f"Doanh số ghi Có 12T {int(ct_12m):,} VND")
-        elif total_credit_tx > 0:
-            parts.append(f"Tổng phát sinh Có {int(total_credit_tx):,} VND")
+        return f"Dữ liệu Core Banking T24 (CIF {cif_code}): Không tìm thấy tài khoản thanh toán/tiền gửi."
 
-        if first_acc.get("overdue_days") is not None:
-            parts.append(f"Số ngày quá hạn {first_acc.get('overdue_days')}")
-
-        quote = f"Dữ liệu Core Banking T24 (CIF {cif_code}): {', '.join(parts)}."
-
-    return summary, quote
+    total_balance = _to_decimal(summary.get("total_balance"))
+    total_credit_tx = _to_decimal(summary.get("total_credit_transactions"))
+    parts = [f"{len(accounts_list)} tài khoản", f"Tổng số dư {int(total_balance):,} VND"]
+    first_acc = accounts_list[0]
+    if first_acc.get("credit_turnover_12m") is not None:
+        ct_12m = _to_decimal(first_acc.get("credit_turnover_12m"))
+        parts.append(f"Doanh số ghi Có 12T {int(ct_12m):,} VND")
+    elif total_credit_tx > 0:
+        parts.append(f"Tổng phát sinh Có {int(total_credit_tx):,} VND")
+    if first_acc.get("overdue_days") is not None:
+        parts.append(f"Số ngày quá hạn {first_acc.get('overdue_days')}")
+    return f"Dữ liệu Core Banking T24 (CIF {cif_code}): {', '.join(parts)}."
 
 
 class QueryT24Tool(BaseTool):
@@ -209,26 +169,17 @@ class QueryT24Tool(BaseTool):
                 )
 
             lookup_cif = company_cif
-            gateway = self._get_gateway()
+            service = ExternalQueryService(session, gateway=self._get_gateway())
 
             try:
-                accounts = await gateway.t24.get_accounts(lookup_cif, start=start_dt, end=end_dt)
-            except (ExternalSourceError, Exception) as exc:
-                error_payload = {"error": str(exc), "cif_code": lookup_cif}
-                if self.run_id is not None:
-                    try:
-                        await ExternalQueryService(session, gateway=gateway).record_query(
-                            workspace_id=self.workspace_id,
-                            system_code="T24",
-                            lookup_key=lookup_cif,
-                            run_id=self.run_id,
-                            response_result=error_payload,
-                            response_status="FAILED",
-                            start_date=start_dt,
-                            end_date=end_dt,
-                        )
-                    except Exception:
-                        pass
+                result = await service.get_or_fetch_t24_for_agent(
+                    workspace_id=self.workspace_id,
+                    lookup_cif=lookup_cif,
+                    run_id=self.run_id,
+                    start_date=start_dt,
+                    end_date=end_dt,
+                )
+            except Exception as exc:  # noqa: BLE001 - mọi lỗi Gateway/DB đều trả về cho LLM dạng lỗi tool
                 return ToolResult(
                     content={
                         "error": f"Không thể truy vấn hệ thống Core Banking T24: {exc}",
@@ -238,30 +189,8 @@ class QueryT24Tool(BaseTool):
                     is_error=True,
                 )
 
-            accounts_list = [acc.model_dump(mode="json") for acc in (accounts or [])]
-            summary_stats, summary_quote = _summarize_t24_accounts(lookup_cif, accounts_list)
-            accounts_payload = {
-                "cif_code": lookup_cif,
-                "accounts": accounts_list,
-                "summary": summary_stats,
-            }
-
-            record_id: uuid.UUID
-            if self.run_id is not None:
-                record = await ExternalQueryService(session, gateway=gateway).record_query(
-                    workspace_id=self.workspace_id,
-                    system_code="T24",
-                    lookup_key=lookup_cif,
-                    run_id=self.run_id,
-                    response_result=accounts_payload,
-                    response_status="SUCCESS",
-                    start_date=start_dt,
-                    end_date=end_dt,
-                )
-                record_id = record.record_id or uuid.uuid4()
-            else:
-                record_id = uuid.uuid4()
-
+            record_id = result.record_id
+            summary_quote = _build_t24_summary_quote(lookup_cif, result.accounts, result.summary)
             sources = [
                 {
                     "external_query_record_id": str(record_id),
@@ -269,7 +198,7 @@ class QueryT24Tool(BaseTool):
                     "system_code": "T24",
                     "lookup_key": lookup_cif,
                     "summary_quote": summary_quote,
-                    "response_status": "SUCCESS",
+                    "response_status": result.response_status,
                 }
             ]
 
@@ -279,10 +208,12 @@ class QueryT24Tool(BaseTool):
                     "system_code": "T24",
                     "cif_code": lookup_cif,
                     "company_name": company.company_name,
+                    "is_cached": result.is_cached,
+                    "queried_at": result.queried_at.isoformat(),
                     "start_date": start_dt.isoformat() if start_dt else None,
                     "end_date": end_dt.isoformat() if end_dt else None,
-                    "summary": summary_stats,
-                    "accounts": accounts_list,
+                    "summary": result.summary,
+                    "accounts": result.accounts,
                 },
                 sources=sources,
             )

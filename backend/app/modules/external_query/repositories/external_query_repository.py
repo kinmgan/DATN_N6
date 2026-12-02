@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Row, func, select
@@ -59,6 +59,48 @@ class ExternalQueryRecordRepository(BaseRepository[ExternalQueryRecord]):
             stmt = stmt.where(ExternalQueryRecord.queried_at < until)
         stmt = stmt.order_by(ExternalQueryRecord.queried_at.desc()).offset(offset).limit(limit)
         return list((await self.session.scalars(stmt)).all())
+
+    async def get_latest_usable_record(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        system_code: str,
+        lookup_key: str,
+        full_snapshot_only: bool = False,
+        exact_range: tuple[date, date] | None = None,
+    ) -> ExternalQueryRecord | None:
+        """Bản ghi snapshot khả dụng mới nhất (SUCCESS/NOT_FOUND) của workspace cho 1 nguồn + khóa tra cứu.
+
+        FAILED/TIMEOUT không bao giờ được dùng làm cache. `full_snapshot_only=True` (T24) chỉ lấy
+        bản ghi không có khoảng ngày (start_date/end_date đều NULL). `exact_range` (fallback cho bản ghi
+        cũ) chỉ lấy bản ghi có đúng khoảng ngày đó.
+        """
+        stmt = (
+            select(ExternalQueryRecord)
+            .join(
+                ExternalSourceSystem,
+                ExternalSourceSystem.external_source_system_id == ExternalQueryRecord.external_source_system_id,
+            )
+            .where(
+                ExternalSourceSystem.system_code == system_code.upper(),
+                ExternalQueryRecord.workspace_id == workspace_id,
+                ExternalQueryRecord.lookup_key == lookup_key,
+                ExternalQueryRecord.response_status.in_(("SUCCESS", "NOT_FOUND")),
+            )
+        )
+        if full_snapshot_only:
+            stmt = stmt.where(
+                ExternalQueryRecord.start_date.is_(None),
+                ExternalQueryRecord.end_date.is_(None),
+            )
+        if exact_range is not None:
+            stmt = stmt.where(
+                ExternalQueryRecord.start_date == exact_range[0],
+                ExternalQueryRecord.end_date == exact_range[1],
+            )
+        stmt = stmt.order_by(ExternalQueryRecord.queried_at.desc()).limit(1)
+        row = await self.session.scalar(stmt)
+        return row if isinstance(row, ExternalQueryRecord) else None
 
     async def update(self, *a, **k):  # type: ignore[override]
         raise NotImplementedError("external_query_records là append-only")

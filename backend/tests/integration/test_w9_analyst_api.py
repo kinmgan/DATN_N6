@@ -703,8 +703,9 @@ async def test_uc05a_uc07_direct_external_queries_cic_t24_audit_and_idor(
     assert db_t24_1.user_id == a1_id
     assert db_t24_1.run_id is None
     assert db_t24_1.lookup_key == "CIF000001"
-    assert db_t24_1.start_date == date(2025, 1, 1)
-    assert db_t24_1.end_date == date(2025, 12, 31)
+    # Snapshot full: khoảng ngày chỉ lọc in-memory, không lưu vào bản ghi
+    assert db_t24_1.start_date is None
+    assert db_t24_1.end_date is None
 
     # Lệch CIF -> 200 OK kèm identity_mismatch_warning=True
     r_t24_mismatch = await client.post(

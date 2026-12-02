@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import logging
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
@@ -22,6 +24,7 @@ from app.modules.external_query.dtos.external_query import (
     DirectT24QueryOut,
     ExternalQueryRecordDetailOut,
     WorkspaceExternalContextOut,
+    WorkspaceLatestExternalQueriesOut,
 )
 from app.modules.external_query.models import ExternalQueryRecord, ExternalSourceSystem
 from app.modules.external_query.repositories.external_query_repository import (
@@ -79,6 +82,80 @@ def _summarize_t24_accounts(accounts_list: list[dict[str, Any]]) -> dict[str, An
     if has_turnover_12m:
         summary["credit_turnover_12m"] = str(credit_turnover_12m)
     return summary
+
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class AgentCicResult:
+    """Kết quả CIC cho AI Agent: `payload` là báo cáo (hoặc `{"found": False, ...}`)."""
+
+    record_id: uuid.UUID
+    payload: dict[str, Any]
+    queried_at: datetime
+    response_status: str
+    is_cached: bool
+
+
+@dataclass(frozen=True)
+class AgentT24Result:
+    """Kết quả T24 cho AI Agent: `accounts`/`summary` đã lọc theo khoảng ngày yêu cầu."""
+
+    record_id: uuid.UUID
+    accounts: list[dict[str, Any]]
+    summary: dict[str, Any]
+    queried_at: datetime
+    response_status: str
+    is_cached: bool
+
+
+def _parse_tx_date(tx: dict[str, Any]) -> date | None:
+    raw = tx.get("date") or tx.get("booking_date") or tx.get("transaction_date")
+    if raw is None:
+        return None
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, date):
+        return raw
+    try:
+        return date.fromisoformat(str(raw).strip()[:10])
+    except ValueError:
+        return None
+
+
+def _filter_t24_accounts_by_date(
+    accounts_list: list[dict[str, Any]],
+    start_date: date | None,
+    end_date: date | None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Lọc `transactions[]` của từng tài khoản theo [start_date, end_date] (inclusive) rồi tính lại summary.
+
+    Không có khoảng ngày -> trả bản sao nguyên vẹn. Giao dịch không parse được ngày bị loại khi có lọc.
+    Metadata tài khoản (số dư, credit_turnover_12m, overdue_days...) được giữ nguyên.
+    """
+    if start_date is None and end_date is None:
+        copied = [
+            {**acc, "transactions": list(acc["transactions"])} if isinstance(acc.get("transactions"), list) else dict(acc)
+            for acc in accounts_list
+        ]
+        return copied, _summarize_t24_accounts(copied)
+
+    filtered: list[dict[str, Any]] = []
+    for acc in accounts_list:
+        new_acc = dict(acc)
+        kept: list[Any] = []
+        for tx in acc.get("transactions") or []:
+            if not isinstance(tx, dict):
+                continue
+            tx_date = _parse_tx_date(tx)
+            if tx_date is None:
+                continue
+            if (start_date is None or tx_date >= start_date) and (end_date is None or tx_date <= end_date):
+                kept.append(tx)
+        new_acc["transactions"] = kept
+        filtered.append(new_acc)
+    return filtered, _summarize_t24_accounts(filtered)
 
 
 class ExternalQueryService:
@@ -155,49 +232,227 @@ class ExternalQueryService:
             facility_type=app.facility_type,
         )
 
-    async def query_cic_direct(
+    # ------------------------------------------------------------------
+    # Helper dùng chung (đọc/ghi snapshot, cảnh báo lệch định danh)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _cic_identity_check(
+        lookup_tax: str,
+        ctx: WorkspaceExternalContextOut,
+        report_dict: dict[str, Any] | None,
+    ) -> tuple[bool, str | None]:
+        """UC-05a: đối chiếu MST tra cứu / MST + tên trên báo cáo CIC với hồ sơ vay."""
+        ws_tax = (ctx.tax_code or "").strip()
+        report_company_name = str(report_dict.get("company_name") or "").strip() if report_dict else ""
+        report_tax_code = str(report_dict.get("tax_code") or "").strip() if report_dict else ""
+
+        if lookup_tax != ws_tax or (report_tax_code and report_tax_code != ws_tax):
+            return True, (
+                f"Cảnh báo chưa xác minh định danh: Mã số thuế tra cứu ({lookup_tax}) "
+                f"không khớp với MST doanh nghiệp trong hồ sơ vay hiện tại ({ws_tax} - {ctx.company_name})."
+            )
+        if (
+            report_company_name
+            and ctx.company_name
+            and report_company_name.casefold() != ctx.company_name.strip().casefold()
+        ):
+            return True, (
+                f"Cảnh báo chưa xác minh định danh: Tên doanh nghiệp trên báo cáo CIC ({report_company_name}) "
+                f"không khớp với tên doanh nghiệp trong hồ sơ vay hiện tại ({ctx.company_name})."
+            )
+        return False, None
+
+    @staticmethod
+    def _t24_identity_check(
+        lookup_cif: str, ctx: WorkspaceExternalContextOut
+    ) -> tuple[bool, str | None]:
+        ws_cif = (ctx.cif_code or "").strip() or None
+        if ws_cif and lookup_cif != ws_cif:
+            return True, (
+                f"Cảnh báo chưa xác minh định danh: Mã CIF tra cứu ({lookup_cif}) "
+                f"không khớp với mã CIF của doanh nghiệp trong hồ sơ vay hiện tại ({ws_cif} - {ctx.company_name})."
+            )
+        return False, None
+
+    @staticmethod
+    def _error_status(exc: Exception) -> str:
+        return "TIMEOUT" if "timeout" in str(exc).lower() or isinstance(exc, CircuitOpenError) else "FAILED"
+
+    async def _persist_snapshot(
         self,
         *,
         workspace_id: uuid.UUID,
-        user_id: uuid.UUID,
-        requested_tax_code: str | None = None,
-    ) -> DirectCicQueryOut:
-        """UC-05a: Chuyên viên tra cứu trực tiếp báo cáo tín dụng CIC theo MST.
-        - Nếu không truyền `requested_tax_code`, mặc định dùng `tax_code` của doanh nghiệp trong Workspace.
-        - Nếu MST tra cứu khác `ctx.tax_code` hoặc `company_name` trong báo cáo CIC lệch so với hồ sơ,
-          gắn cờ `identity_mismatch_warning = True` kèm `warning_message`.
-        - Mọi lần gọi đều ghi `ExternalQueryRecord` bất biến với `user_id` (`run_id = None`).
-        """
-        ctx = await self.get_workspace_context(workspace_id)
-        lookup_tax = (requested_tax_code or ctx.tax_code or "").strip()
-        if not lookup_tax:
-            raise BadRequestError("Vui lòng cung cấp Mã số thuế (tax_code) để tra cứu CIC.")
+        system_code: str,
+        lookup_key: str,
+        user_id: uuid.UUID | None,
+        run_id: uuid.UUID | None,
+        response_result: Any,
+        response_status: str,
+    ) -> ExternalQueryRecord:
+        """Ghi snapshot. Không có actor (user_id=run_id=None, ví dụ Agent chạy không có run) thì trả bản ghi
+        tạm KHÔNG lưu DB (giữ hành vi cũ của tool: record_id ngẫu nhiên, không có dòng audit)."""
+        if user_id is None and run_id is None:
+            return ExternalQueryRecord(
+                record_id=uuid.uuid4(),
+                workspace_id=workspace_id,
+                lookup_key=lookup_key,
+                response_result=response_result,
+                response_status=response_status,
+                queried_at=datetime.now(UTC),
+            )
+        return await self.record_query(
+            workspace_id=workspace_id,
+            system_code=system_code,
+            lookup_key=lookup_key,
+            user_id=user_id,
+            run_id=run_id,
+            response_result=response_result,
+            response_status=response_status,
+        )
 
+    async def _record_failure(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        system_code: str,
+        lookup_key: str,
+        user_id: uuid.UUID | None,
+        run_id: uuid.UUID | None,
+        payload: dict[str, Any],
+        status: str,
+    ) -> None:
+        """Ghi dòng FAILED/TIMEOUT. Đường Agent (user_id=None) ghi best-effort, không làm hỏng lỗi gốc."""
+        if user_id is None and run_id is None:
+            return
+        try:
+            await self.record_query(
+                workspace_id=workspace_id,
+                system_code=system_code,
+                lookup_key=lookup_key,
+                user_id=user_id,
+                run_id=run_id,
+                response_result=payload,
+                response_status=status,
+            )
+        except Exception:
+            if user_id is not None:
+                raise
+
+    def _build_cic_out_from_record(
+        self,
+        record: ExternalQueryRecord,
+        ctx: WorkspaceExternalContextOut,
+        *,
+        is_cached: bool = True,
+    ) -> DirectCicQueryOut:
+        payload = dict(record.response_result) if isinstance(record.response_result, dict) else {}
+        payload.pop("identity_mismatch_warning", None)
+        payload.pop("warning_message", None)
+        report_dict = payload if record.response_status == "SUCCESS" and payload else None
+        mismatch, warning = self._cic_identity_check(record.lookup_key, ctx, report_dict)
+        return DirectCicQueryOut(
+            record_id=record.record_id,
+            workspace_id=record.workspace_id,
+            system_code="CIC",
+            lookup_key=record.lookup_key,
+            workspace_tax_code=(ctx.tax_code or "").strip(),
+            workspace_company_name=ctx.company_name,
+            queried_at=record.queried_at or datetime.now(UTC),
+            response_status=record.response_status or "SUCCESS",
+            identity_mismatch_warning=mismatch,
+            warning_message=warning,
+            report=report_dict,
+            is_cached=is_cached,
+        )
+
+    def _build_t24_out_from_record(
+        self,
+        record: ExternalQueryRecord,
+        ctx: WorkspaceExternalContextOut,
+        *,
+        start_date: date | None,
+        end_date: date | None,
+        is_cached: bool = True,
+    ) -> DirectT24QueryOut:
+        payload = record.response_result if isinstance(record.response_result, dict) else {}
+        accounts_all = [a for a in (payload.get("accounts") or []) if isinstance(a, dict)]
+        accounts_list, summary = _filter_t24_accounts_by_date(accounts_all, start_date, end_date)
+        mismatch, warning = self._t24_identity_check(record.lookup_key, ctx)
+        return DirectT24QueryOut(
+            record_id=record.record_id or uuid.uuid4(),
+            workspace_id=record.workspace_id,
+            system_code="T24",
+            lookup_key=record.lookup_key,
+            workspace_cif_code=(ctx.cif_code or "").strip() or None,
+            workspace_company_name=ctx.company_name,
+            start_date=start_date,
+            end_date=end_date,
+            queried_at=record.queried_at or datetime.now(UTC),
+            response_status=record.response_status or "SUCCESS",
+            identity_mismatch_warning=mismatch,
+            warning_message=warning,
+            summary=summary,
+            accounts=accounts_list,
+            is_cached=is_cached,
+        )
+
+    async def _find_t24_cached(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        lookup_cif: str,
+        start_date: date | None,
+        end_date: date | None,
+    ) -> ExternalQueryRecord | None:
+        """Ưu tiên bản full snapshot; fallback bản ghi cũ (trước khi có cache) khớp đúng khoảng ngày."""
+        cached = await self.records.get_latest_usable_record(
+            workspace_id=workspace_id,
+            system_code="T24",
+            lookup_key=lookup_cif,
+            full_snapshot_only=True,
+        )
+        if cached is None and start_date is not None and end_date is not None:
+            cached = await self.records.get_latest_usable_record(
+                workspace_id=workspace_id,
+                system_code="T24",
+                lookup_key=lookup_cif,
+                exact_range=(start_date, end_date),
+            )
+        return cached
+
+    async def _fetch_cic_live(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        lookup_tax: str,
+        ctx: WorkspaceExternalContextOut,
+        user_id: uuid.UUID | None,
+        run_id: uuid.UUID | None,
+    ) -> tuple[ExternalQueryRecord, DirectCicQueryOut]:
+        """Gọi Gateway CIC thật, ghi bản ghi (actor = user_id hoặc run_id) và dựng DTO (is_cached=False)."""
         try:
             report_obj = await self.gateway.cic.get_credit_report(lookup_tax)
         except ExternalSourceError as exc:
-            err_status = (
-                "TIMEOUT"
-                if "timeout" in str(exc).lower() or isinstance(exc, CircuitOpenError)
-                else "FAILED"
-            )
-            await self.record_query(
+            await self._record_failure(
                 workspace_id=workspace_id,
                 system_code="CIC",
                 lookup_key=lookup_tax,
                 user_id=user_id,
-                response_result={"error": str(exc), "tax_code": lookup_tax},
-                response_status=err_status,
+                run_id=run_id,
+                payload={"error": str(exc), "tax_code": lookup_tax},
+                status=self._error_status(exc),
             )
             raise
         except Exception as exc:
-            await self.record_query(
+            await self._record_failure(
                 workspace_id=workspace_id,
                 system_code="CIC",
                 lookup_key=lookup_tax,
                 user_id=user_id,
-                response_result={"error": str(exc), "tax_code": lookup_tax},
-                response_status="FAILED",
+                run_id=run_id,
+                payload={"error": str(exc), "tax_code": lookup_tax},
+                status="FAILED",
             )
             raise ExternalSourceError("CIC", f"Không thể truy vấn hệ thống CIC: {exc}") from exc
 
@@ -212,64 +467,149 @@ class ExternalQueryService:
         else:
             response_status = "NOT_FOUND"
 
-        identity_mismatch_warning = False
-        warning_message: str | None = None
-        ws_tax = (ctx.tax_code or "").strip()
-        report_company_name = (
-            str(report_dict.get("company_name") or "").strip() if report_dict else ""
-        )
-        report_tax_code = (
-            str(report_dict.get("tax_code") or "").strip() if report_dict else ""
-        )
-
-        if lookup_tax != ws_tax or (report_tax_code and report_tax_code != ws_tax):
-            identity_mismatch_warning = True
-            warning_message = (
-                f"Cảnh báo chưa xác minh định danh: Mã số thuế tra cứu ({lookup_tax}) "
-                f"không khớp với MST doanh nghiệp trong hồ sơ vay hiện tại ({ws_tax} - {ctx.company_name})."
-            )
-        elif (
-            report_company_name
-            and ctx.company_name
-            and report_company_name.casefold() != ctx.company_name.strip().casefold()
-        ):
-            identity_mismatch_warning = True
-            warning_message = (
-                f"Cảnh báo chưa xác minh định danh: Tên doanh nghiệp trên báo cáo CIC ({report_company_name}) "
-                f"không khớp với tên doanh nghiệp trong hồ sơ vay hiện tại ({ctx.company_name})."
-            )
-
+        mismatch, warning = self._cic_identity_check(lookup_tax, ctx, report_dict)
         stored_payload: dict[str, Any] = (
-            dict(report_dict)
-            if report_dict is not None
-            else {"found": False, "tax_code": lookup_tax}
+            dict(report_dict) if report_dict is not None else {"found": False, "tax_code": lookup_tax}
         )
-        if identity_mismatch_warning:
+        if mismatch:
             stored_payload["identity_mismatch_warning"] = True
-            stored_payload["warning_message"] = warning_message
+            stored_payload["warning_message"] = warning
 
-        record = await self.record_query(
+        record = await self._persist_snapshot(
             workspace_id=workspace_id,
             system_code="CIC",
             lookup_key=lookup_tax,
             user_id=user_id,
+            run_id=run_id,
             response_result=stored_payload,
             response_status=response_status,
         )
-
-        return DirectCicQueryOut(
+        out = DirectCicQueryOut(
             record_id=record.record_id or uuid.uuid4(),
             workspace_id=workspace_id,
             system_code="CIC",
             lookup_key=lookup_tax,
-            workspace_tax_code=ws_tax,
+            workspace_tax_code=(ctx.tax_code or "").strip(),
             workspace_company_name=ctx.company_name,
             queried_at=record.queried_at or datetime.now(UTC),
             response_status=response_status,
-            identity_mismatch_warning=identity_mismatch_warning,
-            warning_message=warning_message,
+            identity_mismatch_warning=mismatch,
+            warning_message=warning,
             report=report_dict,
+            is_cached=False,
         )
+        return record, out
+
+    async def _fetch_t24_live(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        lookup_cif: str,
+        ctx: WorkspaceExternalContextOut,
+        start_date: date | None,
+        end_date: date | None,
+        user_id: uuid.UUID | None,
+        run_id: uuid.UUID | None,
+    ) -> tuple[ExternalQueryRecord, DirectT24QueryOut]:
+        """Gọi Gateway T24 thật, LUÔN lấy & lưu full snapshot (start=None, end=None); sau đó lọc ngày
+        in-memory để trả về đúng khoảng yêu cầu (is_cached=False)."""
+        try:
+            accounts_raw = await self.gateway.t24.get_accounts(lookup_cif, start=None, end=None)
+        except ExternalSourceError as exc:
+            await self._record_failure(
+                workspace_id=workspace_id,
+                system_code="T24",
+                lookup_key=lookup_cif,
+                user_id=user_id,
+                run_id=run_id,
+                payload={"error": str(exc), "cif_code": lookup_cif},
+                status=self._error_status(exc),
+            )
+            raise
+        except Exception as exc:
+            await self._record_failure(
+                workspace_id=workspace_id,
+                system_code="T24",
+                lookup_key=lookup_cif,
+                user_id=user_id,
+                run_id=run_id,
+                payload={"error": str(exc), "cif_code": lookup_cif},
+                status="FAILED",
+            )
+            raise ExternalSourceError(
+                "T24", f"Không thể truy vấn hệ thống Core Banking T24: {exc}"
+            ) from exc
+
+        full_accounts: list[dict[str, Any]] = [
+            acc.model_dump(mode="json") if hasattr(acc, "model_dump") else dict(acc)
+            for acc in (accounts_raw or [])
+        ]
+        full_summary = _summarize_t24_accounts(full_accounts)
+        response_status = "SUCCESS" if full_accounts else "NOT_FOUND"
+        mismatch, warning = self._t24_identity_check(lookup_cif, ctx)
+
+        stored_payload: dict[str, Any] = {
+            "cif_code": lookup_cif,
+            "summary": full_summary,
+            "accounts": full_accounts,
+        }
+        if mismatch:
+            stored_payload["identity_mismatch_warning"] = True
+            stored_payload["warning_message"] = warning
+
+        record = await self._persist_snapshot(
+            workspace_id=workspace_id,
+            system_code="T24",
+            lookup_key=lookup_cif,
+            user_id=user_id,
+            run_id=run_id,
+            response_result=stored_payload,
+            response_status=response_status,
+        )
+        out = self._build_t24_out_from_record(
+            record, ctx, start_date=start_date, end_date=end_date, is_cached=False
+        )
+        return record, out
+
+    # ------------------------------------------------------------------
+    # API Chuyên viên (Cache-First + force_refresh)
+    # ------------------------------------------------------------------
+
+    async def query_cic_direct(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        user_id: uuid.UUID,
+        requested_tax_code: str | None = None,
+        force_refresh: bool = False,
+    ) -> DirectCicQueryOut:
+        """UC-05a: Chuyên viên tra cứu trực tiếp báo cáo tín dụng CIC theo MST.
+        - Không truyền `requested_tax_code` -> dùng `tax_code` của doanh nghiệp trong Workspace.
+        - `force_refresh=False`: ưu tiên bản snapshot SUCCESS/NOT_FOUND mới nhất trong DB (không gọi Gateway,
+          không ghi dòng mới). Chỉ gọi live khi chưa có snapshot.
+        - `force_refresh=True`: gọi live CIC và ghi `ExternalQueryRecord` mới (`user_id`, `run_id = None`).
+        - Lệch MST/tên so với hồ sơ -> `identity_mismatch_warning = True`.
+        """
+        ctx = await self.get_workspace_context(workspace_id)
+        lookup_tax = (requested_tax_code or ctx.tax_code or "").strip()
+        if not lookup_tax:
+            raise BadRequestError("Vui lòng cung cấp Mã số thuế (tax_code) để tra cứu CIC.")
+
+        if not force_refresh:
+            cached = await self.records.get_latest_usable_record(
+                workspace_id=workspace_id, system_code="CIC", lookup_key=lookup_tax
+            )
+            if cached is not None:
+                return self._build_cic_out_from_record(cached, ctx, is_cached=True)
+
+        _, out = await self._fetch_cic_live(
+            workspace_id=workspace_id,
+            lookup_tax=lookup_tax,
+            ctx=ctx,
+            user_id=user_id,
+            run_id=None,
+        )
+        return out
 
     async def query_t24_direct(
         self,
@@ -279,11 +619,13 @@ class ExternalQueryService:
         requested_cif: str | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
+        force_refresh: bool = False,
     ) -> DirectT24QueryOut:
-        """UC-05a: Chuyên viên tra cứu trực tiếp dữ liệu Core Banking T24 theo mã CIF và khoảng thời gian.
+        """UC-05a: Chuyên viên tra cứu dữ liệu Core Banking T24 theo mã CIF và khoảng thời gian.
         - Kiểm tra `end_date >= start_date`.
-        - Kiểm tra lệch định danh `identity_mismatch_warning` nếu CIF tra cứu khác CIF hồ sơ.
-        - Ghi bản ghi kiểm toán bất biến `ExternalQueryRecord` với `user_id` (`run_id = None`).
+        - Snapshot luôn là FULL (start=None, end=None); khoảng ngày được lọc in-memory trên snapshot.
+        - `force_refresh=False` + đã có snapshot: đọc DB, không gọi Gateway, không ghi dòng mới.
+        - Chưa có snapshot hoặc `force_refresh=True`: gọi live T24, lưu full snapshot (`user_id`, `run_id = None`).
         """
         if start_date is not None and end_date is not None and end_date < start_date:
             raise BadRequestError("Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.")
@@ -295,93 +637,206 @@ class ExternalQueryService:
                 "Doanh nghiệp trong hồ sơ chưa có mã CIF. Vui lòng nhập Mã CIF (cif_code) để tra cứu T24."
             )
 
-        try:
-            accounts_raw = await self.gateway.t24.get_accounts(
-                lookup_cif, start=start_date, end=end_date
-            )
-        except ExternalSourceError as exc:
-            err_status = (
-                "TIMEOUT"
-                if "timeout" in str(exc).lower() or isinstance(exc, CircuitOpenError)
-                else "FAILED"
-            )
-            await self.record_query(
+        if not force_refresh:
+            cached = await self._find_t24_cached(
                 workspace_id=workspace_id,
-                system_code="T24",
-                lookup_key=lookup_cif,
-                user_id=user_id,
-                response_result={"error": str(exc), "cif_code": lookup_cif},
-                response_status=err_status,
+                lookup_cif=lookup_cif,
                 start_date=start_date,
                 end_date=end_date,
             )
-            raise
-        except Exception as exc:
-            await self.record_query(
-                workspace_id=workspace_id,
-                system_code="T24",
-                lookup_key=lookup_cif,
-                user_id=user_id,
-                response_result={"error": str(exc), "cif_code": lookup_cif},
-                response_status="FAILED",
-                start_date=start_date,
-                end_date=end_date,
-            )
-            raise ExternalSourceError(
-                "T24", f"Không thể truy vấn hệ thống Core Banking T24: {exc}"
-            ) from exc
+            if cached is not None:
+                return self._build_t24_out_from_record(
+                    cached, ctx, start_date=start_date, end_date=end_date, is_cached=True
+                )
 
-        accounts_list: list[dict[str, Any]] = [
-            acc.model_dump(mode="json") if hasattr(acc, "model_dump") else dict(acc)
-            for acc in (accounts_raw or [])
-        ]
-        summary_stats = _summarize_t24_accounts(accounts_list)
-        response_status = "SUCCESS" if accounts_list else "NOT_FOUND"
-
-        ws_cif = (ctx.cif_code or "").strip() or None
-        identity_mismatch_warning = bool(ws_cif and lookup_cif != ws_cif)
-        warning_message: str | None = None
-        if identity_mismatch_warning:
-            warning_message = (
-                f"Cảnh báo chưa xác minh định danh: Mã CIF tra cứu ({lookup_cif}) "
-                f"không khớp với mã CIF của doanh nghiệp trong hồ sơ vay hiện tại ({ws_cif} - {ctx.company_name})."
-            )
-
-        stored_payload: dict[str, Any] = {
-            "cif_code": lookup_cif,
-            "summary": summary_stats,
-            "accounts": accounts_list,
-        }
-        if identity_mismatch_warning:
-            stored_payload["identity_mismatch_warning"] = True
-            stored_payload["warning_message"] = warning_message
-
-        record = await self.record_query(
+        _, out = await self._fetch_t24_live(
             workspace_id=workspace_id,
-            system_code="T24",
-            lookup_key=lookup_cif,
+            lookup_cif=lookup_cif,
+            ctx=ctx,
+            start_date=start_date,
+            end_date=end_date,
             user_id=user_id,
-            response_result=stored_payload,
-            response_status=response_status,
+            run_id=None,
+        )
+        return out
+
+    async def get_latest_workspace_snapshots(
+        self, workspace_id: uuid.UUID
+    ) -> WorkspaceLatestExternalQueriesOut:
+        """Nạp nhanh khi mở Tab Search: snapshot CIC / T24 mới nhất của hồ sơ. KHÔNG gọi Gateway."""
+        ctx = await self.get_workspace_context(workspace_id)
+        cic_out: DirectCicQueryOut | None = None
+        t24_out: DirectT24QueryOut | None = None
+
+        tax = (ctx.tax_code or "").strip()
+        if tax:
+            rec = await self.records.get_latest_usable_record(
+                workspace_id=workspace_id, system_code="CIC", lookup_key=tax
+            )
+            if rec is not None:
+                cic_out = self._build_cic_out_from_record(rec, ctx, is_cached=True)
+
+        cif = (ctx.cif_code or "").strip()
+        if cif:
+            rec = await self.records.get_latest_usable_record(
+                workspace_id=workspace_id,
+                system_code="T24",
+                lookup_key=cif,
+                full_snapshot_only=True,
+            )
+            if rec is not None:
+                t24_out = self._build_t24_out_from_record(
+                    rec, ctx, start_date=None, end_date=None, is_cached=True
+                )
+
+        return WorkspaceLatestExternalQueriesOut(workspace_id=workspace_id, cic=cic_out, t24=t24_out)
+
+    async def prefetch_workspace_external_sources(
+        self, *, workspace_id: uuid.UUID, actor_user_id: uuid.UUID
+    ) -> dict[str, str]:
+        """Dùng cho ARQ Worker: kéo sẵn snapshot CIC (theo MST) và T24 (theo CIF) nếu chưa có.
+        Best-effort: lỗi nguồn ngoài chỉ được ghi nhận trong kết quả, không ném ra ngoài.
+        Giá trị: FETCHED | SKIPPED_CACHED | SKIPPED_NO_TAX_CODE | SKIPPED_NO_CIF | FAILED.
+        """
+        ctx = await self.get_workspace_context(workspace_id)
+        result: dict[str, str] = {}
+
+        tax = (ctx.tax_code or "").strip()
+        if not tax:
+            result["CIC"] = "SKIPPED_NO_TAX_CODE"
+        elif (
+            await self.records.get_latest_usable_record(
+                workspace_id=workspace_id, system_code="CIC", lookup_key=tax
+            )
+            is not None
+        ):
+            result["CIC"] = "SKIPPED_CACHED"
+        else:
+            try:
+                await self.query_cic_direct(
+                    workspace_id=workspace_id,
+                    user_id=actor_user_id,
+                    requested_tax_code=tax,
+                    force_refresh=True,
+                )
+                result["CIC"] = "FETCHED"
+            except Exception:
+                logger.warning("prefetch CIC thất bại workspace=%s", workspace_id, exc_info=True)
+                result["CIC"] = "FAILED"
+
+        cif = (ctx.cif_code or "").strip()
+        if not cif:
+            result["T24"] = "SKIPPED_NO_CIF"
+        elif (
+            await self.records.get_latest_usable_record(
+                workspace_id=workspace_id,
+                system_code="T24",
+                lookup_key=cif,
+                full_snapshot_only=True,
+            )
+            is not None
+        ):
+            result["T24"] = "SKIPPED_CACHED"
+        else:
+            try:
+                await self.query_t24_direct(
+                    workspace_id=workspace_id,
+                    user_id=actor_user_id,
+                    requested_cif=cif,
+                    force_refresh=True,
+                )
+                result["T24"] = "FETCHED"
+            except Exception:
+                logger.warning("prefetch T24 thất bại workspace=%s", workspace_id, exc_info=True)
+                result["T24"] = "FAILED"
+
+        return result
+
+    # ------------------------------------------------------------------
+    # Dành cho AI Agent (tool query_cic / query_t24) — Cache-First
+    # ------------------------------------------------------------------
+
+    async def get_or_fetch_cic_for_agent(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        lookup_tax_code: str,
+        run_id: uuid.UUID | None,
+    ) -> AgentCicResult:
+        """Cache hit: trả snapshot DB (giữ record_id gốc, không gọi Gateway, không ghi dòng mới).
+        Cache miss: gọi Gateway 1 lần, ghi `ExternalQueryRecord(run_id=run_id, user_id=None)`.
+        Lỗi Gateway được ném lại (tool tự đóng gói lỗi); nếu run_id=None thì không ghi gì vào DB."""
+        cached = await self.records.get_latest_usable_record(
+            workspace_id=workspace_id, system_code="CIC", lookup_key=lookup_tax_code
+        )
+        if cached is not None:
+            payload = dict(cached.response_result) if isinstance(cached.response_result, dict) else {}
+            payload.pop("identity_mismatch_warning", None)
+            payload.pop("warning_message", None)
+            return AgentCicResult(
+                record_id=cached.record_id,
+                payload=payload,
+                queried_at=cached.queried_at or datetime.now(UTC),
+                response_status=cached.response_status or "SUCCESS",
+                is_cached=True,
+            )
+
+        ctx = await self.get_workspace_context(workspace_id)
+        record, out = await self._fetch_cic_live(
+            workspace_id=workspace_id,
+            lookup_tax=lookup_tax_code,
+            ctx=ctx,
+            user_id=None,
+            run_id=run_id,
+        )
+        payload = out.report if out.report is not None else {"found": False, "tax_code": lookup_tax_code}
+        return AgentCicResult(
+            record_id=out.record_id,
+            payload=payload,
+            queried_at=out.queried_at,
+            response_status=out.response_status,
+            is_cached=False,
+        )
+
+    async def get_or_fetch_t24_for_agent(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        lookup_cif: str,
+        run_id: uuid.UUID | None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+    ) -> AgentT24Result:
+        """Cache hit: lấy full snapshot T24, lọc ngày in-memory, giữ record_id gốc.
+        Cache miss: gọi Gateway full snapshot (start=None, end=None), ghi `run_id`, rồi lọc ngày."""
+        ctx = await self.get_workspace_context(workspace_id)
+        cached = await self._find_t24_cached(
+            workspace_id=workspace_id,
+            lookup_cif=lookup_cif,
             start_date=start_date,
             end_date=end_date,
         )
-
-        return DirectT24QueryOut(
-            record_id=record.record_id or uuid.uuid4(),
-            workspace_id=workspace_id,
-            system_code="T24",
-            lookup_key=lookup_cif,
-            workspace_cif_code=ws_cif,
-            workspace_company_name=ctx.company_name,
-            start_date=start_date,
-            end_date=end_date,
-            queried_at=record.queried_at or datetime.now(UTC),
-            response_status=response_status,
-            identity_mismatch_warning=identity_mismatch_warning,
-            warning_message=warning_message,
-            summary=summary_stats,
-            accounts=accounts_list,
+        if cached is not None:
+            out = self._build_t24_out_from_record(
+                cached, ctx, start_date=start_date, end_date=end_date, is_cached=True
+            )
+        else:
+            _, out = await self._fetch_t24_live(
+                workspace_id=workspace_id,
+                lookup_cif=lookup_cif,
+                ctx=ctx,
+                start_date=start_date,
+                end_date=end_date,
+                user_id=None,
+                run_id=run_id,
+            )
+        return AgentT24Result(
+            record_id=out.record_id,
+            accounts=out.accounts,
+            summary=out.summary,
+            queried_at=out.queried_at,
+            response_status=out.response_status,
+            is_cached=out.is_cached,
         )
 
     async def get_record_detail_for_workspace(

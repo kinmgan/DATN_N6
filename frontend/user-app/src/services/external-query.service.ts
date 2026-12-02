@@ -5,6 +5,7 @@ import type {
   ExternalQueryRecordDetailOut,
   T24DirectQueryRequest,
   WorkspaceExternalContextOut,
+  WorkspaceLatestExternalQueriesOut,
 } from '@shared/index'
 import { apiClient } from '@/lib/api-client'
 
@@ -14,6 +15,11 @@ const base = (workspaceId: string) =>
 export const externalQueryService = {
   async getContext(workspaceId: string): Promise<WorkspaceExternalContextOut> {
     const { data } = await apiClient.get<WorkspaceExternalContextOut>(`${base(workspaceId)}/context`)
+    return data
+  },
+
+  async getLatest(workspaceId: string): Promise<WorkspaceLatestExternalQueriesOut> {
+    const { data } = await apiClient.get<WorkspaceLatestExternalQueriesOut>(`${base(workspaceId)}/latest`)
     return data
   },
 

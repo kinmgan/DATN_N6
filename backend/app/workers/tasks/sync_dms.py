@@ -20,7 +20,7 @@ from typing import Any
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.core.enums import DocumentProcessingStatus, WorkspaceStatus
+from app.core.enums import DocumentProcessingStatus, UserRole, WorkspaceStatus
 from app.infrastructure.database import session_scope
 from app.infrastructure.external import get_external_gateway
 from app.infrastructure.external.dms.client import make_r2_uri, resolve_r2_location
@@ -31,9 +31,11 @@ from app.infrastructure.redis import (
     set_document_error,
     set_workspace_sync_state,
 )
+from app.modules.external_query.services.external_query_service import ExternalQueryService
+from app.modules.identity.models import User
 from app.modules.knowledge.models import DocumentContent
 from app.modules.knowledge.services.content_service import ContentService
-from app.modules.workspace.models import SourceDocument, Workspace
+from app.modules.workspace.models import SourceDocument, Workspace, WorkspaceAssignment
 from app.workers.schemas import IngestDocumentPayload, SyncDmsPayload
 from app.workers.tasks.ingest_document import workspace_documents_processed
 
@@ -68,6 +70,60 @@ def _storage_filename(document_id: str, mime_type: str) -> str:
         return safe_base
     ext = mimetypes.guess_extension((mime_type or "").split(";", 1)[0].strip()) or ".bin"
     return f"{safe_base}{ext}"
+
+
+async def _resolve_prefetch_actor_id(
+    session: Any, ws: Workspace, triggered_by: uuid.UUID | None
+) -> uuid.UUID | None:
+    """Chọn `user_id` ghi vào `external_query_records` khi Worker pre-fetch CIC/T24 (ràng buộc
+    `ck_eqr_actor_exactly_one` buộc phải có user_id hoặc run_id; Worker không có run_id).
+
+    Thứ tự: `triggered_by` (nếu user còn tồn tại) -> `admin_id` của phân công mới nhất của workspace
+    -> ADMIN đang hoạt động đầu tiên. Không tìm được ai -> None (bỏ qua pre-fetch, không ném lỗi).
+    """
+    if triggered_by is not None and await session.get(User, triggered_by) is not None:
+        return triggered_by
+
+    assignment_admin = await session.scalar(
+        select(WorkspaceAssignment.admin_id)
+        .where(WorkspaceAssignment.workspace_id == ws.workspace_id)
+        .order_by(WorkspaceAssignment.assigned_at.desc())
+        .limit(1)
+    )
+    if assignment_admin is not None:
+        return assignment_admin
+
+    return await session.scalar(
+        select(User.user_id)
+        .where(User.role == UserRole.ADMIN, User.is_active.is_(True))
+        .order_by(User.created_at.asc())
+        .limit(1)
+    )
+
+
+async def _prefetch_external_sources(
+    session: Any, ws: Workspace, job: SyncDmsPayload, gateway: Any
+) -> None:
+    """Best-effort: kéo sẵn snapshot CIC/T24. Mọi lỗi chỉ ghi log; không bao giờ làm gãy sync_dms hay
+    ảnh hưởng điều kiện READY (idempotent nhờ `prefetch_workspace_external_sources` bỏ qua nếu đã có)."""
+    try:
+        actor_id = await _resolve_prefetch_actor_id(session, ws, job.triggered_by)
+        if actor_id is None:
+            logger.info("external_prefetch_skipped_no_actor", extra={"workspace_id": str(ws.workspace_id)})
+            return
+        # Savepoint: lỗi DB trong pre-fetch chỉ rollback phần pre-fetch, không làm hỏng transaction chính.
+        async with session.begin_nested():
+            result = await ExternalQueryService(session, gateway=gateway).prefetch_workspace_external_sources(
+                workspace_id=ws.workspace_id, actor_user_id=actor_id
+            )
+        await session.flush()
+        logger.info(
+            "external_prefetch_done", extra={"workspace_id": str(ws.workspace_id), "result": result}
+        )
+    except Exception as e:
+        logger.warning(
+            "external_prefetch_failed", extra={"workspace_id": str(ws.workspace_id), "error": str(e)}
+        )
 
 
 async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -> None:
@@ -116,9 +172,26 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
 
             dms_list_error: str | None = None
             download_failures = 0
+            gateway = get_external_gateway() if app_id else None
+
+            # Pre-fetch CIC/T24 (best-effort, non-blocking): không ảnh hưởng đồng bộ DMS hay trạng thái READY.
+            if ws and ws.status != WorkspaceStatus.CLOSED and app_id:
+                if ws.status == WorkspaceStatus.CREATED:
+                    try:
+                        await publish_workspace_event(
+                            {
+                                "type": "workspace_progress",
+                                "workspace_id": str(ws.workspace_id),
+                                "application_id": str(app_id),
+                                "workspace_status": ws.status.value,
+                                "step": "Đang đồng bộ dữ liệu tín dụng CIC & Core Banking T24...",
+                            }
+                        )
+                    except Exception as e:
+                        logger.warning("external_prefetch_event_failed", extra={"error": str(e)})
+                await _prefetch_external_sources(session, ws, job, gateway)
 
             if app_id:
-                gateway = get_external_gateway()
                 try:
                     dms_docs = await gateway.dms.list_documents(app_id)
                 except Exception as e:

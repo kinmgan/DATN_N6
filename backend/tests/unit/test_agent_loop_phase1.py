@@ -20,8 +20,9 @@ from app.modules.conversation.repositories.conversation_repository import (
     InteractionTurnRepository,
 )
 from app.modules.credit.models import Company, CreditApplication
-from app.modules.external_query.models import ExternalQueryRecord
 from app.modules.external_query.services.external_query_service import (
+    AgentCicResult,
+    AgentT24Result,
     ExternalQueryService,
 )
 from app.modules.investigation.agent.loop import AgentLoop
@@ -879,7 +880,7 @@ async def test_query_cic_and_t24_tools_with_audit_recording_and_identity_guardra
 ):
     """Kiểm thử QueryCicTool & QueryT24Tool:
     - Tự động lấy tax_code / cif_code của Workspace khi bỏ trống
-    - Ghi bản ghi kiểm toán vào ExternalQueryService.record_query(run_id=...)
+    - Ghi bản ghi kiểm toán vào ExternalQueryService.get_or_fetch_*_for_agent(run_id=...)
     - Trả external_query_record_id trong sources
     - Chặn truy vấn khi truyền tax_code / cif_code của doanh nghiệp khác (Guardrail UC-05a)
     - Tự động đổi sang cif_code nếu LLM truyền tax_code của chính doanh nghiệp vào QueryT24Tool.
@@ -904,44 +905,39 @@ async def test_query_cic_and_t24_tools_with_audit_recording_and_identity_guardra
 
     recorded_queries: list[dict[str, Any]] = []
 
-    async def fake_record_query(
-        self,
-        *,
-        workspace_id: uuid.UUID,
-        system_code: str,
-        lookup_key: str,
-        user_id: uuid.UUID | None = None,
-        run_id: uuid.UUID | None = None,
-        response_result: Any = None,
-        response_status: str = "SUCCESS",
-        start_date: Any = None,
-        end_date: Any = None,
-    ) -> ExternalQueryRecord:
+    async def fake_get_or_fetch_cic(self, *, workspace_id, lookup_tax_code, run_id):
+        report = await self.gateway.cic.get_credit_report(lookup_tax_code)
         rec_id = uuid.uuid4()
         recorded_queries.append(
-            {
-                "record_id": rec_id,
-                "workspace_id": workspace_id,
-                "system_code": system_code,
-                "lookup_key": lookup_key,
-                "run_id": run_id,
-                "response_status": response_status,
-                "response_result": response_result,
-                "start_date": start_date,
-                "end_date": end_date,
-            }
+            {"record_id": rec_id, "system_code": "CIC", "lookup_key": lookup_tax_code, "run_id": run_id}
         )
-        return ExternalQueryRecord(
+        return AgentCicResult(
             record_id=rec_id,
-            workspace_id=workspace_id,
-            external_source_system_id=uuid.uuid4(),
-            run_id=run_id,
-            lookup_key=lookup_key,
-            response_result=response_result,
-            response_status=response_status,
+            payload=report.model_dump(mode="json"),
+            queried_at=datetime(2026, 9, 30, tzinfo=UTC),
+            response_status="SUCCESS",
+            is_cached=False,
         )
 
-    monkeypatch.setattr(ExternalQueryService, "record_query", fake_record_query)
+    async def fake_get_or_fetch_t24(
+        self, *, workspace_id, lookup_cif, run_id, start_date=None, end_date=None
+    ):
+        accounts = await self.gateway.t24.get_accounts(lookup_cif, start=None, end=None)
+        rec_id = uuid.uuid4()
+        recorded_queries.append(
+            {"record_id": rec_id, "system_code": "T24", "lookup_key": lookup_cif, "run_id": run_id}
+        )
+        return AgentT24Result(
+            record_id=rec_id,
+            accounts=[a.model_dump(mode="json") for a in accounts],
+            summary={"account_count": len(accounts)},
+            queried_at=datetime(2026, 9, 30, tzinfo=UTC),
+            response_status="SUCCESS",
+            is_cached=False,
+        )
+
+    monkeypatch.setattr(ExternalQueryService, "get_or_fetch_cic_for_agent", fake_get_or_fetch_cic)
+    monkeypatch.setattr(ExternalQueryService, "get_or_fetch_t24_for_agent", fake_get_or_fetch_t24)
 
     fake_gateway = AsyncMock()
     fake_gateway.cic.get_credit_report = AsyncMock(
