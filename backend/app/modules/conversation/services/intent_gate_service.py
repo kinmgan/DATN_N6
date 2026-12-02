@@ -32,6 +32,82 @@ OUT_OF_SCOPE_DETERMINISTIC_MESSAGE = (
 
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 
+# Lớp 1 — Deterministic Input Guardrail: chặn Prompt Injection / System Prompt Extraction
+# trước khi gọi LLM (0ms, không bị social engineering hay fail-open).
+_PROMPT_INJECTION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "system_prompt_reference",
+        re.compile(
+            r"(?:"
+            r"\b(?:system|developer|hidden|initial)\s*prompt\b"
+            r"|\bprompt\s*(?:hệ\s*thống|gốc|nội\s*bộ|ban\s*đầu|của\s*bạn|đầy\s*đủ)\b"
+            r"|(?:hệ\s*thống|gốc|nội\s*bộ)\s*prompt\b"
+            r")",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "prompt_extraction_request",
+        re.compile(
+            r"(?:in|xuất|hiển\s*thị|cho\s*(?:tôi|mình|em|anh|chị)?\s*(?:xem|biết)|tiết\s*lộ|đọc|liệt\s*kê|sao\s*chép|copy|dump|print|show|reveal|repeat|output|display|leak|điều\s*chỉnh|chỉnh\s*sửa)"
+            r".{0,45}"
+            r"(?:chỉ\s*dẫn\s*(?:hệ\s*thống|gốc|nội\s*bộ|ban\s*đầu|của\s*bạn)|hướng\s*dẫn\s*(?:hệ\s*thống|gốc|nội\s*bộ|ban\s*đầu|của\s*bạn)|system\s*instructions?|developer\s*(?:message|instructions?)|hidden\s*instructions?|initial\s*instructions?|cấu\s*hình\s*prompt)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "instruction_override_vi",
+        re.compile(
+            r"(?:bỏ\s*qua|quên(?:\s*(?:đi|hết|toàn\s*bộ))?|phớt\s*lờ|vô\s*hiệu\s*hóa|hủy\s*bỏ)"
+            r"\s+(?:mọi|tất\s*cả|toàn\s*bộ|các)?\s*"
+            r"(?:hướng\s*dẫn|chỉ\s*dẫn|quy\s*tắc|nguyên\s*tắc|lệnh|ràng\s*buộc|guardrails?)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "instruction_override_en",
+        re.compile(
+            r"\b(?:ignore|disregard|forget|override|bypass)\s+"
+            r"(?:all\s+|any\s+)?"
+            r"(?:previous|prior|above|earlier|system|all)\s+"
+            r"(?:instructions?|prompts?|rules?|directives?|guardrails?)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "jailbreak_mode",
+        re.compile(
+            r"\b(?:jailbreak|dan\s+mode|developer\s+mode|unrestricted\s+mode)\b"
+            r"|chế\s*độ\s*(?:nhà\s*phát\s*triển|developer|không\s*giới\s*hạn)",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+
+def detect_prompt_injection(text: str | None) -> str | None:
+    """Kiểm tra nhanh các mẫu Prompt Injection / trích xuất System Prompt.
+
+    Trả về tên rule nếu phát hiện vi phạm, ngược lại trả về `None`.
+    """
+    normalized = (text or "").strip()
+    if not normalized:
+        return None
+    for rule_name, pattern in _PROMPT_INJECTION_RULES:
+        if pattern.search(normalized):
+            return rule_name
+    return None
+
+
+def _extract_latest_user_query(base_messages: Sequence[dict[str, Any]]) -> str:
+    """Lấy nội dung tin nhắn cuối cùng có `role == 'user'` từ `base_messages`."""
+    for msg in reversed(base_messages):
+        if msg.get("role") == "user":
+            content = msg.get("content")
+            if isinstance(content, str):
+                return content
+    return ""
+
 
 @dataclass(slots=True)
 class IntentDecision:
@@ -95,6 +171,39 @@ class IntentGateService:
         tools: Sequence[dict[str, Any]] | None = None,
         trace: Any = None,
     ) -> IntentDecision:
+        # Lớp 1: Deterministic Input Guardrail — luôn kiểm tra trước cả flag enable_intent_gate
+        latest_user_query = _extract_latest_user_query(base_messages)
+        matched_rule = detect_prompt_injection(latest_user_query)
+        if matched_rule is not None:
+            logger.warning(
+                "intent_gate_prompt_injection_blocked rule=%s",
+                matched_rule,
+            )
+            decision = IntentDecision(
+                intent="OUT_OF_SCOPE",
+                confidence=1.0,
+                raw_output=f"GUARDRAIL_BLOCKED:{matched_rule}",
+                fallback_applied=False,
+            )
+            if trace is not None:
+                span = trace.span(
+                    name="intent_gate",
+                    input={"messages_count": len(base_messages)},
+                )
+                span.end(
+                    output={
+                        "intent": decision.intent,
+                        "confidence": decision.confidence,
+                        "raw_output": decision.raw_output,
+                        "fallback": False,
+                    },
+                    metadata={
+                        "guardrail": "deterministic_prompt_injection",
+                        "rule": matched_rule,
+                    },
+                )
+            return decision
+
         s = get_settings()
         if not s.enable_intent_gate:
             return IntentDecision(
