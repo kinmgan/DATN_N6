@@ -37,7 +37,7 @@ const STATUSES: { value: AuditResponseStatus; label: string }[] = [
   { value: 'SUCCESS', label: 'Thành công' },
   { value: 'FAILED', label: 'Lỗi' },
   { value: 'NOT_FOUND', label: 'Không tìm thấy' },
-  { value: 'TIMEOUT', label: 'Timeout' },
+  { value: 'TIMEOUT', label: 'Quá thời gian' },
 ]
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -242,7 +242,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
         >
           <option value="">Người thực hiện: Tất cả</option>
           <option value="USER">Chuyên viên</option>
-          <option value="AGENT">AI Agent</option>
+          <option value="AGENT">Trợ lý AI</option>
         </select>
 
         {actorType !== 'AGENT' && (
@@ -292,7 +292,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
             type="text"
             value={runIdInput}
             onChange={(e) => setRunIdInput(e.target.value)}
-            placeholder="Run ID: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+            placeholder="Mã phiên xử lý: xxxxxxxx-xxxx-..."
             className="w-96 max-w-full px-3 py-1.5 rounded-md bg-page border border-line text-sm font-mono text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition"
           />
           <button
@@ -308,7 +308,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
               onClick={() => { setRunIdInput(''); onChange({ run_id: undefined, offset: 0 }) }}
               className="px-3 py-1.5 rounded-md text-xs border border-line text-muted hover:text-heading hover:bg-surface transition cursor-pointer"
             >
-              Xóa run_id
+              Xóa mã phiên
             </button>
           )}
         </div>
@@ -327,7 +327,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
 
           {filter.actor_type && (
             <Chip
-              label={filter.actor_type === 'USER' ? 'Chuyên viên' : 'AI Agent'}
+              label={filter.actor_type === 'USER' ? 'Chuyên viên' : 'Trợ lý AI'}
               onRemove={() => setActor(undefined)}
             />
           )}
@@ -348,7 +348,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
           )}
 
           {filter.run_id && (
-            <Chip label={`run_id: …${filter.run_id.slice(-8)}`} onRemove={() => { setRunIdInput(''); onChange({ run_id: undefined, offset: 0 }) }} />
+            <Chip label={`Mã phiên: …${filter.run_id.slice(-8)}`} onRemove={() => { setRunIdInput(''); onChange({ run_id: undefined, offset: 0 }) }} />
           )}
 
           <button

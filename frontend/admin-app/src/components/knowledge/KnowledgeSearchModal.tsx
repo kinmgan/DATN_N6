@@ -42,7 +42,7 @@ export function KnowledgeSearchModal({ categories, onClose, onOpenDocument }: Pr
   }
 
   return (
-    <Modal title="Thử tìm kiếm ngữ nghĩa" onClose={onClose}>
+    <Modal title="Kiểm tra tra cứu tài liệu" onClose={onClose}>
       <form onSubmit={handleSearch} className="space-y-3">
         <Input
           label="Câu hỏi / nội dung cần tìm"
@@ -73,7 +73,7 @@ export function KnowledgeSearchModal({ categories, onClose, onOpenDocument }: Pr
       <div className="mt-4 space-y-3">
         {error && <ErrorAlert message={error} />}
         {hits !== null && hits.length === 0 && !error && (
-          <EmptyState message="Không tìm thấy đoạn văn bản phù hợp (hoặc tài liệu chưa được lập chỉ mục)." />
+          <EmptyState message="Không tìm thấy đoạn văn bản phù hợp (hoặc tài liệu chưa hoàn tất xử lý)." />
         )}
         {hits && hits.length > 0 && (
           <ul className="max-h-80 overflow-y-auto space-y-2 pr-1">
@@ -91,7 +91,7 @@ export function KnowledgeSearchModal({ categories, onClose, onOpenDocument }: Pr
                   </button>
                   <span className="text-xs text-muted whitespace-nowrap">
                     {hit.page_number != null && `Trang ${hit.page_number} · `}
-                    Độ tương đồng {(1 - hit.distance).toFixed(3)}
+                    Độ phù hợp {Math.max(0, Math.round((1 - hit.distance) * 100))}%
                   </span>
                 </div>
                 <p className="text-xs text-body whitespace-pre-line line-clamp-4">{hit.chunk_text}</p>

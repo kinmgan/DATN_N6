@@ -9,7 +9,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   {
-    name: 'Dashboard',
+    name: 'Tổng quan',
     path: '/dashboard',
     icon: LayoutDashboard,
   },

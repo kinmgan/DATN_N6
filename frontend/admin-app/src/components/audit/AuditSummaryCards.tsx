@@ -102,14 +102,14 @@ export function AuditSummaryCards({ filter }: Props) {
       bgCls: 'bg-emerald-50',
     },
     {
-      label: 'AI Agent',
+      label: 'Trợ lý AI',
       value: summary.by_actor['AGENT'] ?? 0,
       icon: Bot,
       iconCls: 'text-purple-600',
       bgCls: 'bg-purple-50',
     },
     {
-      label: 'Lỗi / Timeout',
+      label: 'Lỗi / Quá thời gian',
       value: errorTimeout,
       icon: AlertTriangle,
       iconCls: 'text-red-600',

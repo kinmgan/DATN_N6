@@ -63,12 +63,12 @@ export function SystemHealthPanel({
       <h3 className="font-semibold font-heading text-heading text-sm">Sức khỏe hệ thống</h3>
 
       <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
-        {/* Document Processing */}
+        {/* Tiến độ xử lý tài liệu */}
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-xs text-heading font-medium">
             <FileStack className="w-3.5 h-3.5 text-blue-600" />
-            Document Processing
-            <span className="ml-auto text-muted font-normal">{processingApps.length} workspace</span>
+            Xử lý tài liệu hồ sơ
+            <span className="ml-auto text-muted font-normal">{processingApps.length} hồ sơ</span>
           </div>
           {loadingProcessing ? (
             <div className="space-y-2 animate-pulse">
@@ -76,10 +76,10 @@ export function SystemHealthPanel({
               <div className="h-5 bg-slate-100 rounded" />
             </div>
           ) : processingApps.length === 0 ? (
-            <p className="text-xs text-muted">Không có workspace nào đang xử lý</p>
+            <p className="text-xs text-muted">Không có hồ sơ nào đang xử lý</p>
           ) : (
             <div className="space-y-2">
-              <Bar label="Đã indexed" value={indexedDocs} max={totalDocs} colorClass="bg-green-500" />
+              <Bar label="Đã hoàn tất" value={indexedDocs} max={totalDocs} colorClass="bg-green-500" />
               <Bar label="Đang xử lý" value={pendingDocs} max={totalDocs} colorClass="bg-blue-500" />
               <Bar
                 label={failedDocs > 0 ? '⚠ Lỗi xử lý' : 'Lỗi xử lý'}
@@ -92,11 +92,11 @@ export function SystemHealthPanel({
           )}
         </div>
 
-        {/* Knowledge Base */}
+        {/* Kho tri thức */}
         <div className="pt-3 border-t border-slate-100 space-y-1.5">
           <div className="flex items-center gap-2 text-xs text-heading font-medium">
             <Database className="w-3.5 h-3.5 text-purple-600" />
-            Knowledge Base
+            Kho tri thức
           </div>
           {loadingKb ? (
             <div className="h-10 bg-slate-100 rounded animate-pulse" />

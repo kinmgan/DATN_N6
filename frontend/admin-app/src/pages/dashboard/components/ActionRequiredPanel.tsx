@@ -66,7 +66,7 @@ export function ActionRequiredPanel({
 
       <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5">
         <Row
-          title="Chờ tạo Workspace"
+          title="Hồ sơ chờ tiếp nhận"
           tone={pendingTotal > 0 ? 'warn' : 'ok'}
           loading={loadingPending}
           to={pendingTotal > 0 ? '/applications?status=ONBOARDED' : undefined}
@@ -88,14 +88,14 @@ export function ActionRequiredPanel({
         ))}
 
         <Row
-          title="Pipeline tài liệu"
+          title="Tình trạng đọc tài liệu"
           tone={failedWorkspacesCount > 0 ? 'danger' : 'ok'}
           loading={loadingPipeline}
           to={failedWorkspacesCount > 0 ? '/applications?status=IN_PROCESSING' : undefined}
           text={
             failedWorkspacesCount > 0
-              ? `${failedWorkspacesCount} workspace có tài liệu lỗi`
-              : 'Pipeline hoạt động bình thường'
+              ? `${failedWorkspacesCount} hồ sơ có tệp lỗi`
+              : 'Hệ thống xử lý bình thường'
           }
         />
       </div>

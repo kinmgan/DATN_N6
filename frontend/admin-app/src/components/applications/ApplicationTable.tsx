@@ -40,9 +40,9 @@ export function ApplicationTable({
         <thead className="bg-surface text-heading font-semibold border-b border-line">
           <tr>
             <th className="py-3.5 px-4 text-center w-16 border-r border-line">STT</th>
-            <th className="py-3.5 px-5 border-r border-line">Tên cty</th>
+            <th className="py-3.5 px-5 border-r border-line">Tên doanh nghiệp</th>
             <th className="py-3.5 px-5 text-center w-36 border-r border-line">Số tiền vay</th>
-            <th className="py-3.5 px-5 text-center w-36 border-r border-line">Trạng thái</th>
+            <th className="py-3.5 px-5 text-center w-40 border-r border-line">Trạng thái</th>
             <th className="py-3.5 px-5 text-center w-48">Thao tác</th>
           </tr>
         </thead>
@@ -96,32 +96,32 @@ export function ApplicationTable({
                 {/* Trạng thái */}
                 <td className="py-4 px-5 text-center border-r border-line">
                   {item.status === 'ONBOARDED' && (
-                    <div className="font-semibold text-heading group-hover:text-brand transition">
-                      ONBOARDED
+                    <div className="font-semibold text-amber-700">
+                      Chờ tiếp nhận
                     </div>
                   )}
                   {item.status === 'IN_PROCESSING' && (
                     <div className="space-y-1 flex flex-col items-center">
                       <div className="font-semibold text-heading group-hover:text-brand transition">
-                        IN_PROCESSING
+                        Đang thẩm định
                       </div>
                       {item.workspace_status === 'CREATED' && (
                         <>
                           {(item.failed_documents ?? 0) > 0 && (item.pending_documents ?? 0) === 0 && (item.indexed_documents ?? 0) === 0 ? (
                             <div
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono bg-red-500/10 text-red-600 border border-red-500/30"
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-red-500/10 text-red-600 border border-red-500/30"
                               title={item.processing_error || 'Lỗi xử lý toàn bộ tài liệu'}
                             >
                               <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-                              WS: ERROR ({item.failed_documents}/{item.total_documents || item.failed_documents})
+                              Lỗi xử lý ({item.failed_documents}/{item.total_documents || item.failed_documents})
                             </div>
                           ) : (
                             <div
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/10 text-amber-600 border border-amber-500/30"
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-600 border border-amber-500/30"
                               title={item.processing_step || 'Đang xử lý tài liệu'}
                             >
                               <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                              WS: CREATED
+                              Đang đọc tài liệu
                               {(item.total_documents ?? 0) > 0 && (
                                 <span>
                                   ({(item.indexed_documents ?? 0) + (item.failed_documents ?? 0)}/{item.total_documents})
@@ -133,9 +133,9 @@ export function ApplicationTable({
                       )}
                       {item.workspace_status === 'READY' && (
                         <div className="flex flex-col items-center gap-1">
-                          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono bg-brand/10 text-brand border border-brand/30">
+                          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-brand/10 text-brand border border-brand/30">
                             <span className="w-1.5 h-1.5 rounded-full bg-brand" />
-                            WS: READY
+                            Sẵn sàng
                             {(item.total_documents ?? 0) > 0 && (
                               <span>
                                 ({item.indexed_documents ?? 0}/{item.total_documents})
@@ -155,8 +155,8 @@ export function ApplicationTable({
                     </div>
                   )}
                   {item.status === 'CLOSED' && (
-                    <div className="font-semibold text-heading group-hover:text-brand transition">
-                      CLOSED
+                    <div className="font-semibold text-muted">
+                      Đã đóng
                     </div>
                   )}
                 </td>

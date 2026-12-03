@@ -7,8 +7,7 @@
  *  - ActorBadge    : USER (avatar + tên) / AGENT (badge tím + run_id rút gọn + copy)
  */
 
-import { useState } from 'react'
-import { Bot, Check, Copy, User } from 'lucide-react'
+import { Bot, User } from 'lucide-react'
 import type { AuditActorType, AuditResponseStatus, AuditUserRef } from '@shared/index'
 
 // ─── SystemBadge ──────────────────────────────────────────────────────────────
@@ -42,7 +41,7 @@ const STATUS_LABEL: Record<AuditResponseStatus, string> = {
   SUCCESS:   'Thành công',
   FAILED:    'Lỗi',
   NOT_FOUND: 'Không tìm thấy',
-  TIMEOUT:   'Timeout',
+  TIMEOUT:   'Quá thời gian',
 }
 
 export function StatusBadge({ status }: { status: AuditResponseStatus | null | undefined }) {
@@ -71,17 +70,7 @@ interface ActorBadgeProps {
   runId?: string | null
 }
 
-export function ActorBadge({ actorType, user, runId }: ActorBadgeProps) {
-  const [copied, setCopied] = useState(false)
-
-  const handleCopy = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    if (!runId) return
-    void navigator.clipboard.writeText(runId).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    })
-  }
+export function ActorBadge({ actorType, user }: ActorBadgeProps) {
 
   if (actorType === 'USER') {
     return (
@@ -97,26 +86,12 @@ export function ActorBadge({ actorType, user, runId }: ActorBadgeProps) {
   }
 
   // AGENT
-  const short = runId ? `…${runId.slice(-8)}` : 'AI Agent'
   return (
     <span className="inline-flex items-center gap-1.5">
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border bg-purple-50 text-purple-700 border-purple-200">
         <Bot className="w-3 h-3" />
-        AI Agent
+        Trợ lý AI
       </span>
-      {runId && (
-        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted">
-          <span title={runId}>{short}</span>
-          <button
-            type="button"
-            onClick={handleCopy}
-            title="Copy run_id"
-            className="ml-0.5 text-muted hover:text-heading transition cursor-pointer"
-          >
-            {copied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-          </button>
-        </span>
-      )}
     </span>
   )
 }

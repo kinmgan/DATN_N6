@@ -31,7 +31,7 @@ export function RecentAuditTable({ data, loading }: RecentAuditTableProps) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Activity className="w-4 h-4 text-orange-500" />
-          <h3 className="font-semibold font-heading text-heading text-sm">Audit Log gần nhất</h3>
+          <h3 className="font-semibold font-heading text-heading text-sm">Tra cứu gần nhất</h3>
         </div>
         <Link to="/audit" className="text-xs text-blue-600 hover:text-blue-700 hover:underline">Xem tất cả →</Link>
       </div>
@@ -47,8 +47,18 @@ export function RecentAuditTable({ data, loading }: RecentAuditTableProps) {
       ) : (
         <ul className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
           {items.map((log) => {
-            const caller = log.actor_type === 'AGENT' ? 'AI Agent' : (log.user?.username ?? '—')
+            const caller = log.actor_type === 'AGENT' ? 'Trợ lý AI' : (log.user?.username ?? '—')
             const statusOk = log.response_status === 'SUCCESS'
+            const statusLabel =
+              log.response_status === 'SUCCESS'
+                ? 'Thành công'
+                : log.response_status === 'FAILED'
+                  ? 'Lỗi'
+                  : log.response_status === 'NOT_FOUND'
+                    ? 'Không tìm thấy'
+                    : log.response_status === 'TIMEOUT'
+                      ? 'Quá thời gian'
+                      : 'Chưa rõ'
             return (
               <li key={log.record_id} className="flex items-center justify-between py-1.5 gap-2">
                 <div className="min-w-0 flex-1">
@@ -66,7 +76,7 @@ export function RecentAuditTable({ data, loading }: RecentAuditTableProps) {
                       : 'bg-red-50 text-red-700 border-red-200'
                   }`}
                 >
-                  {log.response_status ?? 'UNKNOWN'}
+                  {statusLabel}
                 </span>
               </li>
             )

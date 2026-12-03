@@ -273,7 +273,7 @@ export default function AdminDashboardPage() {
           icon={Users}
           label="Chuyên viên"
           value={kpi.totalAnalysts}
-          sublabel="Tài khoản Analyst"
+          sublabel="Chuyên viên thẩm định"
           linkTo="/users"
           colorClass="text-green-600"
           iconBg="bg-green-100 text-green-600"
@@ -281,9 +281,9 @@ export default function AdminDashboardPage() {
         />
         <KpiCard
           icon={Database}
-          label="Văn bản KB"
+          label="Văn bản pháp lý"
           value={kpi.totalKbDocs}
-          sublabel="Tài liệu Knowledge Base"
+          sublabel="Kho tri thức quy định"
           linkTo="/knowledge"
           colorClass="text-purple-600"
           iconBg="bg-purple-100 text-purple-600"
@@ -291,9 +291,9 @@ export default function AdminDashboardPage() {
         />
         <KpiCard
           icon={Activity}
-          label="Audit Log"
+          label="Nhật ký tra cứu"
           value={kpi.totalAuditToday}
-          sublabel="Lượt truy vấn nguồn ngoài"
+          sublabel="Lượt tra cứu nguồn ngoài"
           linkTo="/audit"
           colorClass="text-orange-600"
           iconBg="bg-orange-100 text-orange-600"
