@@ -1,14 +1,9 @@
-import type { EnrichedCitationOut, OverviewSectionOut, SectionStyle } from '@shared/index'
+import type { OverviewSectionOut, SectionStyle } from '@shared/index'
 import { AlertCircle, BellDot, ChevronDown, ChevronUp, Loader2, RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import {
-  type CitationRenderContext,
-  renderMarkdownContent,
-} from '@/components/conversation/markdownRenderer'
-import { buildNumberedCitations } from '@/components/investigation/citationUtils'
-import { EvidenceCitationPanel } from '@/components/investigation/EvidenceCitationPanel'
+import { renderMarkdownContent } from '@/components/conversation/markdownRenderer'
 import { OverviewIcon } from './OverviewIcon'
-import { formatUpdatedAt, sectionAnchorId, type SectionViewState } from './overviewUtils'
+import { cleanOverviewAnswer, formatUpdatedAt, sectionAnchorId, type SectionViewState } from './overviewUtils'
 
 const STYLE_CLASSES: Record<SectionStyle, { card: string; icon: string }> = {
   DEFAULT: { card: 'border-line bg-surface-elevated', icon: 'bg-surface text-brand' },
@@ -23,7 +18,6 @@ export interface OverviewSectionCardProps {
   section: OverviewSectionOut
   viewState: SectionViewState
   onRefresh: (sectionId: string) => void
-  onSelectCitation: (citation: EnrichedCitationOut) => void
 }
 
 function SkeletonBody() {
@@ -41,25 +35,13 @@ export function OverviewSectionCard({
   section,
   viewState,
   onRefresh,
-  onSelectCitation,
 }: OverviewSectionCardProps) {
   const [collapsed, setCollapsed] = useState(false)
   const styles = STYLE_CLASSES[section.style] ?? STYLE_CLASSES.DEFAULT
   const result = section.result
   const isGenerating = viewState === 'generating'
 
-  const citeCtx: CitationRenderContext | undefined = useMemo(
-    () =>
-      result
-        ? {
-            byNumber: new Map(
-              buildNumberedCitations(result.evidences).map((n) => [n.number, n.citation]),
-            ),
-            onSelect: onSelectCitation,
-          }
-        : undefined,
-    [result, onSelectCitation],
-  )
+  const answerText = useMemo(() => cleanOverviewAnswer(result?.answer ?? ''), [result?.answer])
 
   return (
     <section
@@ -135,15 +117,11 @@ export function OverviewSectionCard({
 
           {viewState === 'ready' && result && (
             <>
-              <div className="space-y-1" data-selection-source={section.title}>
-                {renderMarkdownContent(result.answer ?? '', citeCtx)}
+              <div
+                className="space-y-1 text-sm [&_p]:text-left [&_p]:leading-6 [&_ul]:text-left [&_ol]:text-left"
+                data-selection-source={section.title}>
+                {renderMarkdownContent(answerText)}
               </div>
-              {result.evidences.length > 0 && (
-                <EvidenceCitationPanel
-                  evidences={result.evidences}
-                  onSelectCitation={onSelectCitation}
-                />
-              )}
               {result.is_stale && (
                 <p
                   role="status"

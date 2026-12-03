@@ -44,7 +44,8 @@ def _make_openai_client(base_url: str, api_key: str, timeout: float):
             from openai import AsyncOpenAI
     else:
         from openai import AsyncOpenAI
-    return AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=timeout)
+    # max_retries cao hơn mặc định (2): OpenRouter thỉnh thoảng trả 429 theo đợt, backoff của SDK tôn trọng Retry-After
+    return AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=timeout, max_retries=6)
 
 
 class OpenAICompatLLMGateway:

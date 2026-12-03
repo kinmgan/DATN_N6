@@ -55,3 +55,51 @@ export function sortSections(sections: OverviewSectionOut[]): OverviewSectionOut
 export function sectionAnchorId(sectionId: string): string {
   return `overview-section-${sectionId}`
 }
+
+const FINAL_ANSWER_FIELD_RE = /"final_answer"\s*:\s*"((?:[^"\\]|\\.)*)"/
+
+/**
+ * Đôi khi mô hình trả về cả khối JSON (có trường final_answer) thay vì văn bản.
+ * Lấy lại phần câu trả lời để trang Tổng quan luôn hiển thị văn bản sạch.
+ */
+function unwrapJsonAnswer(raw: string): string {
+  const text = raw.trim()
+  if (!text.startsWith('```') && !text.startsWith('{')) return raw
+  const unfenced = text
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/```\s*$/, '')
+    .trim()
+  try {
+    const parsed: unknown = JSON.parse(unfenced)
+    if (parsed && typeof parsed === 'object' && 'final_answer' in parsed) {
+      const answer = (parsed as { final_answer?: unknown }).final_answer
+      if (typeof answer === 'string') return answer
+    }
+  } catch {
+    // JSON bị cắt dở: thử lấy riêng trường final_answer
+  }
+  const match = FINAL_ANSWER_FIELD_RE.exec(unfenced)
+  if (match) {
+    try {
+      return JSON.parse(`"${match[1]}"`) as string
+    } catch {
+      return match[1].replace(/\\n/g, '\n').replace(/\\"/g, '"')
+    }
+  }
+  return raw
+}
+
+/**
+ * Làm sạch câu trả lời để đọc: bỏ khối JSON bọc ngoài, dòng chú thích nguồn (dạng "[1] Tham khảo từ ...")
+ * và các mã trích dẫn như [1], (Tên tài liệu, trang 3). Trang Tổng quan chỉ để đọc và hỏi nhanh.
+ */
+export function cleanOverviewAnswer(raw: string): string {
+  return unwrapJsonAnswer(raw)
+    .replace(/^[ \t]*\[\d+\][ \t]+\S.*$/gm, '')
+    .replace(/[ \t]*\(\s*[^()\n]{2,140}?,\s*(?:trang|tr\.?|page|p\.?)\s*\d+\s*\)/gi, '')
+    .replace(/[ \t]*\[\s*\d+(?:\s*[,;-]\s*\d+)*\s*\]/g, '')
+    .replace(/[ \t]*\[\s*(?:CIC|T24)\s*\]/gi, '')
+    .replace(/[ \t]+([.,;:])/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}

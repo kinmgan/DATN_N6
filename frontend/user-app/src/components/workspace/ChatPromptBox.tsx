@@ -8,6 +8,8 @@ export interface ChatPromptBoxProps {
   placeholder: string
   autoFocus?: boolean
   focusTrigger?: unknown
+  /** Điền sẵn nội dung vào ô nhập mỗi khi `id` thay đổi (vd. trích đoạn từ Tổng quan) */
+  prefill?: { id: number; text: string } | null
   onSubmit?: (query: string) => void | Promise<void>
   onCancel?: () => void
 }
@@ -19,12 +21,26 @@ export function ChatPromptBox({
   placeholder,
   autoFocus = false,
   focusTrigger,
+  prefill = null,
   onSubmit,
   onCancel,
 }: ChatPromptBoxProps) {
   const [query, setQuery] = useState('')
   const [submittedNotice, setSubmittedNotice] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const [appliedPrefillId, setAppliedPrefillId] = useState<number | null>(null)
+  if (prefill && prefill.id !== appliedPrefillId) {
+    setAppliedPrefillId(prefill.id)
+    setQuery(prefill.text)
+  }
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (prefill && el) {
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    }
+  }, [prefill])
 
   const isInputBlocked = disabled || isSubmitting
 
