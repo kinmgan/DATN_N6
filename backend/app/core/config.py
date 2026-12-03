@@ -42,10 +42,11 @@ class Settings(BaseSettings):
         ]
     )
 
-    # ---- Bảo mật (JWT) -------------------------------------------------
+    # ---- Bảo mật (JWT & PII Redaction) ---------------------------------
     jwt_secret: str = "change-me-in-prod"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+    pii_redaction_enabled: bool = True  # Che giấu PII/secrets trong logs và Langfuse traces
 
     # ---- PostgreSQL (quan hệ + pgvector) -------------------------------
     database_url: str = "postgresql+asyncpg://credit:credit@localhost:5434/credit"

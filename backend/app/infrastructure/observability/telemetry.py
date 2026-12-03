@@ -18,8 +18,66 @@ from functools import lru_cache
 from typing import Any
 
 from app.core.config import get_settings
+from app.core.pii_redactor import is_redaction_enabled, redact_text, redact_value
 
 logger = logging.getLogger(__name__)
+
+_SANITIZED_KWARGS: frozenset[str] = frozenset(
+    {"input", "output", "metadata", "status_message", "comment"}
+)
+_CHILD_METHODS: frozenset[str] = frozenset({"span", "generation", "event"})
+_UPDATE_METHODS: frozenset[str] = frozenset({"update", "end"})
+
+
+def _sanitize_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
+    """Che giấu PII/secrets trong các trường payload trước khi gửi lên Langfuse."""
+    if not kwargs or not is_redaction_enabled():
+        return kwargs
+    sanitized = dict(kwargs)
+    for key in _SANITIZED_KWARGS:
+        if key in sanitized and sanitized[key] is not None:
+            sanitized[key] = redact_value(sanitized[key])
+    return sanitized
+
+
+class _SanitizedHandle:
+    """Wrapper bọc trace/span/generation của Langfuse để tự động redact mọi payload con."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    @property
+    def id(self) -> Any:
+        return getattr(self._inner, "id", None)
+
+    def __getattr__(self, name: str) -> Any:
+        target = getattr(self._inner, name)
+        if not callable(target):
+            return target
+        if name in _CHILD_METHODS:
+
+            def _wrapped_child(*args: Any, **kwargs: Any) -> Any:
+                result = target(*args, **_sanitize_kwargs(kwargs))
+                return _SanitizedHandle(result) if result is not None else result
+
+            return _wrapped_child
+        if name in _UPDATE_METHODS:
+
+            def _wrapped_update(*args: Any, **kwargs: Any) -> Any:
+                return target(*args, **_sanitize_kwargs(kwargs))
+
+            return _wrapped_update
+        return target
+
+    def __enter__(self) -> _SanitizedHandle:
+        if hasattr(self._inner, "__enter__"):
+            self._inner.__enter__()
+        return self
+
+    def __exit__(self, *exc: Any) -> bool:
+        if hasattr(self._inner, "__exit__"):
+            return bool(self._inner.__exit__(*exc))
+        return False
 
 
 class _Noop:
@@ -70,7 +128,8 @@ class Telemetry:
         if not self.enabled:
             return _Noop(id=id)
         try:
-            return self._client.trace(name=name, **kwargs)
+            raw_trace = self._client.trace(name=name, **_sanitize_kwargs(kwargs))
+            return _SanitizedHandle(raw_trace)
         except Exception:  # pragma: no cover
             logger.exception("langfuse_trace_failed")
             return _Noop(id=id)
@@ -80,7 +139,10 @@ class Telemetry:
         if not self.enabled:
             return
         try:
-            self._client.score(trace_id=trace_id, name=name, value=value, comment=comment)
+            safe_comment = (
+                redact_text(comment) if (comment is not None and is_redaction_enabled()) else comment
+            )
+            self._client.score(trace_id=trace_id, name=name, value=value, comment=safe_comment)
         except Exception:  # pragma: no cover
             logger.exception("langfuse_score_failed")
 
