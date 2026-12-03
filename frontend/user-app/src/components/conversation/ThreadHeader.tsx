@@ -5,7 +5,6 @@ import {
   Clock,
   FolderOpen,
   Loader2,
-  MessageSquare,
   Pencil,
   Search,
   X,
@@ -56,7 +55,6 @@ export function ThreadHeader({
     thread?.title ||
     (isLoading ? 'Đang tải cuộc trò chuyện...' : 'Cuộc trò chuyện không tiêu đề')
   const updatedTime = formatDateTime(thread?.updated_at ?? thread?.created_at)
-  const turnCount = thread?.turns.length ?? 0
 
   useEffect(() => {
     setIsEditing(false)
@@ -121,7 +119,7 @@ export function ThreadHeader({
           onClick={() => navigate(`/workspaces/${workspaceId}`)}
           title="Quay lại Không gian thẩm định"
           aria-label="Quay lại Không gian thẩm định"
-          className="p-2 rounded-xl border border-line bg-surface text-body hover:text-heading hover:bg-platinum/70 transition-colors cursor-pointer shrink-0"
+          className="p-2 rounded-xl border border-transparent text-muted hover:text-heading hover:bg-surface hover:border-line/70 transition-colors cursor-pointer shrink-0"
         >
           <ArrowLeft className="w-4 h-4" />
         </button>
@@ -218,27 +216,29 @@ export function ThreadHeader({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {thread && (
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-surface text-body border border-line">
-            <MessageSquare className="w-3 h-3 text-muted" />
-            <span>{turnCount} lượt trao đổi</span>
-          </span>
-        )}
-
         {onToggleSidePanel && (
           <button
             type="button"
             onClick={onToggleSidePanel}
             aria-pressed={isSidePanelOpen}
             title="Tra cứu nguồn (Ctrl+K)"
-            className={`inline-flex items-center justify-center gap-2 min-w-[220px] px-5 py-2 rounded-full text-sm font-semibold border shadow-sm transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
               isSidePanelOpen
-                ? 'bg-brand text-brand-foreground border-brand'
-                : 'bg-champagne-light text-heading border-accent/60 hover:bg-accent/20 hover:border-accent'
+                ? 'bg-brand text-brand-foreground border-brand shadow-2xs'
+                : 'bg-surface-elevated text-heading border-line hover:bg-surface hover:border-silver shadow-2xs'
             }`}
           >
-            <Search className="w-4 h-4 shrink-0" />
-            <span>Tra cứu nguồn (Ctrl+K)</span>
+            <Search className="w-3.5 h-3.5 shrink-0" />
+            <span>Tra cứu nguồn</span>
+            <kbd
+              className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-sans font-medium border ${
+                isSidePanelOpen
+                  ? 'bg-white/15 border-white/25 text-brand-foreground'
+                  : 'bg-surface border-line/80 text-muted'
+              }`}
+            >
+              Ctrl K
+            </kbd>
           </button>
         )}
       </div>

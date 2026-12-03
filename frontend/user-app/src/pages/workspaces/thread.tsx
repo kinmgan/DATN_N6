@@ -304,8 +304,8 @@ export default function ThreadDetailPage() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
 
       {/* Tầng 2: Vùng danh sách tin nhắn cuộn độc lập */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
-        <div className="max-w-3xl mx-auto">
+      <div className="flex-1 overflow-y-auto px-4 sm:px-8 pt-7 pb-10">
+        <div className="max-w-[820px] mx-auto">
           {isLoadingThread && !activeThread ? (
             <div className="py-20 flex flex-col items-center justify-center gap-3 text-sm text-muted">
               <Loader2 className="w-5 h-5 animate-spin text-accent" />
@@ -362,9 +362,9 @@ export default function ThreadDetailPage() {
         </div>
       </div>
 
-      {/* Tầng 3: Thanh nhập câu hỏi dính đáy màn hình */}
-      <div className="shrink-0 border-t border-line/70 bg-page/95 backdrop-blur-xs px-4 sm:px-8 py-3.5">
-        <div className="max-w-3xl mx-auto space-y-2.5">
+      {/* Tầng 3: Thanh nhập câu hỏi nổi (Floating Composer) */}
+      <div className="shrink-0 bg-gradient-to-t from-page via-page/95 to-transparent px-4 sm:px-8 pt-2 pb-5">
+        <div className="max-w-[820px] mx-auto space-y-2.5">
           {(sendTurnError || actionError) && (
             <div
               role="alert"
