@@ -36,6 +36,18 @@ _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL | re.IGNOREC
 _UNCLOSED_THINK_RE = re.compile(r"^\s*<think>.*$", flags=re.DOTALL | re.IGNORECASE)
 _FENCED_JSON_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", flags=re.DOTALL | re.IGNORECASE)
 
+_UUID_PATTERN = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+_ID_KEY_PATTERN = r"(?:record_id|chunk_id|external_query_record_id|document_chunk_id)"
+_WRAPPED_RAW_CITATION_ID_RE = re.compile(
+    rf"[\(\[]\s*(?:`?{_ID_KEY_PATTERN}`?\s*[:=]\s*`?{_UUID_PATTERN}`?\s*[,;]*\s*)+[\)\]]",
+    flags=re.IGNORECASE,
+)
+_INLINE_RAW_CITATION_ID_RE = re.compile(
+    rf"[,;]?\s*`?{_ID_KEY_PATTERN}`?\s*[:=]\s*`?({_UUID_PATTERN})`?",
+    flags=re.IGNORECASE,
+)
+_UUID_EXTRACT_RE = re.compile(_UUID_PATTERN, flags=re.IGNORECASE)
+
 _INSUFFICIENT_HINTS = (
     "hồ sơ hiện tại không có thông tin",
     "không tìm thấy thông tin trong hồ sơ",
@@ -406,6 +418,58 @@ def _detect_insufficient_evidence(text: str) -> bool:
     return any(hint in lowered for hint in _INSUFFICIENT_HINTS)
 
 
+def _build_citation_number_map(evidences: list[ParsedEvidence]) -> dict[str, int]:
+    """Đánh số thứ tự [1], [2], ... cho từng nguồn duy nhất khớp đúng với `buildNumberedCitations` ở Frontend."""
+    seen_keys: dict[str, int] = {}
+    id_to_number: dict[str, int] = {}
+    for ev in evidences:
+        for cit in ev.citations:
+            if cit.external_query_record_id is not None:
+                uid = str(cit.external_query_record_id).lower()
+                key = f"E:{uid}"
+            elif cit.chunk_id is not None:
+                uid = str(cit.chunk_id).lower()
+                key = f"D:{uid}"
+            else:
+                continue
+            if key not in seen_keys:
+                seen_keys[key] = len(seen_keys) + 1
+            id_to_number[uid] = seen_keys[key]
+    return id_to_number
+
+
+def _normalize_inline_citations(
+    final_answer: str,
+    evidences: list[ParsedEvidence],
+) -> str:
+    """Chuyển mọi `(record_id: <uuid>)` / `(chunk_id: <uuid>)` lọt vào `final_answer` sang `[1]`, `[2]`."""
+    if not final_answer:
+        return final_answer
+
+    id_to_number = _build_citation_number_map(evidences)
+
+    def _replace_wrapped(match: re.Match[str]) -> str:
+        nums: list[int] = []
+        for raw_uid in _UUID_EXTRACT_RE.findall(match.group(0)):
+            num = id_to_number.get(raw_uid.lower())
+            if num is not None and num not in nums:
+                nums.append(num)
+        return " ".join(f"[{n}]" for n in nums)
+
+    def _replace_inline(match: re.Match[str]) -> str:
+        num = id_to_number.get(match.group(1).lower())
+        return f" [{num}]" if num is not None else ""
+
+    normalized = _WRAPPED_RAW_CITATION_ID_RE.sub(_replace_wrapped, final_answer)
+    normalized = _INLINE_RAW_CITATION_ID_RE.sub(_replace_inline, normalized)
+    if normalized == final_answer:
+        return final_answer
+
+    normalized = re.sub(r"[ \t]+([.,;:!?\)])", r"\1", normalized)
+    normalized = re.sub(r"[ \t]{2,}", " ", normalized)
+    return normalized.strip()
+
+
 def parse_agent_final_output(
     raw_text: str,
     working_memory: dict[str, ChunkMemoryItem] | None = None,
@@ -452,6 +516,8 @@ def parse_agent_final_output(
                     final_answer, memory, ext_memory
                 )
 
+            final_answer = _normalize_inline_citations(final_answer, grounded_evidences)
+
             return ParsedAgentOutput(
                 final_answer=final_answer,
                 insufficient_evidence=bool(schema.insufficient_evidence),
@@ -470,6 +536,8 @@ def parse_agent_final_output(
         fallback_evidences = _build_fallback_evidences_from_answer(
             fallback_answer, memory, ext_memory
         )
+
+    fallback_answer = _normalize_inline_citations(fallback_answer, fallback_evidences)
 
     return ParsedAgentOutput(
         final_answer=fallback_answer,

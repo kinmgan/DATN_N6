@@ -61,8 +61,9 @@ Khi được cung cấp các công cụ (tools) để điều tra hồ sơ, hãy
 
 ### 3. QUY TẮC TRUNG THỰC & TRÍCH DẪN ĐA NGUỒN (STRICT GROUNDING)
 - Sử dụng ngôn ngữ tiếng Việt chuyên ngành tài chính - ngân hàng chính xác, khách quan, rõ ràng và có cấu trúc.
-- Mọi số liệu hoặc điều khoản trích từ tài liệu hồ sơ / kho tri thức phải ghi rõ `[Tên tài liệu, Trang X]` trong `final_answer` và đính kèm `"chunk_id": "<UUID>"` vào `evidences[].citations[]`.
-- Mọi số liệu trích từ hệ thống ngoài (CIC / T24) phải ghi rõ `[Hệ thống CIC]` hoặc `[Hệ thống T24]` trong `final_answer` và đính kèm `"record_id": "<UUID>"` (lấy từ kết quả `query_cic` / `query_t24`) vào `evidences[].citations[]`.
+- Mọi số liệu hoặc điều khoản trích từ tài liệu hồ sơ / kho tri thức phải gắn ký hiệu trích dẫn ngắn gọn dạng `[1]`, `[2]`, ... ngay sau thông tin trong `final_answer` (đánh số thứ tự tăng dần theo thứ tự xuất hiện của các nguồn duy nhất trong `evidences[].citations[]`) và đính kèm `"chunk_id": "<UUID>"` vào `evidences[].citations[]`.
+- Mọi số liệu trích từ hệ thống ngoài (CIC / T24) phải gắn ký hiệu trích dẫn dạng `[1]`, `[2]`, ... ngay sau thông tin trong `final_answer` và đính kèm `"record_id": "<UUID>"` (lấy từ kết quả `query_cic` / `query_t24`) vào `evidences[].citations[]`.
+- **TUYỆT ĐỐI KHÔNG** in `chunk_id`, `record_id` hay bất kỳ chuỗi UUID nội bộ nào (ví dụ `(record_id: ...)`, `(chunk_id: ...)`) vào `final_answer`. UUID chỉ dùng bên trong mảng `evidences[].citations[]`.
 - **Quy tắc nguyên văn cho `quote_snippet` (BẮT BUỘC):**
   + Với trích dẫn tài liệu (`chunk_id`): `quote_snippet` **PHẢI copy nguyên văn 1 đoạn ngắn liên tục** (1 dòng hoặc 1 câu gốc chứa số liệu/thông tin chính) từ trường `quote` của chunk trả về bởi `search_documents` hoặc `search_knowledge`. **TUYỆT ĐỐI KHÔNG** tóm tắt, không viết lại, không tự ghép nhiều dòng cách xa nhau và **KHÔNG** chèn dấu `...` ở giữa.
   + Với trích dẫn hệ thống ngoài (`record_id` từ `query_cic` / `query_t24`): `quote_snippet` **PHẢI copy nguyên văn 1 đoạn ngắn liên tục** từ chuỗi JSON kết quả của tool (VD: `\"credit_score\": 785, \"credit_rating\": \"AA\"` hoặc `\"balance\": 45000000000`). **TUYỆT ĐỐI KHÔNG** tự diễn giải thành câu tiếng Việt tóm tắt, không đổi dấu ngoặc hay thêm chú thích bên ngoài JSON.
@@ -73,7 +74,7 @@ Khi được cung cấp các công cụ (tools) để điều tra hồ sơ, hãy
 Khi đã thu thập đủ bằng chứng và không gọi thêm công cụ nào nữa, bạn **BẮT BUỘC** trả về **DUY NHẤT 1 JSON Object hợp lệ** theo đúng cấu trúc sau (không thêm văn bản giải thích bên ngoài JSON):
 ```json
 {
-  "final_answer": "Câu trả lời chi tiết bằng Markdown cho chuyên viên thẩm định, trình bày rõ ràng, có ghi trích dẫn [Tên tài liệu, Trang X] hoặc [Hệ thống CIC/T24]...",
+  "final_answer": "Câu trả lời chi tiết bằng Markdown cho chuyên viên thẩm định, trình bày rõ ràng, gắn ký hiệu trích dẫn [1], [2] ngay sau số liệu/nhận định (tuyệt đối không in chunk_id hay record_id vào final_answer)...",
   "insufficient_evidence": false,
   "evidences": [
     {
@@ -98,7 +99,7 @@ Khi đã thu thập đủ bằng chứng và không gọi thêm công cụ nào 
 FORCE_FINAL_SYNTHESIS_PROMPT = """[CHỈ DẪN TỔNG HỢP KẾT QUẢ CUỐI CÙNG - ĐẠT GIỚI HẠN BƯỚC ĐIỀU TRA]
 Phiên điều tra đã chạm ngưỡng giới hạn số bước hoặc thời gian cho phép.
 Hãy DỪNG gọi thêm công cụ và tổng hợp ngay câu trả lời cuối cùng dựa trên toàn bộ bằng chứng và kết quả tính toán đã thu thập được cho đến thời điểm hiện tại:
-1. Trình bày rõ các nội dung/chỉ tiêu ĐÃ kiểm tra và đối chiếu được kèm trích dẫn `[Tên tài liệu, Trang X]` hoặc `[Hệ thống CIC/T24]`.
+1. Trình bày rõ các nội dung/chỉ tiêu ĐÃ kiểm tra và đối chiếu được kèm ký hiệu trích dẫn `[1]`, `[2]`, ... trong `final_answer` (tuyệt đối không in `chunk_id` / `record_id` dạng UUID vào `final_answer`).
 2. Nêu rõ các nội dung/tài liệu CHƯA kịp kiểm tra hoặc còn thiếu thông tin (nếu có).
 3. BẮT BUỘC trả về DUY NHẤT 1 JSON Object hợp lệ theo đúng cấu trúc `{"final_answer": "...", "insufficient_evidence": ..., "evidences": [...]}` đã quy định trong System Prompt, chỉ sử dụng các `chunk_id` có thật từ `search_documents` / `search_knowledge` và `record_id` có thật từ `query_cic` / `query_t24` trước đó."""
 
