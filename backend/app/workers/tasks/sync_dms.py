@@ -35,6 +35,7 @@ from app.modules.external_query.services.external_query_service import ExternalQ
 from app.modules.identity.models import User
 from app.modules.knowledge.models import DocumentContent
 from app.modules.knowledge.services.content_service import ContentService
+from app.modules.overview.services.overview_service import enqueue_overview_on_ready
 from app.modules.workspace.models import SourceDocument, Workspace, WorkspaceAssignment
 from app.workers.schemas import IngestDocumentPayload, SyncDmsPayload
 from app.workers.tasks.ingest_document import workspace_documents_processed
@@ -132,6 +133,7 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
     app_id = job.application_id
     to_ingest: list[uuid.UUID] = []
     events_to_publish: list[dict[str, Any]] = []
+    became_ready: list[uuid.UUID] = []
     s = get_settings()
     default_bucket = s.dms_r2_bucket
     is_real_dms = s.mode_for("dms") == "real"
@@ -346,6 +348,7 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
                         if ws.status == WorkspaceStatus.CREATED:
                             ws.status = WorkspaceStatus.READY
                             await session.flush()
+                            became_ready.append(ws.workspace_id)
                         warn_msg = (
                             f"Hoàn tất {indexed_docs}/{total_docs} tài liệu ({failed_docs} tài liệu lỗi)."
                             if failed_docs > 0
@@ -409,6 +412,7 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
                     ):
                         ws.status = WorkspaceStatus.READY
                         await session.flush()
+                        became_ready.append(ws.workspace_id)
                         events_to_publish.append(
                             {
                                 "type": "workspace_ready",
@@ -440,6 +444,10 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
 
     for ev in events_to_publish:
         await publish_workspace_event(ev)
+
+    # Sau COMMIT mới sinh Overview (worker phải thấy READY). enqueue_overview_on_ready không ném lỗi.
+    for ready_ws_id in became_ready:
+        await enqueue_overview_on_ready(ready_ws_id)
 
     # 5. Sau COMMIT mới enqueue (worker ingest phải thấy bản ghi).
     enqueued_count = 0

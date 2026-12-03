@@ -9,14 +9,21 @@ from sqlalchemy import select
 from app.core.enums import FeedbackReason, RatingEnum, TurnStatus
 from app.infrastructure.base_repository import BaseRepository
 from app.modules.conversation.models import Bookmark, ConversationThread, Feedback, InteractionTurn
+from app.modules.overview.models import WorkspaceOverviewSection
 
 
 class ConversationThreadRepository(BaseRepository[ConversationThread]):
     model = ConversationThread
 
     async def list_by_workspace(self, workspace_id: uuid.UUID, *, offset: int = 0, limit: int = 50):
+        # Thread ẩn của Overview (có turn nằm trong workspace_overview_sections) không hiện trong danh sách.
+        overview_turn = (
+            select(InteractionTurn.turn_id)
+            .join(WorkspaceOverviewSection, WorkspaceOverviewSection.turn_id == InteractionTurn.turn_id)
+            .where(InteractionTurn.thread_id == ConversationThread.thread_id)
+        )
         return await self.list(
-            where=[ConversationThread.workspace_id == workspace_id],
+            where=[ConversationThread.workspace_id == workspace_id, ~overview_turn.exists()],
             order_by=[ConversationThread.updated_at.desc()],
             offset=offset,
             limit=limit,

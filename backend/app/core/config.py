@@ -152,6 +152,10 @@ class Settings(BaseSettings):
     worker_job_timeout_seconds: int = 1800
     worker_enable_sync_cron: bool = False  # bật polling LOS/DMS
 
+    # ---- Overview (trang Tổng quan hồ sơ) ------------------------------
+    overview_max_concurrency: int = 1  # số section sinh song song trong 1 job (LLM local chậm)
+    overview_turn_stale_minutes: int = 15  # turn PROCESSING quá hạn coi là treo ("Lỗi, thử lại")
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_csv(cls, v):  # cho phép CORS_ORIGINS="a,b"

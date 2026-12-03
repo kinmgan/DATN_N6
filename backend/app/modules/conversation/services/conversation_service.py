@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import anyio
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -343,6 +343,11 @@ class ConversationService:
         thread_id: uuid.UUID,
         user_id: uuid.UUID,
         query: str,
+        *,
+        force_intent: Literal["INVESTIGATE"] | None = None,
+        use_history: bool = True,
+        trace_metadata: dict[str, Any] | None = None,
+        on_turn_created: Callable[[AsyncSession, uuid.UUID], Awaitable[None]] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Điều phối vòng đời `InteractionTurn` qua SSE:
         Chặng 1: Tạo `InteractionTurn(PROCESSING)` & Langfuse Trace (`trace_id = str(turn_id)`).
@@ -351,6 +356,12 @@ class ConversationService:
         Chặng 3B (`CHITCHAT`): Gọi LLM Call 2 trực tiếp trên `InteractionTurn` (không tạo Run).
         Chặng 3C (`INVESTIGATE`): Ủy quyền sang `InvestigationService.execute_step0_for_turn`.
         Chặng 4: Bắt `asyncio.CancelledError` để đồng bộ trạng thái `CANCELED`.
+
+        Tham số tùy chọn (mặc định giữ nguyên hành vi chat thường; dùng cho Overview):
+        - `force_intent="INVESTIGATE"`: bỏ qua Chặng 2, luôn đi nhánh INVESTIGATE.
+        - `use_history=False`: không nạp lịch sử hội thoại vào prompt.
+        - `trace_metadata`: metadata bổ sung cho Langfuse trace (ví dụ `origin`, `section_id`).
+        - `on_turn_created(session, turn_id)`: chạy trong cùng transaction với lúc tạo turn.
         """
         query_text = (query or "").strip()
         if not query_text:
@@ -370,8 +381,12 @@ class ConversationService:
                     details={"thread_id": str(thread_id), "workspace_id": str(workspace_id)},
                 )
 
-            history_turns = await turn_repo.list_recent_completed_by_thread(
-                thread_id, limit=s.intent_history_max_turns
+            history_turns = (
+                await turn_repo.list_recent_completed_by_thread(
+                    thread_id, limit=s.intent_history_max_turns
+                )
+                if use_history
+                else []
             )
             turn = await turn_repo.create(
                 thread_id=thread_id,
@@ -381,6 +396,8 @@ class ConversationService:
             )
             await thread_repo.touch(thread_id)
             turn_id = turn.turn_id
+            if on_turn_created is not None:
+                await on_turn_created(session, turn_id)
             turn_created_at_iso = turn.created_at.isoformat()
 
         trace = get_telemetry().trace(
@@ -389,7 +406,11 @@ class ConversationService:
             user_id=str(user_id),
             session_id=str(thread_id),
             input=query_text,
-            metadata={"workspace_id": str(workspace_id), "turn_id": str(turn_id)},
+            metadata={
+                "workspace_id": str(workspace_id),
+                "turn_id": str(turn_id),
+                **(trace_metadata or {}),
+            },
         )
 
         collected_chitchat: list[str] = []
@@ -404,28 +425,32 @@ class ConversationService:
             }
 
             # ---- Chặng 2: Phân loại Intent (Call 1 - Gatekeeper) ------------
-            yield {
-                "type": "status",
-                "phase": "intent_routing",
-                "message": "Đang phân tích ý định câu hỏi và điều hướng...",
-            }
-
             base_messages = build_shared_prefix_messages(
                 SYSTEM_PROMPT, history_turns, query_text
             )
-            decision = await self.intent_gate.classify(
-                base_messages=base_messages,
-                tools=None,
-                trace=trace,
-            )
-            yield {
-                "type": "intent_decided",
-                "intent": decision.intent,
-                "confidence": round(decision.confidence, 4),
-            }
+            if force_intent is not None:
+                intent = force_intent
+                yield {"type": "intent_decided", "intent": intent, "confidence": 1.0}
+            else:
+                yield {
+                    "type": "status",
+                    "phase": "intent_routing",
+                    "message": "Đang phân tích ý định câu hỏi và điều hướng...",
+                }
+                decision = await self.intent_gate.classify(
+                    base_messages=base_messages,
+                    tools=None,
+                    trace=trace,
+                )
+                intent = decision.intent
+                yield {
+                    "type": "intent_decided",
+                    "intent": decision.intent,
+                    "confidence": round(decision.confidence, 4),
+                }
 
             # ---- Chặng 3A: Nhánh OUT_OF_SCOPE (Deterministic, Run = NULL) ---
-            if decision.intent == "OUT_OF_SCOPE":
+            if intent == "OUT_OF_SCOPE":
                 reply_text = OUT_OF_SCOPE_DETERMINISTIC_MESSAGE
                 yield {"type": "token", "delta": reply_text}
 
@@ -451,7 +476,7 @@ class ConversationService:
                 return
 
             # ---- Chặng 3B: Nhánh CHITCHAT (Call 2 trực tiếp, Run = NULL) ----
-            if decision.intent == "CHITCHAT":
+            if intent == "CHITCHAT":
                 yield {
                     "type": "status",
                     "phase": "streaming_answer",

@@ -16,6 +16,7 @@ class TaskName(StrEnum):
     INGEST_DOCUMENT = "ingest_document"
     SYNC_DMS = "sync_dms"
     SYNC_LOS = "sync_los"
+    GENERATE_OVERVIEW = "generate_overview"
 
 
 class BaseJobPayload(BaseModel):
@@ -78,3 +79,23 @@ class SyncLosPayload(BaseJobPayload):
         target = self.application_ref or "all"
         return f"sync_los:{target}"
 
+
+
+class GenerateOverviewPayload(BaseJobPayload):
+    """Gói tin sinh (hoặc sinh lại) các section Overview của một workspace.
+
+    `job_key`: khóa chống trùng. Sinh tự động khi READY dùng `"auto"` (ARQ giữ kết quả job nên không sinh lại
+    lần hai); sinh thủ công dùng khóa theo cụm thời gian ngắn để chặn bấm đúp nhưng vẫn cho cập nhật lại sau đó.
+    """
+
+    task_name: ClassVar[TaskName] = TaskName.GENERATE_OVERVIEW
+
+    workspace_id: uuid.UUID
+    section_ids: list[uuid.UUID]
+    user_id: uuid.UUID
+    job_key: str | None = None
+
+    def build_job_id(self) -> str | None:
+        if self.job_key is None:
+            return None
+        return f"overview:{self.workspace_id}:{self.job_key}"

@@ -49,6 +49,9 @@ from app.modules.external_query.models import ExternalSourceSystem  # noqa: E402
 from app.modules.identity.models import User  # noqa: E402
 from app.modules.workspace.models import SourceDocument, Workspace, WorkspaceAssignment  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from seed_overview_template import seed_overview_template  # noqa: E402
+
 SYSTEMS = [
     ("DMS", "Hệ thống quản lý tài liệu (DMS)", "Kho tài liệu hồ sơ vay (Cloudflare R2)"),
     ("T24", "Core Banking T24", "Số dư, giao dịch tài khoản"),
@@ -198,6 +201,7 @@ async def main(demo: bool) -> None:
     try:
         await seed_base()
         await seed_applications_from_manifest(create_workspace=demo)
+        await seed_overview_template()
     finally:
         await dispose_engine()
 

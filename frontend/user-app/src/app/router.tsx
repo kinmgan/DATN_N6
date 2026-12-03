@@ -3,6 +3,7 @@ import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { UserWorkspaceLayout } from '@/components/layout/UserWorkspaceLayout'
 import LoginPage from '@/pages/login'
 import WorkspacesIndexPage from '@/pages/workspaces'
+import WorkspaceOverviewPage from '@/pages/workspaces/overview'
 import ThreadDetailPage from '@/pages/workspaces/thread'
 import WorkspaceDetailPage from '@/pages/workspaces/workspace'
 
@@ -21,6 +22,10 @@ export function AppRouter() {
           <Route element={<UserWorkspaceLayout />}>
             <Route path="/workspaces" element={<WorkspacesIndexPage />} />
             <Route path="/workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
+            <Route
+              path="/workspaces/:workspaceId/overview"
+              element={<WorkspaceOverviewPage />}
+            />
             <Route
               path="/workspaces/:workspaceId/threads/:threadId"
               element={<ThreadDetailPage />}
