@@ -21,20 +21,8 @@ logger = logging.getLogger(__name__)
 _s = get_settings()
 
 
-def _patch_paddle_mkldnn_compat() -> None:
-    """Ngăn lỗi oneDNN/PIR của Paddle 3.3.x trên model `PP-OCRv5_server_det` khi bật `OCR_ENABLE_MKLDNN=true`."""
-    try:
-        from paddlex.inference.models.runners.paddle_static.config.blocklists import MKLDNN_BLOCKLIST
-
-        if "PP-OCRv5_server_det" not in MKLDNN_BLOCKLIST:
-            MKLDNN_BLOCKLIST.append("PP-OCRv5_server_det")
-    except Exception:  # noqa: BLE001
-        pass
-
-
 async def startup(ctx: dict[str, Any]) -> None:
     configure_logging(_s.log_level, _s.log_json)
-    _patch_paddle_mkldnn_compat()
     await get_storage().ensure_bucket()
     logger.info(
         "worker_started",
@@ -43,7 +31,6 @@ async def startup(ctx: dict[str, Any]) -> None:
             "job_timeout": _s.worker_job_timeout_seconds,
             "ocr_dpi": _s.ocr_render_dpi,
             "ocr_max_side": _s.ocr_max_image_side,
-            "ocr_mkldnn": _s.ocr_enable_mkldnn,
         },
     )
 

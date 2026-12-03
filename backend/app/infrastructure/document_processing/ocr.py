@@ -6,8 +6,8 @@ Luồng xử lý:
 - Ảnh (PNG/JPEG/TIFF nhiều trang/BMP): OCR toàn bộ.
 - text/*: tách đoạn theo dòng trống.
 
-Model OCR mặc định: PaddleOCR 3.x (nạp lười 1 lần/tiến trình, chỉ ở worker). Thay model bằng cách viết
-class theo `OcrModel` và truyền vào `get_ocr_engine(model=...)`.
+Model OCR mặc định: RapidOCR (ONNX det) + VietOCR (rec) (nạp lười 1 lần/tiến trình, chỉ ở worker). Thay model
+bằng cách viết class theo `OcrModel` và truyền vào `get_ocr_engine(model=...)`.
 
 Kết quả chuẩn hóa: `OcrResult.to_raw_document()` -> JSON "raw text" có tọa độ (xem `RAW_SCHEMA_VERSION`),
 được `IngestionService` lưu vào object storage cạnh bản `.txt`.
@@ -48,7 +48,6 @@ logger = logging.getLogger(__name__)
 RAW_SCHEMA_VERSION = "1.0"
 ProgressCallback = Callable[[int, int], None]
 
-_UNEXPECTED_KWARG_RE = re.compile(r"unexpected keyword argument '(\w+)'")
 _CJK_AND_NOISE_RE = re.compile(
     r"[\u2e80-\u2fff\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
     r"★☆※●◆■□▲△▼▽]+"
@@ -239,6 +238,34 @@ def remove_red_stamp_hsv(bgr: Any) -> Any:
     return out
 
 
+_VIETOCR_SEQ2SEQ_OFFLINE_CFG: dict[str, Any] = {
+    "vocab": (
+        "aAàÀảẢãÃáÁạẠăĂằẰẳẲẵẴắẮặẶâÂầẦẩẨẫẪấẤậẬbBcCdDđĐeEèÈẻẺẽẼéÉẹẸêÊềỀểỂễỄếẾệỆ"
+        "fFgGhHiIìÌỉỈĩĨíÍịỊjJkKlLmMnNoOòÒỏỎõÕóÓọỌôÔồỒổỔỗỖốỐộỘơƠờỜởỞỡỠớỚợỢpPqQrRsStT"
+        "uUùÙủỦũŨúÚụỤưƯừỪửỬữỮứỨựỰvVwWxXyYỳỲỷỶỹỸýÝỵỴzZ0123456789"
+        "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~ "
+    ),
+    "seq_modeling": "seq2seq",
+    "backbone": "vgg19_bn",
+    "cnn": {
+        "ss": [[2, 2], [2, 2], [2, 1], [2, 1], [1, 1]],
+        "ks": [[2, 2], [2, 2], [2, 1], [2, 1], [1, 1]],
+        "hidden": 256,
+        "pretrained": False,
+    },
+    "transformer": {
+        "encoder_hidden": 256,
+        "decoder_hidden": 256,
+        "img_channel": 256,
+        "decoder_embedded": 256,
+        "dropout": 0.1,
+    },
+    "dataset": {"image_height": 32, "image_min_width": 32, "image_max_width": 512},
+    "predictor": {"beamsearch": False},
+    "quiet": True,
+}
+
+
 class RapidVietOcrModel:
     """Pipeline OCR tiếng Việt nội bộ: RapidOCR (ONNX det) + VietOCR (vgg_seq2seq/transformer rec).
 
@@ -275,6 +302,9 @@ class RapidVietOcrModel:
                 "Chưa cài RapidOCR / VietOCR cho OCR ảnh/PDF scan."
             ) from self._init_error
         try:
+            import tempfile
+            from pathlib import Path
+
             from rapidocr_onnxruntime import RapidOCR
             from vietocr.tool.config import Cfg
             from vietocr.tool.predictor import Predictor
@@ -285,9 +315,13 @@ class RapidVietOcrModel:
             ) from e
         try:
             self._det = RapidOCR(use_det=True, use_cls=False, use_rec=False)
-            cfg = Cfg.load_config_from_name(self.vietocr_model)
-            cfg["cnn"]["pretrained"] = False
-            cfg["device"] = self.device
+            cached_weights = Path(tempfile.gettempdir()) / f"{self.vietocr_model}.pth"
+            if self.vietocr_model == "vgg_seq2seq" and cached_weights.is_file():
+                cfg = Cfg({**_VIETOCR_SEQ2SEQ_OFFLINE_CFG, "weights": str(cached_weights), "device": self.device})
+            else:
+                cfg = Cfg.load_config_from_name(self.vietocr_model)
+                cfg["cnn"]["pretrained"] = False
+                cfg["device"] = self.device
             self._rec = Predictor(cfg)
         except Exception as e:
             raise OcrEngineUnavailableError(f"Không khởi tạo được RapidOCR+VietOCR: {e}") from e
@@ -356,129 +390,6 @@ def get_rapid_vietocr_model(
         remove_red_stamp=remove_red_stamp,
         lang=lang,
     )
-
-
-class PaddleOcrModel:
-    """PaddleOCR 3.x (PP-OCRv5). Nạp model lười ở lần gọi đầu; `predict` được khóa vì không thread-safe."""
-
-    name = "paddleocr"
-
-    def __init__(
-        self,
-        lang: str = "vi",
-        device: str = "cpu",
-        *,
-        enable_mkldnn: bool = False,
-        ocr_version: str | None = "PP-OCRv5",
-    ):
-        self.lang = lang
-        self.device = device
-        self.enable_mkldnn = enable_mkldnn
-        self.ocr_version = ocr_version
-        self._ocr: Any = None
-        self._init_error: Exception | None = None
-        self._lock = threading.Lock()
-
-    def _build_kwargs(self) -> dict[str, Any]:
-        kw: dict[str, Any] = {
-            "lang": self.lang,
-            "device": self.device,
-            "enable_mkldnn": self.enable_mkldnn,
-            "use_doc_orientation_classify": False,
-            "use_doc_unwarping": False,
-            "use_textline_orientation": False,
-        }
-        if self.ocr_version:
-            kw["ocr_version"] = self.ocr_version
-        return kw
-
-    @staticmethod
-    def _create(paddle_cls: Any, kwargs: dict[str, Any]) -> Any:
-        candidate = dict(kwargs)
-        while True:
-            try:
-                return paddle_cls(**candidate)
-            except TypeError as e:
-                m = _UNEXPECTED_KWARG_RE.search(str(e))
-                if m and m.group(1) in candidate:
-                    bad_kw = m.group(1)
-                    logger.warning("ocr_kwarg_unsupported", extra={"kwarg": bad_kw})
-                    candidate.pop(bad_kw, None)
-                    continue
-                raise
-
-    def _load(self) -> Any:
-        if self._ocr is not None:
-            return self._ocr
-        if self._init_error is not None:
-            raise UnsupportedDocumentError(
-                "Chưa cài PaddleOCR cho OCR ảnh/PDF scan. Cài: pip install '.[ocr]'"
-            ) from self._init_error
-        try:
-            from paddleocr import PaddleOCR
-        except Exception as e:  # ImportError hoặc lỗi khởi tạo paddle
-            self._init_error = e
-            raise UnsupportedDocumentError(
-                "Chưa cài PaddleOCR cho OCR ảnh/PDF scan. Cài: pip install '.[ocr]'"
-            ) from e
-        try:
-            self._ocr = self._create(PaddleOCR, self._build_kwargs())
-        except Exception as e:
-            raise OcrEngineUnavailableError(f"Không khởi tạo được PaddleOCR: {e}") from e
-        logger.info("ocr_model_loaded", extra={"engine": self.name, "lang": self.lang, "device": self.device})
-        return self._ocr
-
-    def recognize(self, image: PageImage) -> list[TextLine]:
-        import numpy as np
-
-        arr = np.frombuffer(image.samples, dtype=np.uint8).reshape(image.height, image.width, image.channels)
-        if image.channels == 1:
-            arr = np.repeat(arr, 3, axis=2)
-        elif image.channels == 4:
-            arr = arr[:, :, :3]
-        arr = np.ascontiguousarray(arr[:, :, ::-1])  # RGB -> BGR (chuẩn OpenCV của Paddle)
-
-        with self._lock:
-            ocr = self._load()
-            results = ocr.predict(arr)
-
-        lines: list[TextLine] = []
-        for res in results or []:
-            data = _paddle_result_dict(res)
-            texts = list(data.get("rec_texts") or [])
-            scores = list(data.get("rec_scores") or [])
-            boxes = data.get("rec_boxes")
-            polys = data.get("rec_polys")
-            if polys is None:
-                polys = data.get("dt_polys")
-            for i, text in enumerate(texts):
-                cleaned = _clean_ocr_text(str(text or ""), self.lang)
-                if not cleaned:
-                    continue
-                if boxes is not None and i < len(boxes):
-                    box: Box = tuple(float(v) for v in list(boxes[i])[:4])  # type: ignore[assignment]
-                elif polys is not None and i < len(polys):
-                    box = polygon_to_box(polys[i])
-                else:
-                    continue
-                conf = float(scores[i]) if i < len(scores) else None
-                lines.append(TextLine(text=cleaned, box=box, confidence=conf))
-        return lines
-
-
-def _paddle_result_dict(res: Any) -> dict[str, Any]:
-    """PaddleOCR 3.x trả `OCRResult` (dict-like); một số bản bọc trong `.json["res"]`."""
-    if isinstance(res, dict) and ("rec_texts" in res or "rec_boxes" in res):
-        return res
-    payload = getattr(res, "json", None)
-    if isinstance(payload, dict):
-        return payload.get("res", payload)
-    return {}
-
-
-@lru_cache
-def get_paddle_model(lang: str, device: str, enable_mkldnn: bool = False) -> PaddleOcrModel:
-    return PaddleOcrModel(lang=lang, device=device, enable_mkldnn=enable_mkldnn)
 
 
 # =========================================================================== engines
@@ -978,7 +889,5 @@ def get_ocr_engine(model: OcrModel | None = None, opts: OcrOptions | None = None
                 remove_red_stamp=s.ocr_remove_red_stamp,
                 lang=s.ocr_lang,
             )
-        elif s.ocr_engine == "paddle":
-            model = get_paddle_model(s.ocr_lang, s.ocr_device, s.ocr_enable_mkldnn)
     opts = opts or OcrOptions.from_settings()
     return CompositeOcrEngine([PdfEngine(model, opts), ImageEngine(model, opts), WordEngine(), PlainTextEngine()])

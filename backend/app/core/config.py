@@ -135,10 +135,9 @@ class Settings(BaseSettings):
     chunk_max_chars: int = 1200
     chunk_overlap_chars: int = 150
     # ---- OCR (ảnh / PDF scan) - dùng chung cho kho tri thức và hồ sơ doanh nghiệp
-    ocr_engine: Literal["rapid_vietocr", "paddle", "none"] = "rapid_vietocr"  # "none": chỉ đọc text layer
+    ocr_engine: Literal["rapid_vietocr", "none"] = "rapid_vietocr"  # "none": chỉ đọc text layer
     ocr_lang: str = "vi"  # mã ngôn ngữ OCR (vi, en, ch...)
     ocr_device: str = "cpu"  # "cpu" | "gpu:0"
-    ocr_enable_mkldnn: bool = False
     ocr_vietocr_model: str = "vgg_seq2seq"  # "vgg_seq2seq" (nhanh, chuẩn TV) | "vgg_transformer"
     ocr_remove_red_stamp: bool = True  # lọc con dấu đỏ theo kênh HSV trước khi OCR
     ocr_render_dpi: int = 200  # DPI khi dựng ảnh trang PDF để OCR (200 DPI tối ưu tốc độ/chất lượng)
