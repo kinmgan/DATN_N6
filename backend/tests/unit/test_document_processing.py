@@ -61,6 +61,7 @@ from app.infrastructure.document_processing.layout import (  # noqa: E402
     make_bbox,
     normalize_bbox,
     scale_box,
+    unrotate_box,
 )
 from app.infrastructure.document_processing.ocr import (  # noqa: E402
     OcrCancelledError,
@@ -70,6 +71,7 @@ from app.infrastructure.document_processing.ocr import (  # noqa: E402
     _is_ca_signature_text,
     _is_companion_seal_box,
     _is_narrow_seal_block,
+    _is_predominantly_vertical,
 )
 from app.infrastructure.document_processing.table_parser import (  # noqa: E402
     TableCell,
@@ -443,4 +445,74 @@ def test_truncate_and_normalize_vector_to_1024_dim():
     assert len(out) == 1024
     l2_norm = math.sqrt(sum(v * v for v in out))
     assert l2_norm == pytest.approx(1.0, rel=1e-6)
+
+
+def test_unrotate_box_all_angles():
+    w, h = 600.0, 800.0
+    box = (100.0, 50.0, 300.0, 120.0)
+    assert unrotate_box(box, 0, w, h) == box
+    # 90° CW: (x, y) = (y', H - x') -> x in [50, 120], y in [800-300, 800-100] = [500, 700]
+    assert unrotate_box(box, 90, w, h) == (50.0, 500.0, 120.0, 700.0)
+    # 270° CW (90° CCW): (x, y) = (W - y', x') -> x in [600-120, 600-50] = [480, 550], y in [100, 300]
+    assert unrotate_box(box, 270, w, h) == (480.0, 100.0, 550.0, 300.0)
+    # 180°: (x, y) = (W - x', H - y')
+    assert unrotate_box(box, 180, w, h) == (300.0, 680.0, 500.0, 750.0)
+
+
+def test_is_predominantly_vertical_detection():
+    horiz_boxes = [(10.0, 20.0 * i, 250.0, 20.0 * i + 14.0) for i in range(10)]
+    vert_boxes = [(20.0 * i, 10.0, 20.0 * i + 14.0, 250.0) for i in range(10)]
+    assert _is_predominantly_vertical(horiz_boxes) is False
+    assert _is_predominantly_vertical(vert_boxes) is True
+    # Trang ngang có 2 khung dọc nhỏ vẫn giữ nguyên hướng ngang
+    assert _is_predominantly_vertical(horiz_boxes + vert_boxes[:2]) is False
+
+
+async def test_ocr_blocks_rotated_page_extracts_content_and_unrotates_bbox():
+    class _FakeRotatedModel:
+        name = "fake-rotated"
+
+        def recognize(self, image):
+            lines, _ = self.recognize_with_orientation(image)
+            return lines
+
+        def recognize_with_orientation(self, image):
+            # Trang gốc dọc (W < H) sau khi xoay 90° CW có kích thước pixel (rot_w=image.height, rot_h=image.width)
+            return (
+                [
+                    TextLine("THUYET MINH BAO CAO TAI CHINH", (100.0, 50.0, 600.0, 80.0), 0.96),
+                    TextLine("Chi tieu", (100.0, 150.0, 250.0, 180.0), 0.95),
+                    TextLine("So cuoi nam", (400.0, 150.0, 600.0, 180.0), 0.95),
+                    TextLine("Tai san co dinh", (100.0, 200.0, 280.0, 230.0), 0.94),
+                    TextLine("1.250.000", (400.0, 200.0, 580.0, 230.0), 0.97),
+                    TextLine("Khau hao luy ke", (100.0, 250.0, 280.0, 280.0), 0.93),
+                    TextLine("(350.000)", (400.0, 250.0, 580.0, 280.0), 0.96),
+                ],
+                90,
+            )
+
+    doc = fitz.open()
+    doc.new_page(width=595, height=842)  # trang dọc không có text layer
+    engine = PdfEngine(model=_FakeRotatedModel(), opts=OcrOptions(dpi=72))
+    res = await engine.extract(doc.tobytes(), "application/pdf")
+
+    assert res.page_count == 1
+    assert len(res.blocks) == 2
+    assert res.blocks[0].block_type == "text"
+    assert "THUYET MINH" in res.blocks[0].text
+    assert res.blocks[1].block_type == "table"
+    assert "| Chi tieu | So cuoi nam |" in res.blocks[1].text
+    assert "| Tai san co dinh | 1.250.000 |" in res.blocks[1].text
+
+    # Bbox phải được ánh xạ ngược về trang dọc gốc (width=595, height=842)
+    for b in res.blocks:
+        assert b.bbox is not None
+        assert 0.0 <= b.bbox["x0"] < b.bbox["x1"] <= 595.0
+        assert 0.0 <= b.bbox["y0"] < b.bbox["y1"] <= 842.0
+    # Khối tiêu đề ở y'=[50..80], x'=[100..600] sau unrotate 90° CW -> x=[50..80], y=[242..742]
+    assert res.blocks[0].bbox["x0"] == pytest.approx(50.0, abs=1.0)
+    assert res.blocks[0].bbox["x1"] == pytest.approx(80.0, abs=1.0)
+    assert res.blocks[0].bbox["y0"] == pytest.approx(242.0, abs=1.0)
+    assert res.blocks[0].bbox["y1"] == pytest.approx(742.0, abs=1.0)
+
 

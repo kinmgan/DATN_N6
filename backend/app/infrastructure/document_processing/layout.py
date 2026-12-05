@@ -91,6 +91,25 @@ def clamp_box(box: Box, width: float, height: float) -> Box:
     )
 
 
+def unrotate_box(box: Box, angle_cw: int, orig_width: float, orig_height: float) -> Box:
+    """Ánh xạ ngược bbox từ hệ tọa độ ảnh đã xoay `angle_cw` độ (theo chiều kim đồng hồ) về trang gốc."""
+    angle = angle_cw % 360
+    x0, y0, x1, y1 = box
+    if angle == 0:
+        out = box
+    elif angle == 90:
+        # Forward 90° CW: (x', y') = (H - y, x) -> Inverse: (x, y) = (y', H - x')
+        out = (y0, orig_height - x1, y1, orig_height - x0)
+    elif angle == 180:
+        out = (orig_width - x1, orig_height - y1, orig_width - x0, orig_height - y0)
+    elif angle == 270:
+        # Forward 270° CW (90° CCW): (x', y') = (y, W - x) -> Inverse: (x, y) = (W - y', x')
+        out = (orig_width - y1, x0, orig_width - y0, x1)
+    else:
+        raise ValueError(f"Góc xoay không hỗ trợ: {angle_cw} (chỉ hỗ trợ 0, 90, 180, 270)")
+    return clamp_box(out, orig_width, orig_height)
+
+
 def box_center_inside(inner: Box, outer: Box, tolerance: float = 1.0) -> bool:
     cx, cy = (inner[0] + inner[2]) / 2, (inner[1] + inner[3]) / 2
     return (

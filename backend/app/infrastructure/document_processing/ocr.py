@@ -19,7 +19,7 @@ import asyncio
 import logging
 import re
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any, Protocol
@@ -36,6 +36,7 @@ from app.infrastructure.document_processing.layout import (
     normalize_bbox,
     polygon_to_box,
     scale_box,
+    unrotate_box,
 )
 from app.infrastructure.document_processing.table_parser import (
     TableData,
@@ -266,6 +267,74 @@ _VIETOCR_SEQ2SEQ_OFFLINE_CFG: dict[str, Any] = {
 }
 
 
+def _is_predominantly_vertical(
+    boxes: Sequence[Box], *, aspect_ratio: float = 1.5, min_vertical_boxes: int = 3
+) -> bool:
+    """Kiểm tra đa số khung chữ phát hiện trên trang có bị xoay dọc (90° / 270°) hay không."""
+    vert_count = 0
+    vert_weight = 0.0
+    horiz_weight = 0.0
+    for b in boxes:
+        bw = max(0.0, b[2] - b[0])
+        bh = max(0.0, b[3] - b[1])
+        if max(bw, bh) < 15.0:
+            continue
+        if bh >= aspect_ratio * bw:
+            vert_count += 1
+            vert_weight += bh
+        elif bw >= aspect_ratio * bh:
+            horiz_weight += bw
+    return vert_count >= min_vertical_boxes and vert_weight > horiz_weight
+
+
+def _pick_upright_angle_90_or_270(
+    bgr: Any, boxes: Sequence[Box], rec: Any, lang: str = "vi", *, max_samples: int = 8
+) -> int:
+    """Thử xoay 90° CW và 270° CW trên vài dòng mẫu lớn nhất để chọn chiều đọc xuôi (tránh lộn ngược 180°)."""
+    import cv2
+    from PIL import Image
+
+    h, w = bgr.shape[:2]
+    vert_boxes = [b for b in boxes if (b[3] - b[1]) >= 1.5 * max(1.0, b[2] - b[0])]
+    vert_boxes.sort(key=lambda b: (b[3] - b[1]), reverse=True)
+    samples = vert_boxes[:max_samples]
+    if not samples:
+        return 90
+
+    crops_90: list[Image.Image] = []
+    crops_270: list[Image.Image] = []
+    for box in samples:
+        x0 = max(0, int(box[0]) - 2)
+        y0 = max(0, int(box[1]) - 2)
+        x1 = min(w, int(box[2]) + 3)
+        y1 = min(h, int(box[3]) + 3)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        patch = bgr[y0:y1, x0:x1, ::-1]
+        crops_90.append(Image.fromarray(cv2.rotate(patch, cv2.ROTATE_90_CLOCKWISE)))
+        crops_270.append(Image.fromarray(cv2.rotate(patch, cv2.ROTATE_90_COUNTERCLOCKWISE)))
+
+    if not crops_90:
+        return 90
+
+    n = len(crops_90)
+    texts, probs = rec.predict_batch(crops_90 + crops_270, return_prob=True)
+
+    def _score(slice_texts: Sequence[Any], slice_probs: Sequence[Any]) -> float:
+        total = 0.0
+        for t, p in zip(slice_texts, slice_probs, strict=False):
+            cleaned = _clean_ocr_text(str(t or ""), lang)
+            if not cleaned:
+                continue
+            alnum_len = sum(1 for ch in cleaned if ch.isalnum())
+            total += float(p or 0.0) * min(alnum_len, 40)
+        return total
+
+    score_90 = _score(texts[:n], probs[:n])
+    score_270 = _score(texts[n:], probs[n:])
+    return 90 if score_90 >= score_270 else 270
+
+
 class RapidVietOcrModel:
     """Pipeline OCR tiếng Việt nội bộ: RapidOCR (ONNX det) + VietOCR (vgg_seq2seq/transformer rec).
 
@@ -332,6 +401,15 @@ class RapidVietOcrModel:
         return self._det, self._rec
 
     def recognize(self, image: PageImage) -> list[TextLine]:
+        lines, _ = self.recognize_with_orientation(image)
+        return lines
+
+    def recognize_with_orientation(self, image: PageImage) -> tuple[list[TextLine], int]:
+        """Nhận dạng văn bản trên ảnh; tự phát hiện và xoay trang 90°/270° về chiều đọc xuôi.
+
+        Trả về `(lines, angle_cw)` với `lines` nằm trong hệ tọa độ pixel của ảnh SAU KHI xoay `angle_cw` độ.
+        """
+        import cv2
         import numpy as np
         from PIL import Image
 
@@ -344,12 +422,24 @@ class RapidVietOcrModel:
         if self.remove_red_stamp:
             bgr = remove_red_stamp_hsv(bgr)
 
+        angle_cw = 0
         with self._lock:
             det, rec = self._load()
             dt_boxes, _ = det(bgr)
             polys = dt_boxes or []
             if not polys:
-                return []
+                return [], 0
+
+            initial_boxes = [polygon_to_box(poly) for poly in polys]
+            if _is_predominantly_vertical(initial_boxes):
+                angle_cw = _pick_upright_angle_90_or_270(bgr, initial_boxes, rec, self.lang)
+                rot_flag = cv2.ROTATE_90_CLOCKWISE if angle_cw == 90 else cv2.ROTATE_90_COUNTERCLOCKWISE
+                bgr = cv2.rotate(bgr, rot_flag)
+                dt_boxes, _ = det(bgr)
+                polys = dt_boxes or []
+                if not polys:
+                    return [], angle_cw
+
             h, w = bgr.shape[:2]
             crops: list[Image.Image] = []
             boxes: list[Box] = []
@@ -364,7 +454,7 @@ class RapidVietOcrModel:
                 crops.append(Image.fromarray(bgr[y0:y1, x0:x1, ::-1]))
                 boxes.append(box)
             if not crops:
-                return []
+                return [], angle_cw
             texts, probs = rec.predict_batch(crops, return_prob=True)
 
         lines: list[TextLine] = []
@@ -374,7 +464,7 @@ class RapidVietOcrModel:
                 continue
             conf = float(prob) if prob is not None else None
             lines.append(TextLine(text=cleaned, box=box, confidence=conf))
-        return lines
+        return lines, angle_cw
 
 
 @lru_cache
@@ -528,15 +618,29 @@ class _DocumentExtractor:
         if self.model is None:
             raise UnsupportedDocumentError("OCR đang tắt (OCR_ENGINE=none) - không đọc được trang ảnh/scan.")
         image, sx, sy = self.render(page, native=native)
-        w, h = page.rect.width, page.rect.height
+        w, h = float(page.rect.width), float(page.rect.height)
+
+        if hasattr(self.model, "recognize_with_orientation"):
+            raw_lines, angle_cw = self.model.recognize_with_orientation(image)
+        else:
+            raw_lines, angle_cw = self.model.recognize(image), 0
+
+        if angle_cw in (90, 270):
+            rot_w, rot_h = h, w
+            rot_sx, rot_sy = sy, sx
+            logger.info("ocr_page_auto_rotated", extra={"page": getattr(page, "number", 0) + 1, "angle_cw": angle_cw})
+        else:
+            rot_w, rot_h = w, h
+            rot_sx, rot_sy = sx, sy
+
         lines: list[TextLine] = []
-        for ln in self.model.recognize(image):
+        for ln in raw_lines:
             cleaned = _clean_ocr_text(ln.text, self.opts.lang)
             if not cleaned:
                 continue
             if ln.confidence is not None and ln.confidence < self.opts.min_confidence:
                 continue
-            lines.append(TextLine(cleaned, clamp_box(scale_box(ln.box, sx, sy), w, h), ln.confidence))
+            lines.append(TextLine(cleaned, clamp_box(scale_box(ln.box, rot_sx, rot_sy), rot_w, rot_h), ln.confidence))
 
         if self.opts.detect_tables:
             tables, rest = detect_tables_from_lines(lines)
@@ -548,7 +652,17 @@ class _DocumentExtractor:
             confs = [ln.confidence for ln in lines if ln.confidence is not None and box_center_inside(ln.box, t.box)]
             b.confidence = round(sum(confs) / len(confs), 4) if confs else None
             blocks.append(b)
-        return sorted(blocks, key=lambda b: (round(b.box[1], 1), b.box[0]))
+        blocks = sorted(blocks, key=lambda b: (round(b.box[1], 1), b.box[0]))
+
+        if angle_cw:
+            for b in blocks:
+                b.box = unrotate_box(b.box, angle_cw, w, h)
+                if b.table is not None:
+                    b.table.box = unrotate_box(b.table.box, angle_cw, w, h)
+                    for cell in b.table.cells:
+                        if cell.box is not None:
+                            cell.box = unrotate_box(cell.box, angle_cw, w, h)
+        return blocks
 
     # ---- document -------------------------------------------------------------
     def extract(
