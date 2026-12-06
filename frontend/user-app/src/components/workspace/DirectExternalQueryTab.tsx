@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Database, RefreshCw, RotateCcw, Search } from 'lucide-react'
 import type {
   DirectCicQueryOut,
   DirectT24QueryOut,
@@ -7,7 +7,7 @@ import type {
 } from '@shared/index'
 import { getErrorMessage } from '@/lib/api-client'
 import { externalQueryService } from '@/services/external-query.service'
-import { CicBody, StatCard, T24Body } from '@/components/investigation/ExternalRecordViewer'
+import { CicBody, ExternalMetaBar, T24Body } from '@/components/investigation/ExternalRecordViewer'
 
 export interface DirectExternalQueryTabProps {
   workspaceId: string
@@ -19,12 +19,12 @@ function WarningBanner({ message }: { message?: string | null }) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2 rounded-md border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-800"
+      className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-sm text-amber-900"
     >
-      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-      <div>
-        <p className="font-semibold">Cảnh báo định danh</p>
-        <p className="text-xs">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+      <div className="space-y-0.5">
+        <p className="text-xs font-semibold">Cảnh báo định danh</p>
+        <p className="text-xs text-amber-800">
           {message || 'Mã tra cứu không khớp với thông tin doanh nghiệp trong hồ sơ vay.'}
         </p>
       </div>
@@ -32,57 +32,25 @@ function WarningBanner({ message }: { message?: string | null }) {
   )
 }
 
-function RawJsonToggle({ data }: { data: unknown }) {
-  const [show, setShow] = useState(false)
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setShow((v) => !v)}
-        className="rounded-md border border-line px-2 py-1 text-xs text-body hover:bg-surface-elevated"
-      >
-        {show ? 'Ẩn Raw JSON' : 'Xem Raw JSON'}
-      </button>
-      {show && (
-        <pre className="max-h-96 overflow-auto rounded-md border border-line bg-surface-elevated p-2 text-[11px] text-body">
-          {JSON.stringify(data, null, 2)}
-        </pre>
-      )}
-    </>
-  )
-}
-
 function ErrorBox({ message }: { message: string }) {
   return (
-    <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+    <p
+      role="alert"
+      className="rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+    >
       {message}
     </p>
   )
 }
 
 const inputCls =
-  'w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-body outline-none focus:border-brand'
+  'h-9 w-full rounded-lg border border-silver-light bg-surface-elevated px-3 text-sm text-heading placeholder:text-muted outline-none transition-colors focus:border-brand focus:bg-surface-elevated'
+
 const primaryBtn =
-  'shrink-0 rounded-md bg-brand px-3 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-60'
+  'inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-brand px-4 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50'
 
 const secondaryBtn =
-  'inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-3 py-2 text-sm text-body hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-60'
-
-function SourceBadge({ isCached, queriedAt }: { isCached?: boolean; queriedAt: string }) {
-  const time = new Date(queriedAt).toLocaleString('vi-VN')
-  const cached = isCached === true
-  return (
-    <p
-      className={`rounded-md border px-3 py-1.5 text-xs ${
-        cached
-          ? 'border-line bg-surface-elevated text-body'
-          : 'border-green-300 bg-green-50 text-green-800'
-      }`}
-    >
-      {cached ? '📦 Bản lưu sẵn trong hồ sơ' : '⚡ Dữ liệu mới nhất từ hệ thống'} · Cập nhật lúc: {time}
-    </p>
-  )
-}
+  'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-silver-light bg-surface-elevated px-3 text-xs font-medium text-body transition-colors hover:bg-surface hover:text-heading disabled:cursor-not-allowed disabled:opacity-50'
 
 export function DirectExternalQueryTab({ workspaceId }: DirectExternalQueryTabProps) {
   const [context, setContext] = useState<WorkspaceExternalContextOut | null>(null)
@@ -99,6 +67,7 @@ export function DirectExternalQueryTab({ workspaceId }: DirectExternalQueryTabPr
   const [cicResult, setCicResult] = useState<DirectCicQueryOut | null>(null)
   const [t24Result, setT24Result] = useState<DirectT24QueryOut | null>(null)
   const [showCicRefreshConfirm, setShowCicRefreshConfirm] = useState(false)
+  const [showRaw, setShowRaw] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -119,6 +88,7 @@ export function DirectExternalQueryTab({ workspaceId }: DirectExternalQueryTabPr
         setEndDate('')
         setError(null)
         setShowCicRefreshConfirm(false)
+        setShowRaw(false)
       })
       .catch((err: unknown) => {
         if (!cancelled) setContextError(getErrorMessage(err, 'Không tải được thông tin hồ sơ'))
@@ -172,58 +142,84 @@ export function DirectExternalQueryTab({ workspaceId }: DirectExternalQueryTabPr
     setMode(next)
     setError(null)
     setShowCicRefreshConfirm(false)
+    setShowRaw(false)
   }
 
   const taxChanged = context !== null && taxCode.trim() !== (context.tax_code ?? '')
   const cifChanged = context !== null && cifCode.trim() !== (context.cif_code ?? '')
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="space-y-3 border-b border-line bg-surface-elevated p-3">
-        {context && (
-          <p className="truncate text-xs text-muted">
-            Hồ sơ: <span className="font-medium text-heading">{context.company_name}</span> · MST {context.tax_code}
-            {context.cif_code ? ` · CIF ${context.cif_code}` : ''}
-          </p>
-        )}
-        {contextError && <ErrorBox message={contextError} />}
+    <div className="@container flex h-full min-h-0 flex-col bg-surface-elevated">
+      {/* Header & Controls */}
+      <div className="space-y-3 border-b border-silver-light bg-surface-elevated px-4 py-3.5 @3xl:px-5 @3xl:py-4">
+        <div className="flex flex-col gap-2.5 @3xl:flex-row @3xl:items-center @3xl:justify-between">
+          {context ? (
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-heading">{context.company_name}</p>
+              <p className="mt-0.5 truncate text-xs text-muted">
+                MST <span className="font-mono text-body">{context.tax_code}</span>
+                {context.cif_code && (
+                  <>
+                    <span className="mx-1.5 text-silver">·</span>
+                    CIF <span className="font-mono text-body">{context.cif_code}</span>
+                  </>
+                )}
+              </p>
+            </div>
+          ) : (
+            <div />
+          )}
 
-        <div className="flex gap-1.5" role="group" aria-label="Hệ thống tra cứu">
-          {(
-            [
-              ['CIC', 'Báo cáo CIC (MST)'],
-              ['T24', 'Core Banking T24 (CIF)'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              onClick={() => switchMode(value)}
-              className={`rounded-full border px-3 py-1 text-xs ${
-                mode === value
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-line bg-surface text-body hover:bg-surface-elevated'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          {/* Segmented control */}
+          <div
+            className="grid w-full shrink-0 grid-cols-2 rounded-lg bg-surface p-0.5 @3xl:inline-flex @3xl:w-auto"
+            role="group"
+            aria-label="Hệ thống tra cứu"
+          >
+            {(
+              [
+                ['CIC', 'Báo cáo CIC (MST)'],
+                ['T24', 'Core Banking T24 (CIF)'],
+              ] as const
+            ).map(([value, label]) => {
+              const active = mode === value
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => switchMode(value)}
+                  className={`truncate rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
+                    active
+                      ? 'bg-surface-elevated text-heading shadow-xs'
+                      : 'text-muted hover:text-heading'
+                  }`}
+                >
+                  {label}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
+        {contextError && <ErrorBox message={contextError} />}
+
         {mode === 'CIC' ? (
-          <div className="space-y-1.5">
-            <div className="flex gap-2">
-              <input
-                value={taxCode}
-                onChange={(e) => setTaxCode(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !loading) void runCic(false)
-                }}
-                placeholder="Mã số thuế"
-                aria-label="Mã số thuế"
-                className={inputCls}
-              />
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[180px] flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+                <input
+                  value={taxCode}
+                  onChange={(e) => setTaxCode(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !loading) void runCic(false)
+                  }}
+                  placeholder="Nhập mã số thuế…"
+                  aria-label="Mã số thuế"
+                  className={`${inputCls} pl-8 font-mono`}
+                />
+              </div>
               <button
                 type="button"
                 disabled={loading || !taxCode.trim()}
@@ -236,27 +232,31 @@ export function DirectExternalQueryTab({ workspaceId }: DirectExternalQueryTabPr
                 type="button"
                 disabled={loading || !taxCode.trim()}
                 onClick={() => setShowCicRefreshConfirm(true)}
+                title="Lấy dữ liệu mới nhất trực tiếp từ CIC"
                 className={secondaryBtn}
               >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Lấy dữ liệu mới nhất
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                <span>Làm mới</span>
               </button>
             </div>
+
             {showCicRefreshConfirm && (
               <div
                 role="alertdialog"
                 aria-label="Xác nhận tra cứu mới từ CIC"
-                className="space-y-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900"
+                className="flex flex-col gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-3 text-amber-900 @md:flex-row @md:items-center @md:justify-between"
               >
-                <p className="text-sm font-semibold">Xác nhận tra cứu mới từ CIC</p>
-                <p className="text-xs">
-                  Truy vấn trực tiếp hệ thống CIC sẽ phát sinh phí tra cứu mới. Bạn có chắc chắn muốn cập nhật?
-                </p>
-                <div className="flex justify-end gap-2">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold">Xác nhận tra cứu mới từ CIC</p>
+                  <p className="text-xs text-amber-800">
+                    Truy vấn trực tiếp hệ thống CIC sẽ phát sinh phí tra cứu mới. Bạn có chắc chắn muốn cập nhật?
+                  </p>
+                </div>
+                <div className="flex shrink-0 justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setShowCicRefreshConfirm(false)}
-                    className="rounded-md border border-amber-300 bg-white px-3 py-1 text-xs text-amber-900 hover:bg-amber-100"
+                    className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100"
                   >
                     Hủy
                   </button>
@@ -264,137 +264,175 @@ export function DirectExternalQueryTab({ workspaceId }: DirectExternalQueryTabPr
                     type="button"
                     disabled={loading}
                     onClick={() => void runCic(true)}
-                    className="rounded-md bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-60"
+                    className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-amber-700 disabled:opacity-60"
                   >
                     Xác nhận cập nhật
                   </button>
                 </div>
               </div>
             )}
+
             {taxChanged && context && (
               <button
                 type="button"
                 onClick={() => setTaxCode(context.tax_code ?? '')}
-                className="text-xs text-brand underline"
+                className="inline-flex items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-heading"
               >
-                Khôi phục MST hồ sơ
+                <RotateCcw className="h-3 w-3" />
+                Khôi phục MST hồ sơ ({context.tax_code})
               </button>
             )}
           </div>
         ) : (
-          <div className="space-y-1.5">
-            <div className="flex gap-2">
-              <input
-                value={cifCode}
-                onChange={(e) => setCifCode(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !loading) void runT24(false)
-                }}
-                placeholder="Mã CIF"
-                aria-label="Mã CIF"
-                className={inputCls}
-              />
-              <button
-                type="button"
-                disabled={loading || dateInvalid || !cifCode.trim()}
-                onClick={() => void runT24(false)}
-                className={primaryBtn}
-              >
-                {loading ? 'Đang tra…' : 'Tra cứu / Lọc'}
-              </button>
-              <button
-                type="button"
-                disabled={loading || dateInvalid || !cifCode.trim()}
-                onClick={() => void runT24(true)}
-                className={secondaryBtn}
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Lấy dữ liệu mới nhất
-              </button>
+          <div className="space-y-2">
+            <div className="flex flex-col gap-2 @3xl:flex-row @3xl:items-center">
+              <div className="flex min-w-0 flex-1 items-center gap-2 @3xl:contents">
+                <div className="relative min-w-0 flex-1 @3xl:order-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+                  <input
+                    value={cifCode}
+                    onChange={(e) => setCifCode(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !loading) void runT24(false)
+                    }}
+                    placeholder="Nhập mã CIF…"
+                    aria-label="Mã CIF"
+                    className={`${inputCls} pl-8 font-mono`}
+                  />
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2 @3xl:order-3">
+                  <button
+                    type="button"
+                    disabled={loading || dateInvalid || !cifCode.trim()}
+                    onClick={() => void runT24(false)}
+                    className={primaryBtn}
+                  >
+                    {loading ? 'Đang tra…' : 'Tra cứu'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading || dateInvalid || !cifCode.trim()}
+                    onClick={() => void runT24(true)}
+                    title="Lấy dữ liệu mới nhất trực tiếp từ Core Banking T24"
+                    className={secondaryBtn}
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                    <span>Làm mới</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex h-9 items-center gap-2 rounded-lg border border-silver-light bg-surface-elevated px-2.5 text-xs text-muted @3xl:order-2 @3xl:shrink-0">
+                <span className="shrink-0 text-[11px] text-muted @3xl:hidden">Khoảng ngày</span>
+                <input
+                  type="date"
+                  aria-label="Từ ngày"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent text-xs tabular-nums text-heading outline-none @3xl:flex-none"
+                />
+                <span aria-hidden="true" className="shrink-0 text-silver">
+                  →
+                </span>
+                <input
+                  type="date"
+                  aria-label="Đến ngày"
+                  value={endDate}
+                  min={startDate || undefined}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent text-xs tabular-nums text-heading outline-none @3xl:flex-none"
+                />
+              </div>
             </div>
+
             {cifChanged && context?.cif_code && (
               <button
                 type="button"
                 onClick={() => setCifCode(context.cif_code ?? '')}
-                className="text-xs text-brand underline"
+                className="inline-flex items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-heading"
               >
-                Khôi phục CIF hồ sơ
+                <RotateCcw className="h-3 w-3" />
+                Khôi phục CIF hồ sơ ({context.cif_code})
               </button>
             )}
-            <div className="grid grid-cols-2 gap-2">
-              <label className="text-[11px] text-muted">
-                Từ ngày
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className={inputCls}
-                />
-              </label>
-              <label className="text-[11px] text-muted">
-                Đến ngày
-                <input
-                  type="date"
-                  value={endDate}
-                  min={startDate || undefined}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className={inputCls}
-                />
-              </label>
-            </div>
             {dateInvalid && (
-              <p className="text-xs text-red-600">Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.</p>
+              <p className="text-xs text-rose-600">Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.</p>
             )}
           </div>
         )}
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
+      {/* Results Body */}
+      <div className="min-h-0 flex-1 space-y-5 overflow-auto px-4 py-4 @3xl:px-5">
         {error && <ErrorBox message={error} />}
 
         {mode === 'CIC' && cicResult && (
           <>
-            <SourceBadge isCached={cicResult.is_cached} queriedAt={cicResult.queried_at} />
+            <ExternalMetaBar
+              status={cicResult.response_status}
+              queriedAt={cicResult.queried_at}
+              lookupLabel="MST"
+              lookupKey={cicResult.lookup_key}
+              sourceLabel={{
+                text: cicResult.is_cached ? 'Bản lưu sẵn' : 'Dữ liệu mới nhất',
+                fresh: !cicResult.is_cached,
+              }}
+              showRaw={showRaw}
+              onToggleRaw={() => setShowRaw((v) => !v)}
+            />
             {cicResult.identity_mismatch_warning && <WarningBanner message={cicResult.warning_message} />}
-            <div className="grid grid-cols-2 gap-2">
-              <StatCard label="Mã tra cứu" value={cicResult.lookup_key} />
-              <StatCard label="Thời điểm" value={new Date(cicResult.queried_at).toLocaleString('vi-VN')} />
-              <StatCard label="Trạng thái" value={cicResult.response_status} />
-            </div>
             {cicResult.report ? (
               <CicBody result={cicResult.report} />
             ) : (
               <p className="text-sm text-muted">Không có dữ liệu báo cáo CIC.</p>
             )}
-            <RawJsonToggle data={cicResult.report} />
+            {showRaw && (
+              <pre className="max-h-96 overflow-auto rounded-xl border border-silver-light bg-surface p-3 font-mono text-[11px] leading-relaxed text-body">
+                {JSON.stringify(cicResult.report, null, 2)}
+              </pre>
+            )}
           </>
         )}
 
         {mode === 'T24' && t24Result && (
           <>
-            <SourceBadge isCached={t24Result.is_cached} queriedAt={t24Result.queried_at} />
+            <ExternalMetaBar
+              status={t24Result.response_status}
+              queriedAt={t24Result.queried_at}
+              lookupLabel="CIF"
+              lookupKey={t24Result.lookup_key}
+              sourceLabel={{
+                text: t24Result.is_cached ? 'Bản lưu sẵn' : 'Dữ liệu mới nhất',
+                fresh: !t24Result.is_cached,
+              }}
+              startDate={t24Result.start_date}
+              endDate={t24Result.end_date}
+              showRaw={showRaw}
+              onToggleRaw={() => setShowRaw((v) => !v)}
+            />
             {t24Result.identity_mismatch_warning && <WarningBanner message={t24Result.warning_message} />}
-            <div className="grid grid-cols-2 gap-2">
-              <StatCard label="Mã CIF tra cứu" value={t24Result.lookup_key} />
-              <StatCard label="Thời điểm" value={new Date(t24Result.queried_at).toLocaleString('vi-VN')} />
-              <StatCard label="Trạng thái" value={t24Result.response_status} />
-              {(t24Result.start_date || t24Result.end_date) && (
-                <StatCard
-                  label="Khoảng ngày"
-                  value={`${t24Result.start_date ?? '—'} → ${t24Result.end_date ?? '—'}`}
-                />
-              )}
-            </div>
             <T24Body result={{ summary: t24Result.summary, accounts: t24Result.accounts }} />
-            <RawJsonToggle data={{ summary: t24Result.summary, accounts: t24Result.accounts }} />
+            {showRaw && (
+              <pre className="max-h-96 overflow-auto rounded-xl border border-silver-light bg-surface p-3 font-mono text-[11px] leading-relaxed text-body">
+                {JSON.stringify({ summary: t24Result.summary, accounts: t24Result.accounts }, null, 2)}
+              </pre>
+            )}
           </>
         )}
 
         {!error && ((mode === 'CIC' && !cicResult) || (mode === 'T24' && !t24Result)) && (
-          <p className="py-10 text-center text-sm text-muted">
-            Hồ sơ chưa có dữ liệu {mode === 'CIC' ? 'CIC' : 'Core Banking T24'} lưu sẵn. Nhập mã và bấm “Tra cứu” hoặc
-            “Lấy dữ liệu mới nhất” để lấy dữ liệu.
-          </p>
+          <div className="flex flex-col items-center justify-center py-14 text-center">
+            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface text-muted">
+              <Database className="h-4 w-4" />
+            </div>
+            <p className="text-sm font-medium text-heading">
+              Chưa có dữ liệu {mode === 'CIC' ? 'CIC' : 'Core Banking T24'}
+            </p>
+            <p className="mt-1 max-w-sm text-xs text-muted">
+              Nhập mã và bấm “Tra cứu” hoặc “Làm mới” để lấy dữ liệu từ hệ thống.
+            </p>
+          </div>
         )}
       </div>
     </div>

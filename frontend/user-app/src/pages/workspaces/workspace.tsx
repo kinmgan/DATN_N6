@@ -9,7 +9,9 @@ import {
   ArrowUpRight,
   Bookmark,
   Check,
+  FileText,
   FolderOpen,
+  Landmark,
   LayoutDashboard,
   Loader2,
   MessageSquare,
@@ -471,7 +473,8 @@ export default function WorkspaceDetailPage() {
                   : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
               }`}
             >
-              <span>📄 Tài liệu & Tra cứu DMS</span>
+              <FileText className="h-3.5 w-3.5 shrink-0" />
+              <span>Tài liệu & Tra cứu DMS</span>
             </button>
 
             <button
@@ -485,7 +488,8 @@ export default function WorkspaceDetailPage() {
                   : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
               }`}
             >
-              <span>🏦 Tra cứu CIC & T24</span>
+              <Landmark className="h-3.5 w-3.5 shrink-0" />
+              <span>Tra cứu CIC & T24</span>
             </button>
           </div>
 

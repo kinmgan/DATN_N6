@@ -160,22 +160,24 @@ export function PhysicalDocumentViewer({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
-      {/* Toolbar */}
-      <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-line bg-surface-elevated px-3 py-2">
-        <div className="flex items-center gap-2">
+      {/* Header + Toolbar */}
+      <div className="sticky top-0 z-10 border-b border-line bg-surface-elevated">
+        <div className="flex items-center gap-1.5 px-2.5 py-2">
           <button
             type="button"
             onClick={onBackToSearch}
-            className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-body hover:bg-surface"
+            title="Quay lại tra cứu nguồn"
+            aria-label="Quay lại tra cứu nguồn"
+            className="shrink-0 rounded-md p-1 text-muted hover:bg-surface hover:text-heading"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> Tra cứu nguồn
+            <ArrowLeft className="h-4 w-4" />
           </button>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-heading" title={docTitle ?? undefined}>
-              {docTitle || 'Tài liệu gốc'}
-            </p>
-            <p className="truncate text-[11px] text-muted">{documentType ?? ''}</p>
-          </div>
+          <p
+            className="min-w-0 flex-1 truncate text-sm font-semibold text-heading"
+            title={[docTitle, documentType].filter(Boolean).join(' — ') || undefined}
+          >
+            {docTitle || 'Tài liệu gốc'}
+          </p>
           {scopeLabel && (
             <span className="shrink-0 rounded-full bg-champagne-light px-2 py-0.5 text-[11px] font-medium text-bronze">
               {scopeLabel}
@@ -184,54 +186,63 @@ export function PhysicalDocumentViewer({
           <button
             type="button"
             onClick={onClose}
+            title="Đóng"
             aria-label="Đóng"
-            className="rounded-md p-1 text-muted hover:bg-surface hover:text-heading"
+            className="shrink-0 rounded-md p-1 text-muted hover:bg-surface hover:text-heading"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <div className="inline-flex items-center gap-1">
+        <div className="flex items-center gap-1 border-t border-line/60 px-2.5 py-1 text-xs text-body">
+          <div className="inline-flex items-center gap-0.5">
             <button
               type="button"
               onClick={() => goPage(-1)}
               disabled={currentPage <= 1}
-              className="inline-flex items-center rounded-md border border-line px-1.5 py-1 disabled:opacity-40"
+              title="Trang trước"
+              aria-label="Trang trước"
+              className="rounded p-1 text-muted hover:bg-surface hover:text-heading disabled:opacity-35 disabled:hover:bg-transparent"
             >
-              <ChevronLeft className="h-3.5 w-3.5" /> Trang trước
+              <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="px-1 text-body">
-              Trang {currentPage}
+            <span className="min-w-[3.5rem] text-center tabular-nums">
+              {currentPage}
               {totalPages > 0 ? ` / ${totalPages}` : ''}
             </span>
             <button
               type="button"
               onClick={() => goPage(1)}
               disabled={totalPages > 0 && currentPage >= totalPages}
-              className="inline-flex items-center rounded-md border border-line px-1.5 py-1 disabled:opacity-40"
+              title="Trang sau"
+              aria-label="Trang sau"
+              className="rounded p-1 text-muted hover:bg-surface hover:text-heading disabled:opacity-35 disabled:hover:bg-transparent"
             >
-              Trang sau <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="inline-flex items-center gap-1">
+          <span className="mx-1 h-3.5 w-px bg-line" aria-hidden="true" />
+
+          <div className="inline-flex items-center gap-0.5">
             <button
               type="button"
               onClick={() => changeZoom(-1)}
               disabled={zoom <= ZOOM_STEPS[0]}
+              title="Thu nhỏ"
               aria-label="Thu nhỏ"
-              className="rounded-md border border-line p-1 disabled:opacity-40"
+              className="rounded p-1 text-muted hover:bg-surface hover:text-heading disabled:opacity-35 disabled:hover:bg-transparent"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
-            <span className="w-10 text-center text-body">{zoom}%</span>
+            <span className="w-10 text-center tabular-nums">{zoom}%</span>
             <button
               type="button"
               onClick={() => changeZoom(1)}
               disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+              title="Phóng to"
               aria-label="Phóng to"
-              className="rounded-md border border-line p-1 disabled:opacity-40"
+              className="rounded p-1 text-muted hover:bg-surface hover:text-heading disabled:opacity-35 disabled:hover:bg-transparent"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>
@@ -240,9 +251,11 @@ export function PhysicalDocumentViewer({
           <button
             type="button"
             onClick={openRawFile}
-            className="ml-auto inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-body hover:bg-surface"
+            title="Mở PDF gốc"
+            aria-label="Mở PDF gốc"
+            className="ml-auto rounded p-1 text-muted hover:bg-surface hover:text-heading"
           >
-            <ExternalLink className="h-3.5 w-3.5" /> Mở PDF gốc
+            <ExternalLink className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
