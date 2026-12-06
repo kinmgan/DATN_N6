@@ -333,32 +333,38 @@ async def test_credit_application_process_retry_and_close_lifecycle(client, sess
     assert isinstance(enqueued_payloads[0], SyncDmsPayload)
     assert enqueued_payloads[0].workspace_id == ws_id
 
+    # Lấy PK trước expire_all(): truy cập thuộc tính ORM đã expire ngoài greenlet sẽ lỗi MissingGreenlet
+    analyst1_id = analyst1.user_id
+    doc1_id = doc1.doc_id
+    doc2_id = doc2.doc_id
+    content_fail_id = content_fail.content_id
+    app_id = app_record.application_id
     session.expire_all()
     assignment = await session.scalar(
         select(WorkspaceAssignment).where(
             WorkspaceAssignment.workspace_id == ws_id,
-            WorkspaceAssignment.analyst_id == analyst1.user_id,
+            WorkspaceAssignment.analyst_id == analyst1_id,
         )
     )
     assert assignment is not None and assignment.status == AssignmentStatus.ASSIGNED
-    db_doc1 = await session.get(SourceDocument, doc1.doc_id)
+    db_doc1 = await session.get(SourceDocument, doc1_id)
     assert db_doc1 is not None and db_doc1.workspace_id == ws_id
 
     # 4. Cơ chế Retry Chế độ 1 (Retry 1 tài liệu lỗi cụ thể doc_id)
     enqueued_payloads.clear()
     r_retry_doc = await client.post(
-        f"/api/v1/credit/applications/{app_record.application_id}/retry",
-        json={"doc_id": str(doc2.doc_id)},
+        f"/api/v1/credit/applications/{app_id}/retry",
+        json={"doc_id": str(doc2_id)},
         headers=h_admin,
     )
     assert r_retry_doc.status_code == 200, r_retry_doc.text
     assert len(enqueued_payloads) == 1
     assert isinstance(enqueued_payloads[0], IngestDocumentPayload)
-    assert enqueued_payloads[0].content_id == content_fail.content_id
+    assert enqueued_payloads[0].content_id == content_fail_id
     assert enqueued_payloads[0].force is True
 
     session.expire_all()
-    refreshed_fail = await session.get(DocumentContent, content_fail.content_id)
+    refreshed_fail = await session.get(DocumentContent, content_fail_id)
     assert refreshed_fail is not None and refreshed_fail.status == DocumentProcessingStatus.PENDING
 
     # Đặt lại FAILED để test Chế độ 2 (Retry toàn bộ hồ sơ doc_id = null)
@@ -367,7 +373,7 @@ async def test_credit_application_process_retry_and_close_lifecycle(client, sess
     enqueued_payloads.clear()
 
     r_retry_all = await client.post(
-        f"/api/v1/credit/applications/{app_record.application_id}/retry",
+        f"/api/v1/credit/applications/{app_id}/retry",
         json={"doc_id": None},
         headers=h_admin,
     )
@@ -378,12 +384,12 @@ async def test_credit_application_process_retry_and_close_lifecycle(client, sess
     assert enqueued_payloads[0].force is True
 
     session.expire_all()
-    refreshed_fail2 = await session.get(DocumentContent, content_fail.content_id)
+    refreshed_fail2 = await session.get(DocumentContent, content_fail_id)
     assert refreshed_fail2 is not None and refreshed_fail2.status == DocumentProcessingStatus.PENDING
 
     # 5. Đóng hồ sơ tín dụng (/close) -> chuyển cả CreditApplication và Workspace sang CLOSED
     r_close = await client.post(
-        f"/api/v1/credit/applications/{app_record.application_id}/close",
+        f"/api/v1/credit/applications/{app_id}/close",
         json={"reason": "Hoàn tất thẩm định tín dụng"},
         headers=h_admin,
     )
@@ -393,7 +399,7 @@ async def test_credit_application_process_retry_and_close_lifecycle(client, sess
     assert close_data["workspace_status"] == "CLOSED"
 
     session.expire_all()
-    db_app = await session.get(CreditApplication, app_record.application_id)
+    db_app = await session.get(CreditApplication, app_id)
     db_ws = await session.get(Workspace, ws_id)
     assert db_app is not None and db_app.status == ApplicationStatus.CLOSED
     assert db_ws is not None and db_ws.status == WorkspaceStatus.CLOSED

@@ -18,7 +18,10 @@ TEST_DB = os.environ.get("TEST_DATABASE_URL")
 if TEST_DB:
     os.environ["DATABASE_URL"] = TEST_DB  # phải đặt TRƯỚC khi import app
 os.environ.setdefault("ENV", "test")
-os.environ.setdefault("EXTERNAL_MODE", "mock")
+os.environ["EXTERNAL_MODE"] = "mock"
+# Ép từng hệ thống về mock: biến EXTERNAL_MODE_<SYS> trong .env của máy dev (vd DMS=real/R2) sẽ ghi đè mode chung.
+for _sys in ("DMS", "CIC", "T24", "LOS"):
+    os.environ[f"EXTERNAL_MODE_{_sys}"] = "mock"
 os.environ.setdefault("SEED_DIR", str(Path(__file__).resolve().parents[2] / "seed"))
 os.environ.setdefault("JWT_SECRET", "test-secret-test-secret-test-secret-0123")
 

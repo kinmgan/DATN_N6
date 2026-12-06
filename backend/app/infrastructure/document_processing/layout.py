@@ -18,7 +18,7 @@ from typing import Any
 
 _SECTION_START_RE = re.compile(
     r"^\s*(?:"
-    r"(?:dieu|điều|khoan|khoản|muc|mục|chuong|chương|phan|phần)\s+\d+"
+    r"(?:dieu|điều|khoan|khoản|muc|mục|chuong|chương|phan|phần)\s+(?:\d+|(?-i:[IVXLC]{1,6})\b)"
     r"|(?:[IVXLC]{1,6}|\d{1,3})\s*[\.\)]\s+\S"
     r"|[a-zđ]\s*\)\s+\S"
     r")",

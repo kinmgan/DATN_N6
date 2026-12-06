@@ -28,6 +28,16 @@ class ExternalQueryRecord(Base):
         Index("idx_eqr_source", "external_source_system_id"),
         Index("idx_eqr_user", "user_id"),
         Index("idx_eqr_run", "run_id"),
+        # Index kiểm toán thêm ở migration 0004 (khai báo lại để model khớp DB).
+        Index("ix_eqr_queried_at", text("queried_at DESC")),
+        Index("ix_eqr_ws_queried", "workspace_id", text("queried_at DESC")),
+        Index(
+            "ix_eqr_user_queried",
+            "user_id",
+            text("queried_at DESC"),
+            postgresql_where=text("user_id IS NOT NULL"),
+        ),
+        Index("ix_eqr_run", "run_id", postgresql_where=text("run_id IS NOT NULL")),
     )
 
     record_id: Mapped[uuid.UUID] = mapped_column(
