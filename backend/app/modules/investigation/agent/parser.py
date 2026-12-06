@@ -25,6 +25,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
+from app.modules.investigation.agent.quote_utils import repair_quote_snippet
 from app.modules.investigation.agent.state import (
     ChunkMemoryItem,
     ExternalRecordMemoryItem,
@@ -288,7 +289,8 @@ def _filter_and_ground_evidences(
                                 ParsedCitation(
                                     chunk_id=mem_cross.chunk_id,
                                     external_query_record_id=None,
-                                    quote_snippet=snippet or mem_cross.quote,
+                                    quote_snippet=repair_quote_snippet(snippet, mem_cross.quote)
+                                    or mem_cross.quote,
                                 )
                             )
                         continue
@@ -308,7 +310,8 @@ def _filter_and_ground_evidences(
                             ParsedCitation(
                                 chunk_id=mem_item.chunk_id,
                                 external_query_record_id=None,
-                                quote_snippet=snippet or mem_item.quote,
+                                quote_snippet=repair_quote_snippet(snippet, mem_item.quote)
+                                or mem_item.quote,
                             )
                         )
                     continue
@@ -418,24 +421,32 @@ def _detect_insufficient_evidence(text: str) -> bool:
     return any(hint in lowered for hint in _INSUFFICIENT_HINTS)
 
 
-def _build_citation_number_map(evidences: list[ParsedEvidence]) -> dict[str, int]:
-    """Đánh số thứ tự [1], [2], ... cho từng nguồn duy nhất khớp đúng với `buildNumberedCitations` ở Frontend."""
+def build_numbered_sources(evidences: list[ParsedEvidence]) -> dict[int, tuple[str, str]]:
+    """Đánh số thứ tự [1], [2], ... cho từng nguồn duy nhất, khớp đúng `buildNumberedCitations` ở Frontend.
+
+    Trả về `{số thứ tự: (loại nguồn, uuid thường)}` với loại nguồn `"D"` (chunk tài liệu) hoặc `"E"` (CIC/T24).
+    Đây là nguồn sự thật duy nhất cho việc đánh số; `verifier.py` dùng lại hàm này.
+    """
     seen_keys: dict[str, int] = {}
-    id_to_number: dict[str, int] = {}
+    numbered: dict[int, tuple[str, str]] = {}
     for ev in evidences:
         for cit in ev.citations:
             if cit.external_query_record_id is not None:
-                uid = str(cit.external_query_record_id).lower()
-                key = f"E:{uid}"
+                kind, uid = "E", str(cit.external_query_record_id).lower()
             elif cit.chunk_id is not None:
-                uid = str(cit.chunk_id).lower()
-                key = f"D:{uid}"
+                kind, uid = "D", str(cit.chunk_id).lower()
             else:
                 continue
+            key = f"{kind}:{uid}"
             if key not in seen_keys:
                 seen_keys[key] = len(seen_keys) + 1
-            id_to_number[uid] = seen_keys[key]
-    return id_to_number
+                numbered[seen_keys[key]] = (kind, uid)
+    return numbered
+
+
+def _build_citation_number_map(evidences: list[ParsedEvidence]) -> dict[str, int]:
+    """Bảng tra `uuid -> số thứ tự [n]` suy ra từ `build_numbered_sources`."""
+    return {uid: number for number, (_kind, uid) in build_numbered_sources(evidences).items()}
 
 
 def _normalize_inline_citations(
