@@ -98,7 +98,7 @@ export default function ApplicationsManagementPage() {
       if (event.type === 'workspace_ready') {
         if (event.has_failures) {
           setSuccessMessage(
-            `Hồ sơ ${label} đã sẵn sàng (${event.indexed_documents ?? 0}/${event.total_documents ?? 0} tài liệu hoàn tất, ${event.failed_documents ?? 0} tài liệu lỗi cần kiểm tra).`
+            `Hồ sơ ${label} đã sẵn sàng (${event.failed_documents ?? 0} tài liệu lỗi cần kiểm tra).`
           )
         } else {
           setSuccessMessage(`Hồ sơ ${label} đã sẵn sàng thẩm định.`)

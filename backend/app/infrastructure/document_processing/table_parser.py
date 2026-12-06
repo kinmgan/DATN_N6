@@ -118,14 +118,12 @@ def extract_pdf_tables(page: Any, *, min_rows: int = 2, min_cols: int = 2) -> li
                 if value is None:  # ô bị gộp (merged) - phần text nằm ở ô gốc
                     row_items.append(("", None))
                     continue
-                cell_text = ""
-                if cbox is not None and hasattr(page, "get_text"):
+                cell_text = " ".join(str(value).split())
+                if not cell_text and cbox is not None and hasattr(page, "get_text"):
                     try:
                         cell_text = " ".join(str(page.get_text("text", clip=cbox) or "").split())
                     except Exception:  # noqa: BLE001
                         cell_text = ""
-                if not cell_text:
-                    cell_text = " ".join(str(value).split())
                 row_items.append((cell_text, cbox))
             raw_grid.append(row_items)
 
@@ -222,23 +220,30 @@ def detect_tables_from_lines(
     min_rows: int = 3,
     min_cols: int = 2,
     max_row_gap_factor: float = 2.5,
-    col_gap_factor: float = 1.0,
+    col_gap_factor: float = 0.35,
 ) -> tuple[list[TableData], list[TextLine]]:
     """Tách các vùng bảng khỏi danh sách dòng OCR.
 
     Trả `(tables, remaining_lines)`; `remaining_lines` là các dòng không thuộc bảng nào (để gộp đoạn).
+    Cho phép tối đa 1-2 dòng con chỉ có 1 ô (wrapped cell hoặc đề mục nhóm trong BCTC) xen giữa
+    các dòng nhiều cột nếu khoảng cách dọc nhỏ, tránh làm đứt bảng tài chính.
     """
     if not lines:
         return [], []
     rows = group_rows(lines)
     med_h = median([ln.height for ln in lines if ln.height > 0] or [10.0])
     max_gap = max_row_gap_factor * med_h
-    col_gap = col_gap_factor * med_h
+    col_gap = max(2.0, col_gap_factor * med_h)
 
     tables: list[TableData] = []
     consumed: set[int] = set()
 
     def try_run(run: list[int]) -> None:
+        # Cắt bỏ các dòng 1 ô dư ở đầu/cuối run
+        while run and len(rows[run[0]]) < min_cols:
+            run.pop(0)
+        while run and len(rows[run[-1]]) < min_cols:
+            run.pop()
         if len(run) < min_rows:
             return
         table = _build_ocr_table([rows[i] for i in run], min_cols, col_gap)
@@ -248,14 +253,23 @@ def detect_tables_from_lines(
 
     run: list[int] = []
     for i, row in enumerate(rows):
-        is_candidate = len(row) >= min_cols
-        if is_candidate and run:
+        is_multi = len(row) >= min_cols
+        # Cho phép dòng 1 ô ngắn (chữ xuống dòng trong ô bảng) nằm sát dòng trước
+        is_wrapped_cell = (
+            not is_multi
+            and bool(run)
+            and len(row) == 1
+            and (min(x.y0 for x in row) - max(x.y1 for x in rows[run[-1]])) <= 1.2 * med_h
+            and i + 1 < len(rows)
+            and len(rows[i + 1]) >= min_cols
+        )
+        if (is_multi or is_wrapped_cell) and run:
             prev = rows[run[-1]]
             gap = min(x.y0 for x in row) - max(x.y1 for x in prev)
             if gap > max_gap:
                 try_run(run)
                 run = []
-        if is_candidate:
+        if is_multi or is_wrapped_cell:
             run.append(i)
         else:
             try_run(run)

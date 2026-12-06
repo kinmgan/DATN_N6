@@ -136,13 +136,14 @@ class Settings(BaseSettings):
     chunk_max_chars: int = 1200
     chunk_overlap_chars: int = 150
     # ---- OCR (ảnh / PDF scan) - dùng chung cho kho tri thức và hồ sơ doanh nghiệp
-    ocr_engine: Literal["paddle", "none"] = "paddle"  # "none": chỉ đọc text layer
-    ocr_lang: str = "vi"  # mã ngôn ngữ PaddleOCR (vi, en, ch...)
+    ocr_engine: Literal["rapid_vietocr", "none"] = "rapid_vietocr"  # "none": chỉ đọc text layer
+    ocr_lang: str = "vi"  # mã ngôn ngữ OCR (vi, en, ch...)
     ocr_device: str = "cpu"  # "cpu" | "gpu:0"
-    ocr_enable_mkldnn: bool = False   
-    ocr_render_dpi: int = 300  # DPI khi dựng ảnh trang PDF để OCR (chất lượng cao 300 DPI)
-    ocr_max_image_side: int = 4000  # giới hạn cạnh ảnh (px) đủ cho trang A4 ở 300 DPI (~3508 px)
-    ocr_min_confidence: float = 0.55  # bỏ dòng OCR có độ tin cậy thấp hơn
+    ocr_vietocr_model: str = "vgg_seq2seq"  # "vgg_seq2seq" (nhanh, chuẩn TV) | "vgg_transformer"
+    ocr_remove_red_stamp: bool = True  # lọc con dấu đỏ theo kênh HSV trước khi OCR
+    ocr_render_dpi: int = 200  # DPI khi dựng ảnh trang PDF để OCR (200 DPI tối ưu tốc độ/chất lượng)
+    ocr_max_image_side: int = 4000  # giới hạn cạnh ảnh (px) đủ cho trang A4
+    ocr_min_confidence: float = 0.50  # bỏ dòng OCR có độ tin cậy thấp hơn
     ocr_min_text_chars_per_page: int = 50  # trang PDF ít chữ hơn ngưỡng -> coi là scan, chạy OCR
     ocr_max_pages: int = 300
     ocr_detect_tables: bool = True

@@ -7,11 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import ApplicationStatus, DocumentProcessingStatus, WorkspaceStatus
-from app.core.exceptions import BadRequestError, NotFoundError
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.infrastructure.external import get_external_gateway
 from app.infrastructure.redis import get_document_errors, get_workspace_sync_state
 from app.modules.credit.dtos.credit import (
     ApplicationDocumentOut,
+    AssignmentResultOut,
     CompanyOut,
     CreditApplicationDetailOut,
     CreditApplicationListItemOut,
@@ -221,6 +222,44 @@ class CreditService:
             analyst_id=analyst_id,
         )
         return saved_workspace, app_status, app
+
+    async def update_application_assignment(
+        self,
+        application_id: uuid.UUID,
+        admin_user: User,
+        analyst_id: uuid.UUID | None,
+    ) -> AssignmentResultOut:
+        """Gán, đổi hoặc gỡ chuyên viên thẩm định cho Workspace của hồ sơ vay."""
+        app = await self.applications.get(application_id)
+        if not app:
+            raise NotFoundError("Hồ sơ vay không tồn tại")
+        if app.status == ApplicationStatus.CLOSED:
+            raise ConflictError("Hồ sơ đã đóng, không thể thay đổi phân công")
+
+        ws = await self.workspace_service.workspaces.get_by_application(application_id)
+        if not ws:
+            raise BadRequestError("Hồ sơ chưa được khởi tạo Workspace. Vui lòng nhấn Xử lý hồ sơ trước.")
+
+        ws, analyst = await self.workspace_service.assign_analyst(
+            workspace_id=ws.workspace_id,
+            admin_id=admin_user.user_id,
+            analyst_id=analyst_id,
+        )
+        await self.session.commit()
+
+        msg = (
+            f"Đã phân công chuyên viên {analyst.username}"
+            if analyst
+            else "Đã gỡ chuyên viên phụ trách khỏi workspace"
+        )
+        return AssignmentResultOut(
+            application_id=application_id,
+            workspace_id=ws.workspace_id,
+            workspace_status=ws.status,
+            assigned_analyst_id=analyst.user_id if analyst else None,
+            assigned_analyst_name=analyst.username if analyst else None,
+            message=msg,
+        )
 
     async def retry_application_processing(
         self,

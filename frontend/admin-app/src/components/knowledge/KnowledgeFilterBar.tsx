@@ -50,10 +50,10 @@ export function KnowledgeFilterBar({ filters, categories, onChange }: Props) {
         }
       >
         <option value="">Tất cả trạng thái</option>
-        <option value="INDEXED">Đã lập chỉ mục (INDEXED)</option>
-        <option value="PENDING">Đang chờ (PENDING)</option>
-        <option value="TEXT_EXTRACTED">Đã trích xuất (TEXT_EXTRACTED)</option>
-        <option value="FAILED">Lỗi xử lý (FAILED)</option>
+        <option value="INDEXED">Sẵn sàng tra cứu</option>
+        <option value="PENDING">Đang chờ xử lý</option>
+        <option value="TEXT_EXTRACTED">Đang xử lý</option>
+        <option value="FAILED">Lỗi xử lý</option>
       </Select>
     </div>
   )

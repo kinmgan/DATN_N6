@@ -14,10 +14,19 @@ const STATUS_BADGE: Record<
   DocumentProcessingStatus,
   { label: string; variant: 'emerald' | 'amber' | 'blue' | 'red' }
 > = {
-  INDEXED: { label: 'Đã lập chỉ mục', variant: 'emerald' },
+  INDEXED: { label: 'Sẵn sàng tra cứu', variant: 'emerald' },
   PENDING: { label: 'Đang chờ xử lý', variant: 'amber' },
-  TEXT_EXTRACTED: { label: 'Đang tạo vector', variant: 'blue' },
+  TEXT_EXTRACTED: { label: 'Đang xử lý', variant: 'blue' },
   FAILED: { label: 'Lỗi xử lý', variant: 'red' },
+}
+
+function formatFileType(mime: string): string {
+  if (mime.includes('pdf')) return 'PDF'
+  if (mime.includes('wordprocessingml') || mime.includes('msword')) return 'Word'
+  if (mime.includes('spreadsheetml') || mime.includes('excel')) return 'Excel'
+  if (mime.startsWith('image/')) return 'Ảnh'
+  if (mime.startsWith('text/')) return 'Văn bản'
+  return mime
 }
 
 function formatDate(d: string | null | undefined): string {
@@ -57,7 +66,7 @@ export function KnowledgeDocumentTable({ items, onViewDetail, onEditCategory, on
                     </button>
                     {ver && (
                       <div className="text-xs text-muted mt-0.5">
-                        {ver.content.mime_type} • {(ver.content.file_size_bytes / 1024).toFixed(1)} KB
+                        {formatFileType(ver.content.mime_type)} • {(ver.content.file_size_bytes / 1024).toFixed(1)} KB
                       </div>
                     )}
                   </td>

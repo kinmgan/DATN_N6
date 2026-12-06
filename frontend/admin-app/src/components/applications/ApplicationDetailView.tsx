@@ -29,33 +29,45 @@ interface ApplicationDetailViewProps {
   onProcessed?: () => void
 }
 
+const APP_STATUS_LABEL: Record<string, string> = {
+  ONBOARDED: 'Chờ tiếp nhận',
+  IN_PROCESSING: 'Đang thẩm định',
+  CLOSED: 'Đã đóng',
+}
+
+const WORKSPACE_STATUS_LABEL: Record<string, string> = {
+  CREATED: 'Đang chuẩn bị',
+  READY: 'Sẵn sàng',
+  CLOSED: 'Đã đóng',
+}
+
 function renderDocStatusBadge(doc: ApplicationDocumentItem) {
   if (doc.status === 'INDEXED') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-brand/10 text-brand border border-brand/30">
-        ✓ INDEXED {doc.page_count ? `(${doc.page_count} tr)` : ''}
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-brand/10 text-brand border border-brand/30">
+        ✓ Hoàn tất {doc.page_count ? `(${doc.page_count} tr)` : ''}
       </span>
     )
   }
   if (doc.status === 'FAILED') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-red-500/10 text-red-600 border border-red-500/30">
-        ✕ FAILED
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-red-500/10 text-red-600 border border-red-500/30">
+        ✕ Lỗi đọc tệp
       </span>
     )
   }
   if (doc.status === 'TEXT_EXTRACTED') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/10 text-amber-600 border border-amber-500/30">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-600 border border-amber-500/30">
         <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-        EMBEDDING {doc.page_count ? `(${doc.page_count} tr)` : ''}
+        Đang phân tích {doc.page_count ? `(${doc.page_count} tr)` : ''}
       </span>
     )
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/10 text-amber-600 border border-amber-500/30">
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-600 border border-amber-500/30">
       <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-      PENDING
+      Chờ xử lý
     </span>
   )
 }
@@ -79,6 +91,9 @@ export function ApplicationDetailView({
   const [retryingDocId, setRetryingDocId] = useState<string | null>(null)
   const [processError, setProcessError] = useState('')
   const [retryFeedback, setRetryFeedback] = useState('')
+  const [assignSuccess, setAssignSuccess] = useState('')
+  const [confirmAction, setConfirmAction] = useState<'change' | 'revoke' | null>(null)
+  const [analystsLoaded, setAnalystsLoaded] = useState(false)
 
   // Step 30 & 31: processResult
   const [processResult, setProcessResult] = useState<ProcessResult | null>(null)
@@ -154,6 +169,8 @@ export function ApplicationDetailView({
         if (mounted) setAnalysts(res.items)
       } catch {
         // Có thể phân công sau
+      } finally {
+        if (mounted) setAnalystsLoaded(true)
       }
     }
     loadAnalysts()
@@ -162,11 +179,45 @@ export function ApplicationDetailView({
     }
   }, [])
 
-  // 2. Thao tác xử lý hồ sơ (Step 17 -> Step 18: Click process -> processApplication)
+  // 2. Thao tác xử lý hồ sơ hoặc cập nhật phân công
+  const executeAssignOrRevoke = async () => {
+    setProcessing(true)
+    setProcessError('')
+    setAssignSuccess('')
+    setConfirmAction(null)
+    try {
+      const res = selectedAnalystId
+        ? await applicationsService.assignAnalyst(applicationId, selectedAnalystId)
+        : await applicationsService.revokeAnalyst(applicationId)
+      setAssignSuccess(res.message)
+      await fetchDetail(true)
+      onProcessed?.()
+    } catch {
+      setProcessError('Không thể cập nhật phân công chuyên viên. Vui lòng thử lại.')
+    } finally {
+      setProcessing(false)
+    }
+  }
+
   const handleProcess = async () => {
+    if (detail?.workspace_id) {
+      const currentAnalystId = detail.assigned_analyst_id ?? ''
+      if (currentAnalystId && !selectedAnalystId) {
+        setConfirmAction('revoke')
+        return
+      }
+      if (currentAnalystId && selectedAnalystId && currentAnalystId !== selectedAnalystId) {
+        setConfirmAction('change')
+        return
+      }
+      await executeAssignOrRevoke()
+      return
+    }
+
     setProcessing(true)
     setProcessError('')
     setRetryFeedback('')
+    setAssignSuccess('')
     try {
       const result = await applicationsService.processApplication(
         applicationId,
@@ -232,6 +283,12 @@ export function ApplicationDetailView({
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           {error && <ErrorAlert message={error} />}
           {processError && <ErrorAlert message={processError} />}
+          {assignSuccess && (
+            <div className="p-3.5 rounded-xl bg-brand/10 border border-brand/30 text-xs text-heading flex items-center gap-2 animate-in fade-in duration-200">
+              <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
+              <span>{assignSuccess}</span>
+            </div>
+          )}
 
           {isRealtimeReady && (
             <div className="p-3.5 rounded-xl bg-brand/10 border border-brand/30 text-xs text-heading flex items-center gap-2 animate-in fade-in duration-200">
@@ -351,34 +408,36 @@ export function ApplicationDetailView({
                   <div className="flex items-center gap-2 text-xs font-bold text-brand uppercase tracking-wide">
                     <Layers className="w-4 h-4" /> Trạng thái thẩm định
                   </div>
-                  <span className="px-2.5 py-0.5 rounded text-xs font-bold bg-page text-brand border border-line">
-                    {detail.status}
+                  <span className="px-2.5 py-0.5 rounded text-xs font-semibold bg-page text-brand border border-line">
+                    {APP_STATUS_LABEL[detail.status] ?? detail.status}
                   </span>
                 </div>
 
                 <div className="text-xs space-y-2">
                   <div className="flex justify-between items-center py-1 border-b border-line">
-                    <span className="text-muted">Trạng thái Workspace:</span>
-                    <span className="font-mono text-body">
+                    <span className="text-muted">Tình trạng chuẩn bị hồ sơ:</span>
+                    <span className="text-body">
                       {effectiveWorkspaceId ? (
                         <span className="text-brand font-semibold">
-                          {effectiveWorkspaceStatus}
+                          {WORKSPACE_STATUS_LABEL[effectiveWorkspaceStatus ?? ''] ?? effectiveWorkspaceStatus}
                         </span>
                       ) : (
                         <span className="text-muted italic">Chưa khởi tạo</span>
                       )}
                     </span>
                   </div>
-                  <div className="flex justify-between items-center py-1">
-                    <span className="text-muted">Chuyên viên phụ trách:</span>
-                    <span className="text-body font-semibold">
-                      {detail.assigned_analyst_name ? (
-                        <span className="text-heading">{detail.assigned_analyst_name}</span>
-                      ) : (
-                        <span className="text-muted italic">Chưa phân công</span>
-                      )}
-                    </span>
-                  </div>
+                  {detail.status === 'CLOSED' && (
+                    <div className="flex justify-between items-center py-1">
+                      <span className="text-muted">Chuyên viên phụ trách:</span>
+                      <span className="text-body font-semibold">
+                        {detail.assigned_analyst_name ? (
+                          <span className="text-heading">{detail.assigned_analyst_name}</span>
+                        ) : (
+                          <span className="text-muted italic">Chưa phân công</span>
+                        )}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Thanh tiến trình chuẩn bị tài liệu & Cảnh báo lỗi / Retry */}
@@ -510,7 +569,10 @@ export function ApplicationDetailView({
                     </label>
                     <select
                       value={selectedAnalystId}
-                      onChange={(e) => setSelectedAnalystId(e.target.value)}
+                      onChange={(e) => {
+                        setSelectedAnalystId(e.target.value)
+                        setConfirmAction(null)
+                      }}
                       disabled={processing}
                       className="w-full px-3 py-2 rounded-lg bg-page border border-line text-xs text-heading focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
                     >
@@ -521,6 +583,38 @@ export function ApplicationDetailView({
                         </option>
                       ))}
                     </select>
+                    {analystsLoaded && analysts.length === 0 && (
+                      <p className="text-[11px] text-amber-600 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2.5 py-1.5">
+                        Không tìm thấy chuyên viên hợp lệ đang hoạt động.
+                      </p>
+                    )}
+                    {confirmAction && (
+                      <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs space-y-2">
+                        <p className="text-heading font-medium">
+                          {confirmAction === 'revoke'
+                            ? `Gỡ phân công ${detail.assigned_analyst_name ?? ''}? Quyền xem hồ sơ sẽ bị thu hồi.`
+                            : `Chuyển hồ sơ từ ${detail.assigned_analyst_name ?? ''} sang ${analysts.find((a) => a.user_id === selectedAnalystId)?.username ?? 'chuyên viên mới'}?`}
+                        </p>
+                        <div className="flex items-center gap-2 justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmAction(null)}
+                            disabled={processing}
+                            className="px-3 py-1 rounded border border-line bg-page text-heading hover:bg-surface transition cursor-pointer"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            onClick={executeAssignOrRevoke}
+                            disabled={processing}
+                            className="px-3 py-1 rounded bg-brand text-brand-foreground font-semibold hover:bg-brand-hover transition cursor-pointer"
+                          >
+                            Xác nhận
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

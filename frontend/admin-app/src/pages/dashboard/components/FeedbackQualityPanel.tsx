@@ -7,7 +7,7 @@ import { CheckCircle, MessageSquareWarning, ThumbsDown, ThumbsUp } from 'lucide-
 
 const REASON_LABELS: Record<string, string> = {
   WRONG_CITATION: 'Trích dẫn sai nguồn / sai trang',
-  HALLUCINATED_EVIDENCE: 'Bịa đặt bằng chứng / số liệu (Hallucination)',
+  HALLUCINATED_EVIDENCE: 'Bịa đặt bằng chứng / số liệu',
   MISSING_EVIDENCE: 'Bỏ sót tài liệu / bằng chứng quan trọng',
   OUTDATED_SOURCE: 'Sử dụng văn bản / dữ liệu đã hết hiệu lực',
   CALCULATION_ERROR: 'Sai sót trong tính toán chỉ số tài chính',

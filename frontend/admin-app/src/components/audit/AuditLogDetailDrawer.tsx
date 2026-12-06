@@ -194,17 +194,17 @@ export function AuditLogDetailDrawer({ item, onClose }: Props) {
               </Row>
             )}
 
-            {/* AI Agent: run_id + run_turn */}
+            {/* Trợ lý AI: mã phiên + câu hỏi */}
             {item.actor_type === 'AGENT' && item.run_id && (
               <>
-                <Row label="Run ID">
+                <Row label="Mã phiên xử lý">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-xs text-muted">{item.run_id}</span>
                     <CopyButton text={item.run_id} />
                   </div>
                 </Row>
                 {detail?.run_turn && (
-                  <Row label="Câu hỏi (turn)">
+                  <Row label="Câu hỏi chuyên viên">
                     <blockquote className="italic text-sm text-heading border-l-2 border-brand/40 pl-3">
                       {detail.run_turn}
                     </blockquote>
@@ -229,8 +229,8 @@ export function AuditLogDetailDrawer({ item, onClose }: Props) {
             )}
           </Section>
 
-          {/* ── Khối 3: Payload ───────────────────────────────────────── */}
-          <Section title="Kết quả / Payload">
+          {/* ── Khối 3: Kết quả tra cứu ───────────────────────────────── */}
+          <Section title="Kết quả tra cứu">
             {loading && (
               <div className="flex items-center gap-2 text-muted text-sm py-4">
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -249,7 +249,13 @@ export function AuditLogDetailDrawer({ item, onClose }: Props) {
                   <StatusBadge status={detail.response_status as Parameters<typeof StatusBadge>[0]['status']} />
                 </Row>
 
-                {/* Nút bật Raw JSON */}
+                {detail.response_result === null && (
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 text-xs">
+                    Dữ liệu chi tiết không khả dụng đầy đủ cho bản ghi này.
+                  </div>
+                )}
+
+                {/* Nút bật dữ liệu chi tiết */}
                 <div className="pt-1">
                   <button
                     type="button"
@@ -257,8 +263,8 @@ export function AuditLogDetailDrawer({ item, onClose }: Props) {
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-brand hover:text-brand-hover transition cursor-pointer"
                   >
                     {showRaw
-                      ? <><ChevronUp className="w-3.5 h-3.5" /> Ẩn Raw JSON</>
-                      : <><ChevronDown className="w-3.5 h-3.5" /> Xem Raw JSON</>
+                      ? <><ChevronUp className="w-3.5 h-3.5" /> Ẩn dữ liệu chi tiết</>
+                      : <><ChevronDown className="w-3.5 h-3.5" /> Xem dữ liệu chi tiết</>
                     }
                   </button>
 
@@ -282,7 +288,7 @@ export function AuditLogDetailDrawer({ item, onClose }: Props) {
 
                   {showRaw && detail.response_result === null && (
                     <div className="mt-2 text-xs text-muted italic">
-                      response_result = null
+                      Không có dữ liệu chi tiết
                     </div>
                   )}
                 </div>

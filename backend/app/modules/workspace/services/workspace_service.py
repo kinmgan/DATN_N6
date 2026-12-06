@@ -5,6 +5,7 @@ import logging
 import re
 import uuid
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from sqlalchemy import func, or_, select, update
@@ -17,7 +18,7 @@ from app.core.enums import (
     UserRole,
     WorkspaceStatus,
 )
-from app.core.exceptions import BadRequestError, ForbiddenError, NotFoundError
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.infrastructure.document_processing import Embedder
 from app.infrastructure.redis import (
     clear_document_error,
@@ -308,6 +309,7 @@ class WorkspaceService:
             )
             for ca in current_assignments:
                 ca.status = AssignmentStatus.REVOKED
+                ca.unassigned_at = datetime.now(UTC)
 
             new_assign = WorkspaceAssignment(
                 workspace_id=ws.workspace_id,
@@ -362,6 +364,64 @@ class WorkspaceService:
             logger.warning("enqueue_worker_task_failed", extra={"workspace_id": str(ws.workspace_id), "error": str(e)})
 
         return ws, application.status
+
+    async def assign_analyst(
+        self,
+        *,
+        workspace_id: uuid.UUID,
+        admin_id: uuid.UUID,
+        analyst_id: uuid.UUID | None,
+    ) -> tuple[Workspace, User | None]:
+        """Gán, đổi hoặc gỡ chuyên viên thẩm định cho một Workspace (có khóa dòng chống race condition)."""
+        ws = await self.session.scalar(
+            select(Workspace)
+            .where(Workspace.workspace_id == workspace_id)
+            .with_for_update()
+        )
+        if ws is None:
+            raise NotFoundError("Workspace không tồn tại")
+        if ws.status == WorkspaceStatus.CLOSED:
+            raise ConflictError("Workspace đã đóng, không thể thay đổi phân công")
+
+        current_assignments = await self.assignments.list(
+            where=[
+                WorkspaceAssignment.workspace_id == ws.workspace_id,
+                WorkspaceAssignment.status == AssignmentStatus.ASSIGNED,
+            ]
+        )
+
+        if analyst_id is None:
+            now = datetime.now(UTC)
+            for ca in current_assignments:
+                ca.status = AssignmentStatus.REVOKED
+                ca.unassigned_at = now
+            return ws, None
+
+        analyst_user = await self.session.get(User, analyst_id)
+        if analyst_user is None:
+            raise NotFoundError("Chuyên viên được phân công không tồn tại")
+        if analyst_user.role != UserRole.ANALYST or not analyst_user.is_active:
+            raise BadRequestError(
+                "Tài khoản được phân công phải có vai trò ANALYST và đang hoạt động"
+            )
+
+        # Nếu chuyên viên này đang là người phụ trách duy nhất hiện tại → no-op, tránh tạo bản ghi trùng
+        if len(current_assignments) == 1 and current_assignments[0].analyst_id == analyst_id:
+            return ws, analyst_user
+
+        now = datetime.now(UTC)
+        for ca in current_assignments:
+            ca.status = AssignmentStatus.REVOKED
+            ca.unassigned_at = now
+
+        new_assign = WorkspaceAssignment(
+            workspace_id=ws.workspace_id,
+            admin_id=admin_id,
+            analyst_id=analyst_id,
+            status=AssignmentStatus.ASSIGNED,
+        )
+        await self.assignments.add(new_assign, flush=True)
+        return ws, analyst_user
 
     async def retry_workspace_processing(
         self,

@@ -37,7 +37,7 @@ const STATUSES: { value: AuditResponseStatus; label: string }[] = [
   { value: 'SUCCESS', label: 'Thành công' },
   { value: 'FAILED', label: 'Lỗi' },
   { value: 'NOT_FOUND', label: 'Không tìm thấy' },
-  { value: 'TIMEOUT', label: 'Timeout' },
+  { value: 'TIMEOUT', label: 'Quá thời gian' },
 ]
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -75,6 +75,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
   const [preset, setPreset] = useState<DatePreset>('7d')
   const [customSince, setCustomSince] = useState(filter.since?.slice(0, 10) ?? '')
   const [customUntil, setCustomUntil] = useState(filter.until?.slice(0, 10) ?? '')
+  const [dateError, setDateError] = useState<string | null>(null)
 
   // Advanced section
   const [advanced, setAdvanced] = useState(false)
@@ -103,16 +104,25 @@ export function AuditFilterBar({ filter, onChange }: Props) {
 
   function applyPreset(p: DatePreset) {
     setPreset(p)
+    setDateError(null)
     if (p !== 'custom') {
       onChange({ ...presetToRange(p), offset: 0 })
     }
   }
 
   function applyCustomRange() {
-    if (!customSince || !customUntil) return
+    if (!customSince && !customUntil) {
+      setDateError('Vui lòng chọn ít nhất một mốc ngày.')
+      return
+    }
+    if (customSince && customUntil && customSince > customUntil) {
+      setDateError('Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.')
+      return
+    }
+    setDateError(null)
     onChange({
-      since: `${customSince}T00:00:00`,
-      until: `${customUntil}T23:59:59`,
+      since: customSince ? `${customSince}T00:00:00` : undefined,
+      until: customUntil ? `${customUntil}T23:59:59` : undefined,
       offset: 0,
     })
   }
@@ -190,27 +200,30 @@ export function AuditFilterBar({ filter, onChange }: Props) {
         </select>
 
         {preset === 'custom' && (
-          <div className="flex gap-1.5 items-center">
-            <input
-              type="date"
-              value={customSince}
-              onChange={(e) => setCustomSince(e.target.value)}
-              className="px-2 py-1.5 rounded-md text-sm border border-line bg-page text-heading focus:outline-none focus:ring-2 focus:ring-brand/30"
-            />
-            <span className="text-muted text-xs">→</span>
-            <input
-              type="date"
-              value={customUntil}
-              onChange={(e) => setCustomUntil(e.target.value)}
-              className="px-2 py-1.5 rounded-md text-sm border border-line bg-page text-heading focus:outline-none focus:ring-2 focus:ring-brand/30"
-            />
-            <button
-              type="button"
-              onClick={applyCustomRange}
-              className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-brand text-brand-foreground hover:bg-brand-hover transition cursor-pointer"
-            >
-              Áp dụng
-            </button>
+          <div className="flex flex-col gap-1">
+            <div className="flex gap-1.5 items-center">
+              <input
+                type="date"
+                value={customSince}
+                onChange={(e) => { setCustomSince(e.target.value); setDateError(null) }}
+                className="px-2 py-1.5 rounded-md text-sm border border-line bg-page text-heading focus:outline-none focus:ring-2 focus:ring-brand/30"
+              />
+              <span className="text-muted text-xs">→</span>
+              <input
+                type="date"
+                value={customUntil}
+                onChange={(e) => { setCustomUntil(e.target.value); setDateError(null) }}
+                className="px-2 py-1.5 rounded-md text-sm border border-line bg-page text-heading focus:outline-none focus:ring-2 focus:ring-brand/30"
+              />
+              <button
+                type="button"
+                onClick={applyCustomRange}
+                className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-brand text-brand-foreground hover:bg-brand-hover transition cursor-pointer"
+              >
+                Áp dụng
+              </button>
+            </div>
+            {dateError && <span className="text-xs text-red-600">{dateError}</span>}
           </div>
         )}
 
@@ -229,7 +242,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
         >
           <option value="">Người thực hiện: Tất cả</option>
           <option value="USER">Chuyên viên</option>
-          <option value="AGENT">AI Agent</option>
+          <option value="AGENT">Trợ lý AI</option>
         </select>
 
         {actorType !== 'AGENT' && (
@@ -279,7 +292,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
             type="text"
             value={runIdInput}
             onChange={(e) => setRunIdInput(e.target.value)}
-            placeholder="Run ID: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+            placeholder="Mã phiên xử lý: xxxxxxxx-xxxx-..."
             className="w-96 max-w-full px-3 py-1.5 rounded-md bg-page border border-line text-sm font-mono text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition"
           />
           <button
@@ -295,7 +308,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
               onClick={() => { setRunIdInput(''); onChange({ run_id: undefined, offset: 0 }) }}
               className="px-3 py-1.5 rounded-md text-xs border border-line text-muted hover:text-heading hover:bg-surface transition cursor-pointer"
             >
-              Xóa run_id
+              Xóa mã phiên
             </button>
           )}
         </div>
@@ -314,7 +327,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
 
           {filter.actor_type && (
             <Chip
-              label={filter.actor_type === 'USER' ? 'Chuyên viên' : 'AI Agent'}
+              label={filter.actor_type === 'USER' ? 'Chuyên viên' : 'Trợ lý AI'}
               onRemove={() => setActor(undefined)}
             />
           )}
@@ -335,7 +348,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
           )}
 
           {filter.run_id && (
-            <Chip label={`run_id: …${filter.run_id.slice(-8)}`} onRemove={() => { setRunIdInput(''); onChange({ run_id: undefined, offset: 0 }) }} />
+            <Chip label={`Mã phiên: …${filter.run_id.slice(-8)}`} onRemove={() => { setRunIdInput(''); onChange({ run_id: undefined, offset: 0 }) }} />
           )}
 
           <button
