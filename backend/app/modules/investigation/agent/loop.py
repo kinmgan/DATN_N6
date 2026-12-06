@@ -43,12 +43,14 @@ from app.modules.investigation.agent.prompts import (
     SYSTEM_PROMPT,
     build_shared_prefix_messages,
 )
+from app.modules.investigation.agent.safety import wrap_untrusted_tool_content
 from app.modules.investigation.agent.state import (
     AgentState,
     CalculationMemoryItem,
     ChunkMemoryItem,
     ExternalRecordMemoryItem,
 )
+from app.modules.investigation.agent.verifier import verify_final_answer
 from app.modules.investigation.tools.base_tool import BaseTool, ToolResult
 
 logger = logging.getLogger(__name__)
@@ -200,6 +202,39 @@ def _ingest_tool_sources(state: AgentState, sources: list[dict[str, Any]]) -> No
                 ).strip(),
                 response_status=str(src.get("response_status") or "SUCCESS").strip(),
             )
+
+
+def _run_verification(state: AgentState) -> dict[str, Any] | None:
+    """Bước VERIFYING nhẹ (chỉ quan sát): kiểm chứng trích dẫn, ghi `state.verification` + log.
+
+    Không chặn, không sửa `final_answer`, không bao giờ làm hỏng phiên. Trả về sự kiện SSE `verifying`
+    khi có bằng chứng để kiểm chứng, ngược lại trả `None`.
+    """
+    if not state.final_answer or not state.parsed_evidences:
+        return None
+    try:
+        report = verify_final_answer(
+            state.final_answer,
+            state.parsed_evidences,
+            state.working_memory,
+            state.calculations,
+        )
+    except Exception:  # pragma: no cover - verifier không bao giờ làm hỏng nghiệp vụ
+        logger.warning("agent_verification_failed", exc_info=True)
+        return None
+
+    state.verification = report.as_dict()
+    log_fn = logger.warning if report.has_issues else logger.info
+    log_fn(
+        "agent_verification_report",
+        extra={"run_id": str(state.run_id), "verification": state.verification},
+    )
+    return {
+        "type": "step",
+        "step": state.step,
+        "phase": "verifying",
+        "message": "Đang kiểm chứng số liệu và trích dẫn...",
+    }
 
 
 def _start_tool_span(
@@ -377,10 +412,10 @@ class AgentLoop:
                             "role": "tool",
                             "tool_call_id": tc.id,
                             "name": tc.name,
-                            "content": json.dumps(
+                            "content": wrap_untrusted_tool_content(
+                                tc.name,
                                 tool_res.content,
-                                ensure_ascii=False,
-                                default=str,
+                                is_error=tool_res.is_error,
                             ),
                         }
                     )
@@ -412,6 +447,10 @@ class AgentLoop:
 
             state.final_answer = parsed.final_answer
             state.parsed_evidences = parsed.evidences
+
+            verify_event = _run_verification(state)
+            if verify_event is not None:
+                yield verify_event
 
             if parsed.insufficient_evidence:
                 state.termination = TerminationReason.INSUFFICIENT_EVIDENCE
@@ -556,6 +595,10 @@ class AgentLoop:
         state.parsed_evidences = parsed.evidences
         state.termination = limit_reason
 
+        verify_event = _run_verification(state)
+        if verify_event is not None:
+            yield verify_event
+
         if state.final_answer:
             yield {"type": "token", "delta": state.final_answer}
 
@@ -613,7 +656,8 @@ class AgentLoop:
     @staticmethod
     def _build_llm_kwargs(state: AgentState, *, name: str) -> dict[str, Any]:
         """Khởi tạo bộ tham số gọi LLM kèm metadata liên kết Langfuse Trace/Span."""
-        llm_kwargs: dict[str, Any] = {"enable_thinking": True}
+        # Không ép enable_thinking: để LLMGateway lấy từ settings.llm_enable_thinking (.env)
+        llm_kwargs: dict[str, Any] = {}
         if state.trace_id:
             llm_kwargs["trace_id"] = state.trace_id
             llm_kwargs["name"] = name

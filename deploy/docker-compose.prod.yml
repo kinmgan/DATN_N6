@@ -1,0 +1,139 @@
+# PRODUCTION (SEC-01/05). File ĐỘC LẬP, không dùng chung với docker-compose.yml / .dev.yml (giữ nguyên cho dev).
+#   docker compose --env-file backend/.env -f deploy/docker-compose.prod.yml up -d --build
+# Khác dev: bắt buộc đặt mật khẩu (thiếu -> compose báo lỗi), không mở cổng DB/Redis/MinIO ra host,
+# chỉ nginx publish 80/443, có TLS. Backend còn tự chặn khởi động nếu cấu hình prod không an toàn.
+# Lưu ý: POSTGRES_PASSWORD dùng ký tự an toàn trong URL (chữ/số, tránh @ : / # ?).
+# Tên project + volume giữ `credit` để scripts/backup.sh dùng chung.
+
+name: credit
+
+x-backend: &backend
+  build: ../backend
+  env_file: ../backend/.env
+  environment: &backend-env
+    ENV: prod
+    DEBUG: "false"
+    LOG_JSON: "true"
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-credit}:${POSTGRES_PASSWORD:?Cần POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-credit}
+    REDIS_URL: redis://redis:6379/0
+    MINIO_ENDPOINT: http://minio:9000
+    MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:?Cần MINIO_PUBLIC_ENDPOINT (https)}
+    MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?Cần MINIO_ROOT_USER}
+    MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Cần MINIO_ROOT_PASSWORD}
+    JWT_SECRET: ${JWT_SECRET:?Cần JWT_SECRET}
+    CORS_ORIGINS: ${CORS_ORIGINS:?Cần CORS_ORIGINS (https)}
+    SEED_DIR: /seed
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    restart: unless-stopped
+
+  api:
+    <<: *backend
+    command: uvicorn app.run_api:app --host 0.0.0.0 --port 8000 --proxy-headers
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    volumes:
+      - ../seed:/seed:ro
+    restart: unless-stopped
+
+  worker:
+    <<: *backend
+    command: python -m app.run_worker
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    volumes:
+      - ../seed:/seed:ro
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: alembic upgrade head
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    restart: "no"
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-credit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Cần POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-credit}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-credit} -d ${POSTGRES_DB:-credit}" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: [ "redis-server", "--appendonly", "yes" ]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  minio:
+    image: pgsty/silo:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Cần MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Cần MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: [ "CMD", "mc", "ready", "local" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: user-app/Dockerfile
+    restart: unless-stopped
+
+  frontend-admin:
+    build:
+      context: ../frontend
+      dockerfile: admin-app/Dockerfile
+    restart: unless-stopped
+
+# Langfuse không có trong bản prod này (LANGFUSE_ENABLED=false). Cần thì chạy riêng, đặt sau mạng nội bộ.
+volumes:
+  pg_data:
+  redis_data:
+  minio_data:

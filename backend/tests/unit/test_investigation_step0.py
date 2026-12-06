@@ -167,7 +167,7 @@ async def test_agent_loop_step0_stream_and_limits():
     assert len(fake_llm.calls) == 1
     assert fake_llm.calls[0]["method"] == "stream"
     assert fake_llm.calls[0]["messages"] == base_messages
-    assert fake_llm.calls[0]["params"]["enable_thinking"] is True
+    assert "enable_thinking" not in fake_llm.calls[0]["params"]  # SEC-09: theo settings.llm_enable_thinking
 
     # Kiểm thử chạm giới hạn max_steps = 0 -> dừng ngay với MAX_STEPS_EXCEEDED
     state_max = AgentState.new(run_id, ws_id, query, max_steps=0, timeout_s=60)
@@ -373,7 +373,7 @@ async def test_investigate_step0_success_lifecycle(monkeypatch: pytest.MonkeyPat
     assert len(call1_msgs) == len(call2_msgs) + 1
     assert call1_msgs[: len(call2_msgs)] == call2_msgs
     assert fake_llm.calls[0]["params"]["enable_thinking"] is False
-    assert fake_llm.calls[1]["params"]["enable_thinking"] is True
+    assert "enable_thinking" not in fake_llm.calls[1]["params"]  # SEC-09: theo settings.llm_enable_thinking
     assert fake_llm.calls[1]["method"] == "chat"
     assert len(fake_llm.calls[1]["tools"]) == 6
 

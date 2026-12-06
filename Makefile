@@ -36,6 +36,18 @@ run-user: ## Chạy giao diện User Portal với hot reload (cổng 5173)
 run-admin: ## Chạy giao diện Admin Portal với hot reload (cổng 5174)
 	cd frontend/admin-app && npm run dev
 
+# ---------------- Backup / Smoke (SEC-04, SEC-06) ----------------
+backup: ## Backup Postgres + MinIO vào backups/<timestamp>/ (prod: COMPOSE_FILES="-f deploy/docker-compose.prod.yml")
+	bash scripts/backup.sh
+
+restore: ## Khôi phục từ backup:  make restore d=backups/20260101-120000
+	@test -n "$(d)" || (echo 'Thiếu d=backups/<timestamp>'; exit 1)
+	bash scripts/restore.sh $(d)
+
+smoke: ## Smoke test sau deploy:  make smoke url=https://domain  (cần SMOKE_ADMIN_PASSWORD, SMOKE_ANALYST_PASSWORD)
+	@test -n "$(url)" || (echo 'Thiếu url=https://...'; exit 1)
+	$(PY) scripts/smoke_test.py --base-url $(url)
+
 # ---------------- Database ----------------
 migrate: ## Áp dụng migration (alembic upgrade head)
 	$(BACKEND) $(PY) -m alembic upgrade head
@@ -106,4 +118,4 @@ redis-cli: ## Mở redis-cli
 clean: ## Xoá cache Python
 	find backend -name __pycache__ -type d -prune -exec rm -rf {} + ; rm -rf backend/.pytest_cache backend/.ruff_cache
 
-.PHONY: help env install fe-install infra run-api run-worker run-user run-admin migrate migrate-down migration db-check seed seed-demo publish-r2 test test-unit lint fmt build up up-dev up-all down nuke logs ps psql redis-cli clean
+.PHONY: backup restore smoke help env install fe-install infra run-api run-worker run-user run-admin migrate migrate-down migration db-check seed seed-demo publish-r2 test test-unit lint fmt build up up-dev up-all down nuke logs ps psql redis-cli clean
