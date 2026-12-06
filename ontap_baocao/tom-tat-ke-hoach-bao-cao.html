@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DATN_N6 — Tóm tắt Kế hoạch Xử lý trước khi Báo cáo</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --p0-bg: #fef2f2;
+      --p0-text: #b91c1c;
+      --p0-border: #fecaca;
+      --p1-bg: #fffbeb;
+      --p1-text: #b45309;
+      --p1-border: #fde68a;
+      --p2-bg: #f1f5f9;
+      --p2-text: #475569;
+      --p2-border: #cbd5e1;
+      --code-bg: #e0f2fe;
+      --code-text: #0369a1;
+      --doc-bg: #f3e8ff;
+      --doc-text: #7e22ce;
+      --both-bg: #ecfdf5;
+      --both-text: #047857;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      font-size: 15px;
+    }
+
+    /* Sticky Top Navigation */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 15px;
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .nav-links a {
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 8px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .nav-links a:hover {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .progress-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .progress-bar {
+      width: 110px;
+      height: 8px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #16a34a;
+      transition: width 0.25s ease;
+    }
+
+    /* Layout Container */
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 24px 72px;
+    }
+
+    /* Hero Banner */
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 28px 32px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12);
+    }
+
+    .hero-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.14);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .hero h1 {
+      font-size: 26px;
+      line-height: 1.25;
+      margin-bottom: 8px;
+    }
+
+    .hero-sub {
+      color: #cbd5e1;
+      font-size: 14.5px;
+      max-width: 820px;
+      margin-bottom: 18px;
+    }
+
+    .mantra {
+      background: rgba(255, 255, 255, 0.1);
+      border-left: 4px solid #38bdf8;
+      padding: 12px 16px;
+      border-radius: 0 10px 10px 0;
+      font-size: 14.5px;
+      color: #f8fafc;
+    }
+
+    .mantra strong { color: #7dd3fc; }
+
+    /* Stats Row */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .stat-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .stat-value {
+      font-size: 26px;
+      font-weight: 800;
+      margin-top: 4px;
+      color: var(--text);
+    }
+
+    .stat-note {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Section Headings */
+    section {
+      margin-bottom: 36px;
+      scroll-margin-top: 72px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .section-header h2 {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .section-header span {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* Cards Grid */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .card h3 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card ul {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 14px;
+    }
+
+    .card li strong { color: var(--text); }
+
+    /* Callout / Alert */
+    .alert {
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      border-left: 4px solid #ea580c;
+      border-radius: 10px;
+      padding: 14px 18px;
+      margin-top: 14px;
+      font-size: 14px;
+      color: #7c2d12;
+    }
+
+    /* Filter Bar */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .filter-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+
+    .btn-filter {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-filter:hover { border-color: var(--primary); color: var(--primary); }
+
+    .btn-filter.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-reset {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text-muted);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+
+    .btn-reset:hover { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+
+    /* Workstream Blocks */
+    .ws-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 600px) {
+      .ws-grid, .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .ws-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ws-head {
+      background: var(--surface-alt);
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .ws-title {
+      font-weight: 800;
+      font-size: 15.5px;
+      color: var(--text);
+    }
+
+    .ws-meta {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .task-list {
+      list-style: none;
+      padding: 8px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .task-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 7px 6px;
+      border-radius: 8px;
+      border-bottom: 1px dashed #f1f5f9;
+      font-size: 13.8px;
+      transition: background 0.12s;
+    }
+
+    .task-item:last-child { border-bottom: none; }
+    .task-item:hover { background: #f8fafc; }
+    .task-item.hidden { display: none; }
+    .task-item.done .task-text { text-decoration: line-through; color: #94a3b8; }
+
+    .task-item input[type="checkbox"] {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+      accent-color: #16a34a;
+      flex-shrink: 0;
+    }
+
+    .task-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      background: #f1f5f9;
+      padding: 1px 6px;
+      border-radius: 5px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .task-body { flex: 1; }
+
+    .badges {
+      display: inline-flex;
+      gap: 4px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .b-p0 { background: var(--p0-bg); color: var(--p0-text); border-color: var(--p0-border); }
+    .b-p1 { background: var(--p1-bg); color: var(--p1-text); border-color: var(--p1-border); }
+    .b-p2 { background: var(--p2-bg); color: var(--p2-text); border-color: var(--p2-border); }
+    .b-sua { background: var(--code-bg); color: var(--code-text); }
+    .b-on { background: var(--doc-bg); color: var(--doc-text); }
+    .b-both { background: var(--both-bg); color: var(--both-text); }
+
+    /* Timeline Table */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow-x: auto;
+      box-shadow: var(--shadow);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.8px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-alt);
+      font-weight: 700;
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .milestone-row { background: #eff6ff; }
+    .milestone-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--primary);
+      color: #fff;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-top: 4px;
+    }
+
+    /* Checklist Deliverables */
+    .deliv-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 10px;
+    }
+
+    .deliv-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 13.8px;
+      box-shadow: var(--shadow);
+    }
+
+    .deliv-item input {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      accent-color: #16a34a;
+      cursor: pointer;
+    }
+
+    .deliv-item.done span { text-decoration: line-through; color: #94a3b8; }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    @media print {
+      .topbar, .filter-bar { display: none !important; }
+      body { background: #fff; font-size: 12px; }
+      .hero { background: #0f172a !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .ws-card, .card { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Sticky Navigation -->
+  <nav class="topbar">
+    <div class="brand">📋 DATN_N6 · Kế hoạch Bảo vệ</div>
+    <div class="nav-links">
+      <a href="#chien-luoc">1. Chiến lược & Hội đồng</a>
+      <a href="#lo-hong">2. Lỗ hổng số liệu</a>
+      <a href="#luong-viec">3. 8 Luồng công việc</a>
+      <a href="#lich-gpu">4. Lịch & Runbook GPU</a>
+      <a href="#dau-ra">5. Đầu ra & Plan B</a>
+    </div>
+    <div class="progress-pill">
+      <span id="progress-text">0 / 0 xong</span>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+  </nav>
+
+  <main class="container">
+
+    <!-- Hero -->
+    <header class="hero">
+      <div class="hero-tag">Tóm tắt họp nhóm · 05/12/2026</div>
+      <h1>Các đầu mục cần xử lý & giải quyết trước khi báo cáo</h1>
+      <p class="hero-sub">
+        Nguồn: <code>ontap_baocao/ke-hoach-on-tap-va-bao-cao.md</code> · Nguyên tắc: <strong>Không chịu đấm</strong> — mỗi lỗ hổng phải được <strong>sửa</strong> (nếu kịp) hoặc <strong>chủ động nêu ra kèm hướng khắc phục</strong>.
+      </p>
+      <div class="mantra">
+        <strong>Câu chuyện nhất quán toàn bài:</strong> "Trợ lý xác minh có trích dẫn, chỉ đọc, chạy on-prem trong hạ tầng ngân hàng. Con người ra quyết định."
+      </div>
+    </header>
+
+    <!-- Summary KPIs -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Mốc 1: Đóng băng App</div>
+        <div class="stat-value" style="color:#1d4ed8;">Thứ 2 (07/12)</div>
+        <div class="stat-note">Deploy xong + Chạy phiên GPU Cloud</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Mốc 2: Chốt Báo cáo</div>
+        <div class="stat-value" style="color:#047857;">Thứ 4 (09/12)</div>
+        <div class="stat-note">Đủ chương + Số liệu eval cuối cùng</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Việc P0 (Bắt buộc)</div>
+        <div class="stat-value" style="color:#b91c1c;" id="count-p0">—</div>
+        <div class="stat-note">Không làm sẽ bị hội đồng bắt lỗi</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Đầu ra phải nộp</div>
+        <div class="stat-value">10 hạng mục</div>
+        <div class="stat-note">Báo cáo, 7 tài liệu DOC, Slide, Video, App</div>
+      </div>
+    </div>
+
+    <!-- Section 1: Strategy & Committee -->
+    <section id="chien-luoc">
+      <div class="section-header">
+        <h2>1. Hội đồng tấn công vào đâu & 4 Quyết định đã chốt</h2>
+        <span>Hiểu người chấm để đánh trúng trọng tâm</span>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h3>👩‍💻 Cô Vân Anh <span class="badge b-sua">Code & Kỹ thuật</span></h3>
+          <ul>
+            <li><strong>Mảng hỏi:</strong> Hiểu code thật, lý do chọn kỹ thuật, xử lý lỗi/phục hồi, chi phí, hiệu năng.</li>
+            <li><strong>Phải mang theo:</strong> Luồng E2E, sơ đồ trạng thái ingest & agent, bảng ADR, eval tách 3 tầng, số liệu KV cache & tải.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>📐 Cô Ngọc <span class="badge b-on">PTTK, QA & Báo cáo</span></h3>
+          <ul>
+            <li><strong>Mảng hỏi:</strong> Căn cứ chọn biểu đồ, thiết kế khớp code, kiểm thử bài bản, soi số liệu báo cáo cực kỹ.</li>
+            <li><strong>Phải mang theo:</strong> Tài liệu Rationale chọn biểu đồ, ma trận truy vết, Test Plan + độ phủ + CI, báo cáo không sai 1 con số.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🏦 Thầy Quảng <span class="badge b-both">Nghiệp vụ & Thực tế</span></h3>
+          <ul>
+            <li><strong>Mảng hỏi:</strong> PTTK (gắt như cô Ngọc), chạy thật ở ngân hàng được không, bảo mật pháp lý, mở rộng.</li>
+            <li><strong>Phải mang theo:</strong> Biên bản phỏng vấn người dùng thật, phân loại câu hỏi thẩm định, bảng tuân thủ, sizing/chi phí, lộ trình pilot.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <h3>📌 4 Quyết định cốt lõi đã chốt (D1 – D4)</h3>
+        <ul>
+          <li><strong>D1 (Self-host Eval):</strong> Thuê GPU cloud chạy vLLM để eval lại; <strong>thay toàn bộ số liệu OpenRouter cũ</strong> trong báo cáo & slide.</li>
+          <li><strong>D2 (On-prem vs Cloud):</strong> Kiến trúc thiết kế cho <strong>on-prem ngân hàng</strong>. GPU cloud chỉ là môi trường thực nghiệm trên <strong>dữ liệu tổng hợp</strong> (đổi môi trường chỉ đổi <code>llm_base_url</code>).</li>
+          <li><strong>D3 (Không chịu đấm):</strong> Mọi lỗ hổng đều vừa sửa vừa ôn; mục "Hạn chế" viết trung thực trước khi bị hỏi.</li>
+          <li><strong>D4 (Chốt model sau eval):</strong> Chỉ chọn model chính sau khi có kết quả self-host và cập nhật lại tài liệu thiết kế (hiện đang ghi Qwen3-14B).</li>
+        </ul>
+        <div class="alert">
+          <strong>⚠️ Cấm nói trước hội đồng:</strong> <em>"Trên cloud thì ngoài nhà cung cấp không ai truy cập được."</em><br />
+          <strong>Lý do:</strong> Còn rủi ro hypervisor, lộ SSH key, port vLLM không bật <code>--api-key</code>, log mặc định, và pháp lý (TT 09/2020/TT-NHNN, NĐ 13/2023/NĐ-CP). Luôn trả lời: <em>dữ liệu thật bắt buộc on-prem; cloud chỉ dùng cho thực nghiệm dữ liệu tổng hợp.</em>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Weaknesses in Current Numbers -->
+    <section id="lo-hong">
+      <div class="section-header">
+        <h2>2. 7 Chỗ yếu trong số liệu hiện tại cần xử lý ngay</h2>
+        <span>Những điểm hội đồng sẽ đánh thẳng vào bảng eval v2</span>
+      </div>
+      <div class="card">
+        <div class="grid-2">
+          <ul>
+            <li><strong>Eval thiếu độ tin cậy:</strong> Mới chạy 1 lượt, 1 judge chưa hiệu chỉnh với người, golden chưa ký duyệt → <code>EVAL-02/03/04</code>.</li>
+            <li><strong>Calc accuracy quá thấp:</strong> Chỉ đạt 0,08 (Qwen3) và 0,45 (Gemma4) dù tuyên bố "giao phép tính cho tool" → <code>AI-06</code>.</li>
+            <li><strong>Citation structural pass yếu:</strong> Chỉ 0,54 – 0,62 trong khi trích dẫn là giá trị cốt lõi → <code>AI-07</code>.</li>
+            <li><strong>KV Cache hit = 0:</strong> Có thiết kế prefix chung nhưng chưa chứng minh được tiết kiệm → <code>AI-05</code>.</li>
+          </ul>
+          <ul>
+            <li><strong>Lệch đặc tả Latency:</strong> Đo 20–89s trong khi đặc tả ghi p95 ≤ 3s → Cần tách rõ thao tác thường (≤3s) vs điều tra dài có streaming (TTFT ~75ms đạt ≤2s) → <code>DOC-05</code>.</li>
+            <li><strong>Nguy cơ overfit:</strong> Golden hiện chỉ có 1 doanh nghiệp (DHC, 13 tài liệu) → Cần thêm tập held-out DN thứ 2 → <code>EVAL-05</code>.</li>
+            <li><strong>Lỗi loại trực tiếp ở Qwen3:</strong> Tự bịa số khi chưa gọi tool ở câu E48, E49 → Cần rà prompt & chốt model sau eval mới.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: 8 Workstreams -->
+    <section id="luong-viec">
+      <div class="section-header">
+        <h2>3. Danh mục cần xử lý theo 8 luồng công việc</h2>
+        <span>Tick trực tiếp khi họp để theo dõi tiến độ (tự lưu trên trình duyệt)</span>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="filter-bar">
+        <div class="filter-group">
+          <span class="filter-label">Ưu tiên:</span>
+          <button class="btn-filter active" data-filter-prio="ALL">Tất cả</button>
+          <button class="btn-filter" data-filter-prio="P0">Chỉ P0 (Bắt buộc)</button>
+          <button class="btn-filter" data-filter-prio="P1">P1 (Nên làm)</button>
+          <button class="btn-filter" data-filter-prio="P2">P2 (Hạn chế)</button>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">Loại:</span>
+          <button class="btn-filter active" data-filter-type="ALL">Tất cả</button>
+          <button class="btn-filter" data-filter-type="SUA">Sửa code / Làm</button>
+          <button class="btn-filter" data-filter-type="ON">Ôn / Viết tài liệu</button>
+        </div>
+        <button class="btn-reset" id="btn-reset-checks" title="Xóa toàn bộ dấu tick">↺ Reset tick</button>
+      </div>
+
+      <div class="ws-grid">
+
+        <!-- WS1 -->
+        <div class="ws-card">
+          <div class="ws-head">
+            <div class="ws-title">WS1 · Ứng dụng & Giao diện (UI)</div>
+            <div class="ws-meta">T7 → T2</div>
+          </div>
+          <ul class="task-list">
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="UI-01"><span class="task-code">UI-01</span>
+              <div class="task-body"><span class="task-text">Xác nhận OCR thật chạy (<code>ocr_engine=rapid_vietocr</code>, RapidOCR + VietOCR; không đặt <code>none</code>), test ingest file scan</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="UI-02"><span class="task-code">UI-02</span>
+              <div class="task-body"><span class="task-text">Thêm tab riêng cho Bot (trợ lý) trong màn hình workspace</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="UI-03"><span class="task-code">UI-03</span>
+              <div class="task-body"><span class="task-text">Rà soát thẩm mỹ UI: đồng bộ màu/font/spacing, trạng thái empty/loading/error, bỏ nút chết</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="UI-04"><span class="task-code">UI-04</span>
+              <div class="task-body"><span class="task-text">Làm mượt luồng demo chính: Login → Workspace → Hỏi → Click trích dẫn mở đúng trang & highlight → Bookmark/Feedback</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="UI-06"><span class="task-code">UI-06</span>
+              <div class="task-body"><span class="task-text">Commit sạch 6 file đang dở ở <code>frontend/user-app</code> trước khi deploy</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="SUA">
+              <input type="checkbox" id="UI-05"><span class="task-code">UI-05</span>
+              <div class="task-body"><span class="task-text">Hiển thị rõ nguồn ngoài bị lỗi, trạng thái <code>is_cached</code> của CIC/T24, UI riêng cho "Không đủ căn cứ"</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- WS2 -->
+        <div class="ws-card">
+          <div class="ws-head">
+            <div class="ws-title">WS2 · Gia cố Bảo mật & Triển khai (SEC)</div>
+            <div class="ws-meta">T7 → T2</div>
+          </div>
+          <ul class="task-list">
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="SEC-01"><span class="task-code">SEC-01</span>
+              <div class="task-body"><span class="task-text">Chặn khởi động prod nếu còn secret mặc định (<code>change-me-in-prod</code>, <code>minioadmin</code>)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="SEC-04"><span class="task-code">SEC-04</span>
+              <div class="task-body"><span class="task-text">Script Backup & Restore Postgres + MinIO, chạy thử restore 1 lần, ghi RPO/RTO</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="SEC-05"><span class="task-code">SEC-05</span>
+              <div class="task-body"><span class="task-text">Bật HTTPS ở Nginx, khóa CORS theo domain thật, tách <code>.env</code> prod khỏi dev</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="SEC-06"><span class="task-code">SEC-06</span>
+              <div class="task-body"><span class="task-text">Smoke test sau deploy: <code>/health</code>, <code>/ready</code>, login 2 role, 1 câu hỏi, 1 trích dẫn, 1 ingest</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="SEC-08"><span class="task-code">SEC-08</span>
+              <div class="task-body"><span class="task-text">Rà soát lịch sử git, đảm bảo không lộ secret/key</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="SEC-09"><span class="task-code">SEC-09</span>
+              <div class="task-body"><span class="task-text">Sửa lệch cấu hình <code>enable_thinking</code> (<code>.env</code> ghi False nhưng <code>loop.py</code> hardcode True)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="SUA">
+              <input type="checkbox" id="SEC-02"><span class="task-code">SEC-02</span>
+              <div class="task-body"><span class="task-text">Giới hạn đăng nhập sai & khóa tạm (dùng Redis)</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="SUA">
+              <input type="checkbox" id="SEC-03"><span class="task-code">SEC-03</span>
+              <div class="task-body"><span class="task-text">Thu hồi phiên (logout / check trạng thái user mỗi request) + trả lời câu "khóa tài khoản token sống bao lâu"</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-both">CẢ HAI</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="ON">
+              <input type="checkbox" id="SEC-07"><span class="task-code">SEC-07</span>
+              <div class="task-body"><span class="task-text">Nêu rõ giới hạn Audit log (superuser/TRUNCATE) & hướng khắc phục (tách DB role, WORM)</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- WS3 -->
+        <div class="ws-card">
+          <div class="ws-head">
+            <div class="ws-title">WS3 · Kỹ thuật AI & Agent (AI)</div>
+            <div class="ws-meta">Trước phiên GPU</div>
+          </div>
+          <ul class="task-list">
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="AI-01"><span class="task-code">AI-01</span>
+              <div class="task-body"><span class="task-text">Chống <strong>prompt injection gián tiếp</strong> từ tài liệu hồ sơ (bọc thẻ dữ liệu + thêm câu golden nhóm D)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="AI-02"><span class="task-code">AI-02</span>
+              <div class="task-body"><span class="task-text">Khớp thiết kế–code ở bước <code>VERIFYING</code>: làm verify nhẹ (số/quote khớp evidence) hoặc sửa sơ đồ cho đúng code</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="AI-05"><span class="task-code">AI-05</span>
+              <div class="task-body"><span class="task-text">Chứng minh KV Cache / Prefix Caching trên vLLM (đo so sánh bật vs tắt <code>--enable-prefix-caching</code>)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-both">CẢ HAI</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="AI-06"><span class="task-code">AI-06</span>
+              <div class="task-body"><span class="task-text">Khắc phục <strong>Calc accuracy thấp</strong> (0,08 / 0,45): sửa prompt/mô tả tool <code>calculate</code> rồi đo lại</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-both">CẢ HAI</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="AI-07"><span class="task-code">AI-07</span>
+              <div class="task-body"><span class="task-text">Khắc phục <strong>Citation structural pass thấp</strong> (0,54–0,62): phân loại lỗi, sửa parser/prompt</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-both">CẢ HAI</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="ON">
+              <input type="checkbox" id="AI-03"><span class="task-code">AI-03</span>
+              <div class="task-body"><span class="task-text">Lập luận về Checkpoint khi LLM đứt (retry cả lượt rẻ hơn checkpoint; xử lý turn treo)</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-both">CẢ HAI</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="SUA">
+              <input type="checkbox" id="AI-04"><span class="task-code">AI-04</span>
+              <div class="task-body"><span class="task-text">Thêm rate limiter & circuit breaker cho CIC/T24</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="ON">
+              <input type="checkbox" id="AI-08"><span class="task-code">AI-08</span>
+              <div class="task-body"><span class="task-text">Giải thích ngân sách 41k–69k prompt token/câu (cộng dồn bước) & cân nhắc cắt tool cũ</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="ON">
+              <input type="checkbox" id="AI-09"><span class="task-code">AI-09</span>
+              <div class="task-body"><span class="task-text">Chốt quan điểm nghiệp vụ: Agent có được tự gọi CIC (tốn phí) hay cần chuyên viên xác nhận?</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-both">CẢ HAI</span></span></div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- WS4a -->
+        <div class="ws-card">
+          <div class="ws-head">
+            <div class="ws-title">WS4a · Đánh giá Mô hình AI (EVAL)</div>
+            <div class="ws-meta">Phiên GPU T2 → T4</div>
+          </div>
+          <ul class="task-list">
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="EVAL-01"><span class="task-code">EVAL-01</span>
+              <div class="task-body"><span class="task-text">Eval lại toàn bộ 52 câu trên <strong>vLLM self-host</strong>, ghi đủ manifest (GPU, vLLM, cờ, thinking)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="EVAL-02"><span class="task-code">EVAL-02</span>
+              <div class="task-body"><span class="task-text">Chạy <strong>≥ 3 lượt</strong> để có Std, Pass@k, Pass^k</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="EVAL-03"><span class="task-code">EVAL-03</span>
+              <div class="task-body"><span class="task-text">Hiệu chỉnh Judge với người: chấm tay 15–20 câu, tính <strong>Cohen's Kappa</strong></span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="EVAL-04"><span class="task-code">EVAL-04</span>
+              <div class="task-body"><span class="task-text">Ký duyệt bộ Golden (lý tưởng là có chuyên viên thật duyệt một phần)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="EVAL-07"><span class="task-code">EVAL-07</span>
+              <div class="task-body"><span class="task-text">Tách 3 tầng đánh giá thành 3 bảng riêng: (1) OCR CER/WER, (2) Retrieval Hit@8/MRR, (3) Reasoning J1–J8</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="EVAL-08"><span class="task-code">EVAL-08</span>
+              <div class="task-body"><span class="task-text">Chốt ngưỡng chấp nhận (go/no-go) <strong>trước khi xem</strong> kết quả eval mới</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="EVAL-09"><span class="task-code">EVAL-09</span>
+              <div class="task-body"><span class="task-text">Giải thích rõ bằng lời thường: Code metrics vs LLM-as-Judge & cách chống thiên lệch</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="SUA">
+              <input type="checkbox" id="EVAL-05"><span class="task-code">EVAL-05</span>
+              <div class="task-body"><span class="task-text">Tập held-out: 10–15 câu trên hồ sơ DN thứ 2 (chống overfit)</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="SUA">
+              <input type="checkbox" id="EVAL-06"><span class="task-code">EVAL-06</span>
+              <div class="task-body"><span class="task-text">Chạy Ablation: không tool vs RAG 1 vòng vs Full Agent (trả lời "sao phải dùng agent")</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- WS4b -->
+        <div class="ws-card">
+          <div class="ws-head">
+            <div class="ws-title">WS4b · Kiểm thử Phần mềm (QA — Cô Ngọc)</div>
+            <div class="ws-meta">CN → T4</div>
+          </div>
+          <ul class="task-list">
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="QA-01"><span class="task-code">QA-01</span>
+              <div class="task-body"><span class="task-text">Viết <strong>Kế hoạch kiểm thử (Test Plan)</strong> chính thức: phạm vi, cấp độ, loại test, tiêu chí vào/ra</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="QA-02"><span class="task-code">QA-02</span>
+              <div class="task-body"><span class="task-text">Đo độ phủ <code>pytest --cov</code> theo module & giải thích phần chưa phủ</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="QA-03"><span class="task-code">QA-03</span>
+              <div class="task-body"><span class="task-text">Thêm CI tối thiểu (<code>.github/workflows</code>): ruff, pytest, tsc, build FE</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="QA-05"><span class="task-code">QA-05</span>
+              <div class="task-body"><span class="task-text">Viết test phân quyền: Analyst A không xem được workspace B, không gọi được API Admin, khóa khi đóng</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="QA-06"><span class="task-code">QA-06</span>
+              <div class="task-body"><span class="task-text"><strong>Load test</strong> (k6/locust) 5/10/20 CCU trong phiên GPU: đo p50/p95, tỷ lệ lỗi, throughput</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="QA-09"><span class="task-code">QA-09</span>
+              <div class="task-body"><span class="task-text">Lập <strong>Ma trận truy vết</strong>: Use case → Yêu cầu → Module → Test case → Câu golden</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="QA-10"><span class="task-code">QA-10</span>
+              <div class="task-body"><span class="task-text">Viết Báo cáo kiểm thử tổng hợp (pass/fail, coverage, bug đã sửa, rủi ro còn lại)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="SUA">
+              <input type="checkbox" id="QA-04"><span class="task-code">QA-04</span>
+              <div class="task-body"><span class="task-text">Viết vài test E2E frontend (Playwright) cho luồng chính</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="SUA">
+              <input type="checkbox" id="QA-07"><span class="task-code">QA-07</span>
+              <div class="task-body"><span class="task-text">Đo thời gian ingest thật cho hồ sơ 100–300 trang scan OCR 300 DPI</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="SUA">
+              <input type="checkbox" id="QA-08"><span class="task-code">QA-08</span>
+              <div class="task-body"><span class="task-text">Test chịu lỗi (kill worker, CIC timeout, LLM 429, Redis restart) → lập bảng kết quả</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- WS5 -->
+        <div class="ws-card">
+          <div class="ws-head">
+            <div class="ws-title">WS5 · Phân tích Thiết kế (PTTK — Cô Ngọc, Thầy Quảng)</div>
+            <div class="ws-meta">T7 → T4</div>
+          </div>
+          <ul class="task-list">
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="PTTK-01"><span class="task-code">PTTK-01</span>
+              <div class="task-body"><span class="task-text">Viết <strong>Rationale chọn biểu đồ</strong>: phương pháp luận (UML/RUP, DDD, C4), vì sao vẽ X mà không vẽ Y + 1 trang tổng quan</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN + VIẾT</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="PTTK-02"><span class="task-code">PTTK-02</span>
+              <div class="task-body"><span class="task-text">Ma trận truy vết yêu cầu → thiết kế → code → test (chung với QA-09)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="PTTK-03"><span class="task-code">PTTK-03</span>
+              <div class="task-body"><span class="task-text">Rà <strong>khớp 100% thiết kế với code</strong>: state machine (VERIFYING), ingest, ERD vs SQL, model chốt cuối</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="PTTK-04"><span class="task-code">PTTK-04</span>
+              <div class="task-body"><span class="task-text">Viết <strong>Bảng ADR (8 quyết định kiến trúc)</strong>: RAG vs fine-tune, Agent vs 1-round, pgvector, ARQ, monolith, vLLM, hybrid search, SSE</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN + VIẾT</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="ON">
+              <input type="checkbox" id="PTTK-05"><span class="task-code">PTTK-05</span>
+              <div class="task-body"><span class="task-text">Lập danh sách "biểu đồ đã cân nhắc nhưng không vẽ" kèm lý do</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="SUA">
+              <input type="checkbox" id="PTTK-06"><span class="task-code">PTTK-06</span>
+              <div class="task-body"><span class="task-text">Cập nhật đặc tả NFR gắn số đo thật (tách p95 ≤ 3s thao tác thường vs streaming)</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- WS6 -->
+        <div class="ws-card">
+          <div class="ws-head">
+            <div class="ws-title">WS6 · Nghiệp vụ Ngân hàng (BIZ — Thầy Quảng)</div>
+            <div class="ws-meta">Làm ngay T7–CN!</div>
+          </div>
+          <ul class="task-list">
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="BIZ-01"><span class="task-code">BIZ-01</span>
+              <div class="task-body"><span class="task-text"><strong>Phỏng vấn chuyên viên thẩm định thật</strong> (10 câu hỏi mẫu + demo 10p), ghi biên bản, nhờ duyệt 5–10 câu golden</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="BIZ-02"><span class="task-code">BIZ-02</span>
+              <div class="task-body"><span class="task-text">Phân loại câu hỏi thẩm định: ánh xạ khung S1–S12 → nhóm A–E, chỉ rõ phạm vi phủ & quy mô 1 câu hỏi hợp lý</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN + VIẾT</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="BIZ-03"><span class="task-code">BIZ-03</span>
+              <div class="task-body"><span class="task-text">Bảng đối chiếu thực tế ngân hàng: phí/giới hạn CIC, cache, PII masking (che log, không che input LLM on-prem), chỉ đọc, audit</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN + VIẾT</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="BIZ-04"><span class="task-code">BIZ-04</span>
+              <div class="task-body"><span class="task-text">Trách nhiệm khi AI sai & quản trị rủi ro mô hình (human-in-the-loop, Langfuse trace, eval hồi quy)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="BIZ-07"><span class="task-code">BIZ-07</span>
+              <div class="task-body"><span class="task-text">Giải thích dữ liệu tổng hợp (mock CIC/T24/DMS, synthetic policy): sinh từ đâu, ai kiểm, mức độ đại diện</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="ON">
+              <input type="checkbox" id="BIZ-05"><span class="task-code">BIZ-05</span>
+              <div class="task-body"><span class="task-text">Chính sách lưu trữ & mâu thuẫn quyền xóa dữ liệu (NĐ 13/2023) vs audit log bất biến</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P2" data-type="ON">
+              <input type="checkbox" id="BIZ-06"><span class="task-code">BIZ-06</span>
+              <div class="task-body"><span class="task-text">Hiệu lực văn bản quy định khi xem lại hồ sơ cũ (đưa lọc theo ngày thẩm định vào hướng mở rộng)</span><span class="badges"><span class="badge b-p2">P2</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- WS7 -->
+        <div class="ws-card">
+          <div class="ws-head">
+            <div class="ws-title">WS7 · Vận hành Thực tế & Mở rộng (OPS — Thầy Quảng)</div>
+            <div class="ws-meta">T3 → T4</div>
+          </div>
+          <ul class="task-list">
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="OPS-01"><span class="task-code">OPS-01</span>
+              <div class="task-body"><span class="task-text">Tính <strong>chi phí vận hành</strong> từ số liệu GPU (chi phí/câu, chi phí/user/tháng; so sánh On-prem vs Cloud vs API)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="OPS-02"><span class="task-code">OPS-02</span>
+              <div class="task-body"><span class="task-text"><strong>Sizing hạ tầng</strong> (VD: 50 chuyên viên × 30 câu/ngày → số GPU, server, dung lượng lưu trữ)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">SỬA</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="OPS-03"><span class="task-code">OPS-03</span>
+              <div class="task-body"><span class="task-text"><strong>Bảng tuân thủ bảo mật</strong> (TT 09/2020, NĐ 13/2023, Luật ANM): đã đáp ứng vs chưa đáp ứng — <em>phải đọc văn bản gốc</em></span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN + VIẾT</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="OPS-04"><span class="task-code">OPS-04</span>
+              <div class="task-body"><span class="task-text">Tóm tắt 1 trang khả năng cài đặt tại ngân hàng (Docker, offline không internet, giấy phép model mở, GPU)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="OPS-05"><span class="task-code">OPS-05</span>
+              <div class="task-body"><span class="task-text">Vẽ <strong>vòng cải tiến liên tục</strong>: Feedback BAD → phân loại → thêm golden → eval hồi quy → cập nhật prompt/KB</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN + VẼ</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="ON">
+              <input type="checkbox" id="OPS-06"><span class="task-code">OPS-06</span>
+              <div class="task-body"><span class="task-text">Lộ trình triển khai thực tế: Pilot 1 chi nhánh → tích hợp LOS/DMS/T24/CIC thật qua Adapter → SSO</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="ON">
+              <input type="checkbox" id="OPS-07"><span class="task-code">OPS-07</span>
+              <div class="task-body"><span class="task-text">Giám sát vận hành: Langfuse, health/ready, cảnh báo tỷ lệ lỗi / feedback BAD</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- WS8 -->
+        <div class="ws-card">
+          <div class="ws-head">
+            <div class="ws-title">WS8 · Chuẩn bị Bảo vệ (DEF)</div>
+            <div class="ws-meta">T5 → Ngày bảo vệ</div>
+          </div>
+          <ul class="task-list">
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="DEF-01"><span class="task-code">DEF-01</span>
+              <div class="task-body"><span class="task-text">Quay <strong>Video demo dự phòng</strong> toàn bộ luồng chính (phòng sự cố mạng / GPU hội trường)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">LÀM</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="DEF-02"><span class="task-code">DEF-02</span>
+              <div class="task-body"><span class="task-text"><strong>Mỗi thành viên hiểu từng dòng luồng lõi</strong> (controller → intent gate → agent loop → tools → parser → SSE)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="DEF-03"><span class="task-code">DEF-03</span>
+              <div class="task-body"><span class="task-text">Luyện <strong>hỏi chéo trong nhóm</strong> ít nhất 2 buổi (người A trả lời phần của người B)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="DEF-04"><span class="task-code">DEF-04</span>
+              <div class="task-body"><span class="task-text">Cử 1 người rà <strong>nhất quán 100% số liệu</strong> giữa Báo cáo, Slide, README sau khi eval lại</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">LÀM</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="DEF-05"><span class="task-code">DEF-05</span>
+              <div class="task-body"><span class="task-text">Viết chương <strong>"Hạn chế và hướng phát triển"</strong> trung thực (gom các mục P2 & việc cắt giảm)</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">VIẾT</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="SUA">
+              <input type="checkbox" id="DEF-06"><span class="task-code">DEF-06</span>
+              <div class="task-body"><span class="task-text">Làm Slide: Vấn đề → Giải pháp → Kiến trúc (1 hình) → Demo → Eval 3 tầng → Thực tế → Hạn chế → Mở rộng</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-sua">LÀM</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P0" data-type="ON">
+              <input type="checkbox" id="DEF-07"><span class="task-code">DEF-07</span>
+              <div class="task-body"><span class="task-text">Luyện trả lời toàn bộ ngân hàng 43 câu hỏi (K1–K14, N1–N14, Q1–Q15), mỗi câu ≤ 1 phút, chốt kết luận trước</span><span class="badges"><span class="badge b-p0">P0</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+            <li class="task-item" data-prio="P1" data-type="ON">
+              <input type="checkbox" id="DEF-08"><span class="task-code">DEF-08</span>
+              <div class="task-body"><span class="task-text">Mở sẵn tab bằng chứng (file code mục 3, bảng eval, biên bản phỏng vấn) để chỉ ngay khi bị hỏi</span><span class="badges"><span class="badge b-p1">P1</span><span class="badge b-on">ÔN</span></span></div>
+            </li>
+          </ul>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Section 4: Timeline & GPU Runbook -->
+    <section id="lich-gpu">
+      <div class="section-header">
+        <h2>4. Lịch chạy theo ngày & Runbook phiên GPU Cloud</h2>
+        <span>Tối ưu 1 lần thuê GPU — chuẩn bị sẵn script trước khi mở máy</span>
+      </div>
+
+      <div class="table-wrap" style="margin-bottom:18px;">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:140px;">Ngày</th>
+              <th>Ứng dụng / Code</th>
+              <th>Eval / Kiểm thử</th>
+              <th>PTTK / Nghiệp vụ / Báo cáo</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>T7 · 05/12</strong></td>
+              <td>UI-01, UI-02, UI-06 · SEC-01, SEC-08, SEC-09</td>
+              <td>Chuẩn bị & test thử script cho phiên GPU</td>
+              <td><strong>BIZ-01:</strong> chốt lịch phỏng vấn + 10 câu hỏi · Bắt đầu PTTK-01</td>
+            </tr>
+            <tr>
+              <td><strong>CN · 06/12</strong></td>
+              <td>UI-03, UI-04 · AI-01, AI-02 · SEC-04, SEC-05</td>
+              <td>QA-05 (test phân quyền)</td>
+              <td>Phỏng vấn người dùng thật · BIZ-02, BIZ-03</td>
+            </tr>
+            <tr class="milestone-row">
+              <td><strong>T2 · 07/12</strong><br><span class="milestone-tag">MỐC 1: FREEZE</span></td>
+              <td><strong>Deploy xong</strong> + SEC-06 smoke test · AI-06, AI-07 · <strong>Đóng băng app cuối ngày</strong></td>
+              <td><strong>Chạy phiên GPU Cloud</strong> (Runbook bên dưới)</td>
+              <td><strong>EVAL-08:</strong> chốt ngưỡng go/no-go <em>trước</em> khi xem kết quả</td>
+            </tr>
+            <tr>
+              <td><strong>T3 · 08/12</strong></td>
+              <td>Chỉ sửa lỗi chặn (blocker)</td>
+              <td>Chấm điểm & tổng hợp · EVAL-03 (Kappa) · EVAL-07 (CER OCR) · QA-02, 03, 07, 08</td>
+              <td>OPS-01, OPS-02 (từ số liệu GPU) · PTTK-03</td>
+            </tr>
+            <tr class="milestone-row">
+              <td><strong>T4 · 09/12</strong><br><span class="milestone-tag">MỐC 2: CHỐT SỐ</span></td>
+              <td>—</td>
+              <td>QA-10 · DOC-03 (Báo cáo eval cuối)</td>
+              <td>PTTK-01/04/05 · OPS-03..07 · DEF-05 · Cập nhật số liệu cuối</td>
+            </tr>
+            <tr>
+              <td><strong>T5 · 10/12 → Bảo vệ</strong></td>
+              <td>—</td>
+              <td>—</td>
+              <td>DEF-01 (Video) · DEF-04 (Rà số liệu) · DEF-06 (Slide) · DEF-02/03/07 (Luyện hỏi đáp)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>🚀 Thứ tự chạy 1 phiên GPU Cloud (T2 07/12)</h3>
+          <ul>
+            <li><strong>Trước khi thuê:</strong> Fix xong SEC-09, AI-06, AI-07; commit sạch (ghi SHA); test sẵn script vLLM/eval/load-test.</li>
+            <li><strong>Bước 1:</strong> Smoke test 3 câu (A01, C19, D30).</li>
+            <li><strong>Bước 2:</strong> Chạy 52 câu × 3 lượt (bật <code>--enable-prefix-caching</code>) → <code>EVAL-01/02</code>.</li>
+            <li><strong>Bước 3:</strong> Chạy lại 15 câu với prefix caching <strong>tắt</strong> để so sánh → <code>AI-05</code>.</li>
+            <li><strong>Bước 4:</strong> Chạy Ablation (không tool; RAG 1 vòng) → <code>EVAL-06</code>.</li>
+            <li><strong>Bước 5:</strong> Chạy tập Held-out (nếu có) → <code>EVAL-05</code>.</li>
+            <li><strong>Bước 6:</strong> Load test 5 / 10 / 20 CCU (p50/p95, lỗi, token/s, VRAM) → <code>QA-06</code>.</li>
+            <li><strong>Bước 7:</strong> Lưu thông số GPU, thời gian thuê & <strong>tổng chi phí</strong> → <code>OPS-01</code>.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🔒 4 Quy tắc bảo mật bắt buộc khi dựng GPU Cloud</h3>
+          <ul>
+            <li>Luôn bật xác thực <code>vllm serve ... --api-key &lt;key&gt;</code>.</li>
+            <li><strong>Không mở port ra internet</strong> — chỉ truy cập qua SSH tunnel hoặc firewall theo IP.</li>
+            <li>Bắt buộc thêm cờ <code>--disable-log-requests</code> và chỉ chạy trên dữ liệu tổng hợp/công khai.</li>
+            <li>Chạy xong <strong>xóa ngay instance + ổ đĩa</strong> và xoay vòng (rotate) API key.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Deliverables & Plan B -->
+    <section id="dau-ra">
+      <div class="section-header">
+        <h2>5. Bộ 10 đầu ra bắt buộc & Phương án dự phòng (Plan B)</h2>
+        <span>Checklist bàn giao trước ngày bảo vệ</span>
+      </div>
+
+      <div class="deliv-grid" style="margin-bottom:20px;">
+        <label class="deliv-item"><input type="checkbox" id="DEL-01"><span><strong>1.</strong> Báo cáo đồ án hoàn chỉnh (có chương Hạn chế & hướng phát triển)</span></label>
+        <label class="deliv-item"><input type="checkbox" id="DEL-02"><span><strong>2.</strong> Rationale thiết kế + Bảng ADR (<code>DOC-01</code>)</span></label>
+        <label class="deliv-item"><input type="checkbox" id="DEL-03"><span><strong>3.</strong> Ma trận truy vết yêu cầu → code → test (<code>PTTK-02/QA-09</code>)</span></label>
+        <label class="deliv-item"><input type="checkbox" id="DEL-04"><span><strong>4.</strong> Kế hoạch & Báo cáo kiểm thử + độ phủ (<code>DOC-02</code>)</span></label>
+        <label class="deliv-item"><input type="checkbox" id="DEL-05"><span><strong>5.</strong> Báo cáo Eval cuối: 3 tầng, ≥3 lượt, Kappa, held-out, ablation (<code>DOC-03</code>)</span></label>
+        <label class="deliv-item"><input type="checkbox" id="DEL-06"><span><strong>6.</strong> Bảng tuân thủ pháp lý, chi phí & sizing (<code>DOC-04</code>)</span></label>
+        <label class="deliv-item"><input type="checkbox" id="DEL-07"><span><strong>7.</strong> Biên bản phỏng vấn người dùng thật (<code>DOC-06</code>)</span></label>
+        <label class="deliv-item"><input type="checkbox" id="DEL-08"><span><strong>8.</strong> Phân loại câu hỏi thẩm định & phạm vi phủ (<code>DOC-07</code>)</span></label>
+        <label class="deliv-item"><input type="checkbox" id="DEL-09"><span><strong>9.</strong> Slide trình bày + Video demo dự phòng</span></label>
+        <label class="deliv-item"><input type="checkbox" id="DEL-10"><span><strong>10.</strong> Hệ thống đã deploy, qua smoke test, có script backup/restore</span></label>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:240px;">Rủi ro kế hoạch</th>
+              <th>Phương án dự phòng (Plan B)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Không book được người dùng thật</strong></td>
+              <td>Phỏng vấn online/tin nhắn hoặc gửi form 10 câu hỏi cho 2–3 người làm ngân hàng; ghi trung thực trong mục Hạn chế.</td>
+            </tr>
+            <tr>
+              <td><strong>Phiên GPU lỗi / OOM / không thuê được</strong></td>
+              <td>Chuẩn bị sẵn 2 nhà cung cấp; tối thiểu lấy 1 lượt 52 câu + load test; tệ nhất giữ số liệu OpenRouter và ghi rõ trong Hạn chế.</td>
+            </tr>
+            <tr>
+              <td><strong>Trễ tiến độ (hết thời gian)</strong></td>
+              <td>Cắt theo thứ tự <strong>P2 → P1</strong> (không dời phiên GPU ngày T2); chuyển toàn bộ mục bị cắt sang chương Hạn chế kèm lý do.</td>
+            </tr>
+            <tr>
+              <td><strong>Sửa code ngày T2 làm hỏng app</strong></td>
+              <td>Đóng băng nghiêm ngặt cuối ngày T2; giữ git tag bản chạy ổn gần nhất; không sửa chéo module Admin/Analyst (<code>AGENTS.md</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Eval mới điểm thấp hơn bản v2</strong></td>
+              <td>Không giấu: phân tích nguyên nhân (lượng tử hóa, cấu hình, prompt); vì đã chốt go/no-go từ trước nên vẫn giữ uy tín khoa học.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      Tài liệu tóm tắt trình chiếu nội bộ nhóm DATN_N6 · Chi tiết đầy đủ xem tại <code>ontap_baocao/ke-hoach-on-tap-va-bao-cao.md</code>
+    </footer>
+
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'datn_n6_plan_checks_v1';
+      const checkboxes = Array.from(document.querySelectorAll('input[type="checkbox"]'));
+      const taskItems = Array.from(document.querySelectorAll('.task-item'));
+
+      // Count P0 tasks
+      const p0Count = taskItems.filter(el => el.dataset.prio === 'P0').length;
+      document.getElementById('count-p0').textContent = p0Count + ' việc';
+
+      // Load saved state
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (e) {}
+
+      function updateProgress() {
+        const total = checkboxes.length;
+        const done = checkboxes.filter(cb => cb.checked).length;
+        const pct = total ? Math.round((done / total) * 100) : 0;
+        document.getElementById('progress-text').textContent = `${done} / ${total} xong (${pct}%)`;
+        document.getElementById('progress-fill').style.width = pct + '%';
+      }
+
+      checkboxes.forEach(cb => {
+        if (saved[cb.id]) {
+          cb.checked = true;
+          cb.closest('.task-item, .deliv-item')?.classList.add('done');
+        }
+        cb.addEventListener('change', () => {
+          saved[cb.id] = cb.checked;
+          cb.closest('.task-item, .deliv-item')?.classList.toggle('done', cb.checked);
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch (e) {}
+          updateProgress();
+        });
+      });
+
+      updateProgress();
+
+      // Filtering
+      let currentPrio = 'ALL';
+      let currentType = 'ALL';
+
+      function applyFilters() {
+        taskItems.forEach(item => {
+          const matchPrio = currentPrio === 'ALL' || item.dataset.prio === currentPrio;
+          const matchType = currentType === 'ALL' || item.dataset.type === currentType;
+          item.classList.toggle('hidden', !(matchPrio && matchType));
+        });
+      }
+
+      document.querySelectorAll('[data-filter-prio]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-filter-prio]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentPrio = btn.dataset.filterPrio;
+          applyFilters();
+        });
+      });
+
+      document.querySelectorAll('[data-filter-type]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('[data-filter-type]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentType = btn.dataset.filterType;
+          applyFilters();
+        });
+      });
+
+      document.getElementById('btn-reset-checks').addEventListener('click', () => {
+        if (!confirm('Xóa toàn bộ dấu tick đã lưu?')) return;
+        checkboxes.forEach(cb => {
+          cb.checked = false;
+          cb.closest('.task-item, .deliv-item')?.classList.remove('done');
+        });
+        saved = {};
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        updateProgress();
+      });
+    })();
+  </script>
+</body>
+</html>
