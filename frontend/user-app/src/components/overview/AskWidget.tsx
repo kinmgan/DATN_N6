@@ -116,6 +116,17 @@ export function AskWidget({ workspaceId, context, onClose, onSelectCitation }: A
     if (threadId) void useConversationStore.getState().cancelActiveTurn(workspaceId, threadId)
   }
 
+  function handleResume(turnId: string) {
+    if (!threadId) return
+    setLocalError(null)
+    void useConversationStore
+      .getState()
+      .resumeTurn(workspaceId, threadId, turnId)
+      .catch(() => {
+        // Lý do đã được lưu vào sendTurnError trong store
+      })
+  }
+
   const errorText = localError ?? sendTurnError
 
   if (minimized) {
@@ -203,6 +214,7 @@ export function AskWidget({ workspaceId, context, onClose, onSelectCitation }: A
             activeToolName={activeToolName}
             stepsLog={stepsLog}
             onCancelTurn={handleCancel}
+            onResumeTurn={(turn) => handleResume(turn.turn_id)}
             userDisplayName={user?.username ?? 'Chuyên viên'}
             userInitial={(user?.username ?? 'C').charAt(0).toUpperCase()}
             onSelectCitation={onSelectCitation}

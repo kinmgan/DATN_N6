@@ -8,9 +8,10 @@ import type {
   ThreadDetailOut,
   ThreadOut,
   TurnOut,
+  TurnSseEvent,
   TurnStreamingPhase,
 } from '@shared/index'
-import { create } from 'zustand'
+import { create, type StoreApi } from 'zustand'
 import { getErrorMessage } from '@/lib/api-client'
 import { conversationService } from '@/services/conversation.service'
 import { useWorkspaceStore } from '@/stores/workspace.store'
@@ -103,6 +104,11 @@ interface ConversationState {
     threadId: string,
     query: string,
   ) => Promise<TurnOut | null>
+  resumeTurn: (
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+  ) => Promise<TurnOut | null>
   cancelActiveTurn: (
     workspaceId: string,
     threadId: string,
@@ -147,6 +153,280 @@ const initialState = {
   threadError: null as string | null,
   sendTurnError: null as string | null,
   ...idleStreamingState,
+}
+
+/** Chạy một luồng SSE của lượt hỏi: câu hỏi mới, hoặc chạy tiếp `resumedTurn`. */
+async function runTurnStream(
+  set: StoreApi<ConversationState>['setState'],
+  get: StoreApi<ConversationState>['getState'],
+  workspaceId: string,
+  threadId: string,
+  query: string,
+  resumedTurn: TurnOut | null = null,
+): Promise<TurnOut | null> {
+  const prevController = get().abortController
+  if (prevController) {
+    prevController.abort()
+  }
+
+  const controller = new AbortController()
+  set((state) => ({
+    // Chạy tiếp: ẩn lượt cũ trong lúc stream để câu hỏi không hiện hai lần
+    currentThread:
+      resumedTurn && state.currentThread?.thread_id === threadId
+        ? {
+            ...state.currentThread,
+            turns: state.currentThread.turns.filter(
+              (t) => t.turn_id !== resumedTurn.turn_id,
+            ),
+          }
+        : state.currentThread,
+    isSendingTurn: true,
+    sendTurnError: null,
+    pendingQuery: query,
+    activeTurnId: resumedTurn?.turn_id ?? null,
+    activeRunId: resumedTurn?.investigation_run_id ?? null,
+    activeIntent: resumedTurn ? 'INVESTIGATE' : null,
+    streamingPhase: 'receiving',
+    activeStep: 0,
+    activeToolName: null,
+    stepsLog: [],
+    statusMessage: resumedTurn
+      ? 'Đang chạy tiếp lượt điều tra...'
+      : 'Đang tiếp nhận câu hỏi...',
+    streamingContent: '',
+    abortController: controller,
+  }))
+
+  let finalTurn: TurnOut | null = null
+  let needsCicConfirmation = false
+  let streamErrorMessage: string | null = null
+
+  const onEvent = (ev: TurnSseEvent) => {
+    switch (ev.type) {
+      case 'turn_started':
+        set({
+          activeTurnId: ev.turn_id,
+        })
+        break
+
+      case 'status':
+        set({
+          streamingPhase:
+            ev.phase === 'streaming_answer'
+              ? 'streaming_answer'
+              : 'intent_routing',
+          statusMessage: ev.message,
+        })
+        break
+
+      case 'intent_decided':
+        set({
+          activeIntent: ev.intent,
+        })
+        break
+
+      case 'run_started':
+        set({
+          activeRunId: ev.run_id,
+          streamingPhase: 'run_starting',
+          statusMessage:
+            ev.message ??
+            'Đã khởi tạo phiên điều tra. Đang chuẩn bị ngữ cảnh...',
+        })
+        break
+
+      case 'step': {
+        if (ev.phase === 'cic_confirmation_required') {
+          needsCicConfirmation = true
+        }
+        let nextPhase: TurnStreamingPhase = 'thinking_step'
+        if (ev.phase === 'tool_execution') {
+          nextPhase = 'tool_execution'
+        } else if (ev.phase === 'force_final_synthesis') {
+          nextPhase = 'force_final_synthesis'
+        } else if (ev.step === 0) {
+          nextPhase = 'thinking_step_0'
+        }
+
+        const stepMessage =
+          ev.message ??
+          (ev.step === 0
+            ? 'Bước 0: Đang suy luận với mô hình AI...'
+            : `Bước ${ev.step}: Đang suy luận với mô hình AI...`)
+
+        set((state) => ({
+          streamingPhase: nextPhase,
+          activeStep: ev.step,
+          activeToolName: ev.tool ?? null,
+          statusMessage: stepMessage,
+          stepsLog: appendOrUpdateStepLog(state.stepsLog, {
+            step: ev.step,
+            phase: ev.phase ?? nextPhase,
+            tool: ev.tool,
+            message: stepMessage,
+          }),
+        }))
+        break
+      }
+
+      case 'token':
+        set((state) => ({
+          streamingPhase: 'streaming_answer',
+          activeToolName: null,
+          statusMessage: 'Đang xuất phản hồi từ mô hình...',
+          streamingContent: state.streamingContent + ev.delta,
+        }))
+        break
+
+      case 'final': {
+        finalTurn = ev.turn
+        if (needsCicConfirmation) {
+          const turnId = ev.turn.turn_id
+          set((state) => ({
+            cicConfirmations: {
+              ...state.cicConfirmations,
+              [turnId]: { workspaceId, threadId, query },
+            },
+          }))
+        }
+        let updatedSummary: ThreadOut | null = null
+
+        set((state) => {
+          if (
+            !state.currentThread ||
+            state.currentThread.thread_id !== threadId
+          ) {
+            return {
+              isSendingTurn: false,
+              sendTurnError: null,
+              ...idleStreamingState,
+            }
+          }
+
+          const updatedThread: ThreadDetailOut = {
+            ...state.currentThread,
+            updated_at: ev.turn.created_at,
+            turns: upsertTurnInList(state.currentThread.turns, ev.turn),
+          }
+          updatedSummary = toThreadSummary(updatedThread)
+
+          return {
+            currentThread: updatedThread,
+            isSendingTurn: false,
+            sendTurnError: null,
+            ...idleStreamingState,
+          }
+        })
+
+        if (updatedSummary) {
+          useWorkspaceStore
+            .getState()
+            .upsertWorkspaceThread(workspaceId, updatedSummary)
+        }
+        break
+      }
+
+      case 'canceled':
+        set({
+          isSendingTurn: false,
+          ...idleStreamingState,
+        })
+        break
+
+      case 'error':
+        streamErrorMessage =
+          ev.message || 'Lỗi hệ thống trong quá trình xử lý câu hỏi'
+        break
+    }
+  }
+
+  try {
+    if (resumedTurn) {
+      await conversationService.resumeTurn(
+        workspaceId,
+        threadId,
+        resumedTurn.turn_id,
+        { onEvent },
+        controller.signal,
+      )
+    } else {
+      await conversationService.streamTurn(
+        workspaceId,
+        threadId,
+        { query },
+        { onEvent },
+        controller.signal,
+      )
+    }
+
+    if (streamErrorMessage) {
+      throw new Error(streamErrorMessage)
+    }
+
+    // Phòng trường hợp stream đóng nhưng chưa nhận được frame final và cũng không phải do hủy
+    if (!finalTurn && !controller.signal.aborted && get().isSendingTurn) {
+      const refreshed = await conversationService.getThread(workspaceId, threadId)
+      set({
+        currentThread: refreshed,
+        isSendingTurn: false,
+        ...idleStreamingState,
+      })
+      useWorkspaceStore
+        .getState()
+        .upsertWorkspaceThread(workspaceId, toThreadSummary(refreshed))
+      finalTurn = refreshed.turns[refreshed.turns.length - 1] ?? null
+    }
+
+    return finalTurn
+  } catch (error) {
+    const isAborted =
+      controller.signal.aborted ||
+      (error instanceof Error && error.name === 'AbortError') ||
+      get().streamingPhase === 'canceling'
+
+    if (isAborted) {
+      return null
+    }
+
+    set((state) => ({
+      // Trả lại lượt cũ ngay, phòng khi không tải lại được thread
+      currentThread:
+        resumedTurn && state.currentThread?.thread_id === threadId
+          ? {
+              ...state.currentThread,
+              turns: upsertTurnInList(state.currentThread.turns, resumedTurn),
+            }
+          : state.currentThread,
+      isSendingTurn: false,
+      ...idleStreamingState,
+      sendTurnError: getErrorMessage(
+        error,
+        resumedTurn
+          ? 'Không thể chạy tiếp. Vui lòng thử lại.'
+          : 'Không thể gửi câu hỏi. Vui lòng thử lại.',
+      ),
+    }))
+
+    // Đồng bộ lại danh sách turns nếu Backend đã ghi nhận bản ghi FAILED
+    void conversationService
+      .getThread(workspaceId, threadId)
+      .then((refreshed) => {
+        set((state) => {
+          if (
+            !state.currentThread ||
+            state.currentThread.thread_id !== threadId ||
+            state.isSendingTurn
+          ) {
+            return {}
+          }
+          return { currentThread: refreshed }
+        })
+      })
+      .catch(() => { })
+
+    throw error
+  }
 }
 
 export const useConversationStore = create<ConversationState>((set, get) => ({
@@ -252,237 +532,14 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
   },
 
   async sendMessage(workspaceId: string, threadId: string, query: string) {
-    const prevController = get().abortController
-    if (prevController) {
-      prevController.abort()
-    }
+    return runTurnStream(set, get, workspaceId, threadId, query)
+  },
 
-    const controller = new AbortController()
-    set({
-      isSendingTurn: true,
-      sendTurnError: null,
-      pendingQuery: query,
-      activeTurnId: null,
-      activeRunId: null,
-      activeIntent: null,
-      streamingPhase: 'receiving',
-      activeStep: 0,
-      activeToolName: null,
-      stepsLog: [],
-      statusMessage: 'Đang tiếp nhận câu hỏi...',
-      streamingContent: '',
-      abortController: controller,
-    })
-
-    let finalTurn: TurnOut | null = null
-    let needsCicConfirmation = false
-    let streamErrorMessage: string | null = null
-
-    try {
-      await conversationService.streamTurn(
-        workspaceId,
-        threadId,
-        { query },
-        {
-          onEvent: (ev) => {
-            switch (ev.type) {
-              case 'turn_started':
-                set({
-                  activeTurnId: ev.turn_id,
-                })
-                break
-
-              case 'status':
-                set({
-                  streamingPhase:
-                    ev.phase === 'streaming_answer'
-                      ? 'streaming_answer'
-                      : 'intent_routing',
-                  statusMessage: ev.message,
-                })
-                break
-
-              case 'intent_decided':
-                set({
-                  activeIntent: ev.intent,
-                })
-                break
-
-              case 'run_started':
-                set({
-                  activeRunId: ev.run_id,
-                  streamingPhase: 'run_starting',
-                  statusMessage:
-                    ev.message ??
-                    'Đã khởi tạo phiên điều tra. Đang chuẩn bị ngữ cảnh...',
-                })
-                break
-
-              case 'step': {
-                if (ev.phase === 'cic_confirmation_required') {
-                  needsCicConfirmation = true
-                }
-                let nextPhase: TurnStreamingPhase = 'thinking_step'
-                if (ev.phase === 'tool_execution') {
-                  nextPhase = 'tool_execution'
-                } else if (ev.phase === 'force_final_synthesis') {
-                  nextPhase = 'force_final_synthesis'
-                } else if (ev.step === 0) {
-                  nextPhase = 'thinking_step_0'
-                }
-
-                const stepMessage =
-                  ev.message ??
-                  (ev.step === 0
-                    ? 'Bước 0: Đang suy luận với mô hình AI...'
-                    : `Bước ${ev.step}: Đang suy luận với mô hình AI...`)
-
-                set((state) => ({
-                  streamingPhase: nextPhase,
-                  activeStep: ev.step,
-                  activeToolName: ev.tool ?? null,
-                  statusMessage: stepMessage,
-                  stepsLog: appendOrUpdateStepLog(state.stepsLog, {
-                    step: ev.step,
-                    phase: ev.phase ?? nextPhase,
-                    tool: ev.tool,
-                    message: stepMessage,
-                  }),
-                }))
-                break
-              }
-
-              case 'token':
-                set((state) => ({
-                  streamingPhase: 'streaming_answer',
-                  activeToolName: null,
-                  statusMessage: 'Đang xuất phản hồi từ mô hình...',
-                  streamingContent: state.streamingContent + ev.delta,
-                }))
-                break
-
-              case 'final': {
-                finalTurn = ev.turn
-                if (needsCicConfirmation) {
-                  const turnId = ev.turn.turn_id
-                  set((state) => ({
-                    cicConfirmations: {
-                      ...state.cicConfirmations,
-                      [turnId]: { workspaceId, threadId, query },
-                    },
-                  }))
-                }
-                let updatedSummary: ThreadOut | null = null
-
-                set((state) => {
-                  if (
-                    !state.currentThread ||
-                    state.currentThread.thread_id !== threadId
-                  ) {
-                    return {
-                      isSendingTurn: false,
-                      sendTurnError: null,
-                      ...idleStreamingState,
-                    }
-                  }
-
-                  const updatedThread: ThreadDetailOut = {
-                    ...state.currentThread,
-                    updated_at: ev.turn.created_at,
-                    turns: upsertTurnInList(state.currentThread.turns, ev.turn),
-                  }
-                  updatedSummary = toThreadSummary(updatedThread)
-
-                  return {
-                    currentThread: updatedThread,
-                    isSendingTurn: false,
-                    sendTurnError: null,
-                    ...idleStreamingState,
-                  }
-                })
-
-                if (updatedSummary) {
-                  useWorkspaceStore
-                    .getState()
-                    .upsertWorkspaceThread(workspaceId, updatedSummary)
-                }
-                break
-              }
-
-              case 'canceled':
-                set({
-                  isSendingTurn: false,
-                  ...idleStreamingState,
-                })
-                break
-
-              case 'error':
-                streamErrorMessage =
-                  ev.message || 'Lỗi hệ thống trong quá trình xử lý câu hỏi'
-                break
-            }
-          },
-        },
-        controller.signal,
-      )
-
-      if (streamErrorMessage) {
-        throw new Error(streamErrorMessage)
-      }
-
-      // Phòng trường hợp stream đóng nhưng chưa nhận được frame final và cũng không phải do hủy
-      if (!finalTurn && !controller.signal.aborted && get().isSendingTurn) {
-        const refreshed = await conversationService.getThread(workspaceId, threadId)
-        set({
-          currentThread: refreshed,
-          isSendingTurn: false,
-          ...idleStreamingState,
-        })
-        useWorkspaceStore
-          .getState()
-          .upsertWorkspaceThread(workspaceId, toThreadSummary(refreshed))
-        finalTurn = refreshed.turns[refreshed.turns.length - 1] ?? null
-      }
-
-      return finalTurn
-    } catch (error) {
-      const isAborted =
-        controller.signal.aborted ||
-        (error instanceof Error && error.name === 'AbortError') ||
-        get().streamingPhase === 'canceling'
-
-      if (isAborted) {
-        return null
-      }
-
-      set({
-        isSendingTurn: false,
-        ...idleStreamingState,
-        sendTurnError: getErrorMessage(
-          error,
-          'Không thể gửi câu hỏi. Vui lòng thử lại.',
-        ),
-      })
-
-      // Đồng bộ lại danh sách turns nếu Backend đã ghi nhận bản ghi FAILED
-      void conversationService
-        .getThread(workspaceId, threadId)
-        .then((refreshed) => {
-          set((state) => {
-            if (
-              !state.currentThread ||
-              state.currentThread.thread_id !== threadId ||
-              state.isSendingTurn
-            ) {
-              return {}
-            }
-            return { currentThread: refreshed }
-          })
-        })
-        .catch(() => { })
-
-      throw error
-    }
+  async resumeTurn(workspaceId: string, threadId: string, turnId: string) {
+    const { currentThread, isSendingTurn } = get()
+    const turn = currentThread?.turns.find((t) => t.turn_id === turnId)
+    if (isSendingTurn || !turn) return null
+    return runTurnStream(set, get, workspaceId, threadId, turn.user_query, turn)
   },
 
   async cancelActiveTurn(workspaceId: string, threadId: string) {

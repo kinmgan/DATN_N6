@@ -53,6 +53,7 @@ export default function ThreadDetailPage() {
     loadThread,
     renameThread,
     sendMessage,
+    resumeTurn,
     cancelActiveTurn,
     saveTurnBookmark,
     removeTurnBookmark,
@@ -201,6 +202,14 @@ Câu hỏi: `,
   function handleCancelTurn() {
     if (!workspaceId || !threadId) return
     void cancelActiveTurn(workspaceId, threadId)
+  }
+
+  function handleResumeTurn(turn: TurnOut) {
+    if (!workspaceId || !threadId) return
+    setActionError(null)
+    void resumeTurn(workspaceId, threadId, turn.turn_id).catch(() => {
+      // Lý do đã được lưu vào sendTurnError trong store
+    })
   }
 
   async function handleRenameThread(newTitle: string) {
@@ -376,6 +385,7 @@ Câu hỏi: `,
               activeToolName={activeToolName}
               stepsLog={stepsLog}
               onCancelTurn={handleCancelTurn}
+              onResumeTurn={handleResumeTurn}
               onOpenBookmarkModal={handleOpenBookmarkModal}
               onToggleThumbsUp={handleToggleThumbsUp}
               onOpenFeedbackModal={handleOpenFeedbackModal}

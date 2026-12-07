@@ -20,6 +20,7 @@ import {
   Compass,
   Copy,
   Loader2,
+  Play,
   Search,
   Sparkles,
   Square,
@@ -49,6 +50,7 @@ export interface TurnMessageListProps {
   activeToolName?: string | null
   stepsLog?: AgentStepLogItem[]
   onCancelTurn?: () => void
+  onResumeTurn?: (turn: TurnOut) => void
   onOpenBookmarkModal?: (turn: TurnOut) => void
   onToggleThumbsUp?: (turn: TurnOut) => Promise<void> | void
   onOpenFeedbackModal?: (turn: TurnOut) => void
@@ -284,6 +286,7 @@ export function TurnMessageList({
   activeToolName = null,
   stepsLog = [],
   onCancelTurn,
+  onResumeTurn,
   onOpenBookmarkModal,
   onToggleThumbsUp,
   onOpenFeedbackModal,
@@ -381,7 +384,7 @@ export function TurnMessageList({
 
   return (
     <div className="space-y-10">
-      {turns.map((turn) => {
+      {turns.map((turn, turnIndex) => {
         const timeStr = formatTurnTime(turn.created_at)
         const statusMeta = getTurnStatusMeta(turn.status)
         const modeLabel = getTurnModeLabel(turn)
@@ -400,6 +403,12 @@ export function TurnMessageList({
         const isCopied = copiedTurnId === turn.turn_id
         const isSubmittingGood = submittingThumbsUpId === turn.turn_id
         const evidences = turn.evidences ?? []
+        // Chỉ lượt cuối, và không khi đang xử lý câu hỏi khác
+        const showResume =
+          Boolean(onResumeTurn) &&
+          turn.can_resume === true &&
+          !pendingQuery &&
+          turnIndex === turns.length - 1
         const numberedCitations = buildNumberedCitations(evidences)
         const citeCtx: CitationRenderContext | undefined = onSelectCitation
           ? {
@@ -503,6 +512,18 @@ export function TurnMessageList({
                     </p>
                   )}
                 </div>
+
+                {showResume && (
+                  <button
+                    type="button"
+                    onClick={() => onResumeTurn?.(turn)}
+                    title="Tiếp tục từ bước đã làm xong, không tra cứu lại từ đầu"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-champagne-light/70 border border-accent/40 text-heading hover:bg-champagne-light transition-colors cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Chạy tiếp</span>
+                  </button>
+                )}
 
                 <CicConfirmationCard turnId={turn.turn_id} />
 
