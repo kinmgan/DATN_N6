@@ -2,7 +2,7 @@
 #   docker compose --env-file backend/.env -f deploy/docker-compose.prod.yml up -d --build
 # Khác dev: bắt buộc đặt mật khẩu (thiếu -> compose báo lỗi), không mở cổng DB/Redis/MinIO ra host,
 # chỉ nginx publish 80/443, có TLS. Backend còn tự chặn khởi động nếu cấu hình prod không an toàn.
-# Lưu ý: POSTGRES_PASSWORD dùng ký tự an toàn trong URL (chữ/số, tránh @ : / # ?).
+# Lưu ý: POSTGRES_PASSWORD và APP_DB_PASSWORD (khác nhau) dùng ký tự an toàn trong URL (chữ/số, tránh @ : / # ?).
 # Tên project + volume giữ `credit` để scripts/backup.sh dùng chung.
 
 name: credit
@@ -14,7 +14,8 @@ x-backend: &backend
     ENV: prod
     DEBUG: "false"
     LOG_JSON: "true"
-    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-credit}:${POSTGRES_PASSWORD:?Cần POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-credit}
+    # SEC-07: api/worker chạy bằng role tối thiểu quyền; chỉ service `migrate` dùng owner.
+    DATABASE_URL: postgresql+asyncpg://${APP_DB_USER:-credit_app}:${APP_DB_PASSWORD:?Cần APP_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-credit}
     REDIS_URL: redis://redis:6379/0
     MINIO_ENDPOINT: http://minio:9000
     MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:?Cần MINIO_PUBLIC_ENDPOINT (https)}
@@ -71,7 +72,12 @@ services:
 
   migrate:
     <<: *backend
-    command: alembic upgrade head
+    command: sh -c "alembic upgrade head && python -m app.db_roles"
+    environment:
+      <<: *backend-env
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-credit}:${POSTGRES_PASSWORD:?Cần POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-credit}
+      APP_DB_USER: ${APP_DB_USER:-credit_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Cần APP_DB_PASSWORD}
     depends_on:
       postgres:
         condition: service_healthy

@@ -59,21 +59,47 @@ def migrated_db():
 
     asyncio.run(reset())
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True)
+    if os.environ.get("TEST_AS_APP_ROLE"):
+        _switch_app_to_restricted_role()
     return TEST_DB
+
+
+def _switch_app_to_restricted_role() -> None:
+    """SEC-07: TEST_AS_APP_ROLE=1 -> code ứng dụng chạy bằng role tối thiểu quyền (fixture vẫn dùng owner)."""
+    import asyncio
+
+    from sqlalchemy.engine import make_url
+
+    from app.core.config import get_settings
+    from app.db_roles import provision
+    from app.infrastructure.database import get_engine, get_session_factory
+
+    role, password = "credit_app_test", "app-test-password"
+    asyncio.run(provision(TEST_DB, role, password))
+    url = make_url(TEST_DB).set(username=role, password=password)
+    os.environ["DATABASE_URL"] = url.render_as_string(hide_password=False)
+    for cached in (get_settings, get_engine, get_session_factory):
+        cached.cache_clear()
 
 
 @pytest.fixture
 async def session(migrated_db):
-    """Session với dữ liệu sạch cho mỗi test (TRUNCATE không bị trigger append-only chặn)."""
+    """Session với dữ liệu sạch cho mỗi test."""
     from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
 
-    from app.infrastructure.database import get_engine, get_session_factory
+    from app.infrastructure.database import get_session_factory
 
     async with get_session_factory()() as s:
         yield s
         await s.rollback()
-    async with get_engine().begin() as c:
+    # Dọn bằng owner, tạm tắt trigger chặn TRUNCATE trên bảng nhật ký (chỉ DB test).
+    owner = create_async_engine(TEST_DB)
+    async with owner.begin() as c:
         names = (
             await c.execute(text("SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename <> 'alembic_version'"))
         ).scalars().all()
+        await c.execute(text("ALTER TABLE external_query_records DISABLE TRIGGER trg_eqr_no_truncate"))
         await c.execute(text("TRUNCATE " + ", ".join(names) + " CASCADE"))
+        await c.execute(text("ALTER TABLE external_query_records ENABLE TRIGGER trg_eqr_no_truncate"))
+    await owner.dispose()

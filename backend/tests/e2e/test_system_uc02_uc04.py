@@ -682,7 +682,7 @@ async def test_uc04_audit_list_detail_filters_security_and_append_only(client, s
     analyst_a_id = users["analyst_a"].user_id
     run_id = run.run_id
 
-    with pytest.raises(DBAPIError, match="append-only"):
+    with pytest.raises(DBAPIError, match="append-only|permission denied"):
         await session.execute(
             text("UPDATE external_query_records SET lookup_key = 'hacked' WHERE record_id = :rid"),
             {"rid": rec_user_cic_id},
@@ -690,7 +690,7 @@ async def test_uc04_audit_list_detail_filters_security_and_append_only(client, s
         await session.commit()
     await session.rollback()
 
-    with pytest.raises(DBAPIError, match="append-only"):
+    with pytest.raises(DBAPIError, match="append-only|permission denied"):
         await session.execute(
             text("DELETE FROM external_query_records WHERE record_id = :rid"),
             {"rid": rec_user_cic_id},
