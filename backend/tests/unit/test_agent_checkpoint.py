@@ -228,3 +228,16 @@ async def test_service_keeps_checkpoint_only_for_unfinished_runs(monkeypatch, re
     else:
         assert events[-1]["type"] == "final"
         assert saved is None
+
+
+async def test_restored_state_at_the_step_limit_goes_to_forced_synthesis():
+    llm = FakeLLMGateway([FakeLLMGateway.answer('{"final_answer": "150 tỷ", "evidences": []}')])
+    state = _state()
+    state.step = state.max_steps
+    state.messages = [{"role": "user", "content": "Doanh thu 2024?"}]
+    tool = _SearchTool()
+
+    events = [ev async for ev in AgentLoop(llm, tools=[tool]).run(state)]
+
+    assert events[0]["phase"] == "force_final_synthesis"
+    assert (state.final_answer, tool.calls) == ("150 tỷ", 0)

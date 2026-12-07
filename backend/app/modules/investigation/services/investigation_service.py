@@ -5,6 +5,7 @@ import inspect
 import logging
 import uuid
 from collections.abc import AsyncIterator, Sequence
+from contextlib import aclosing
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -22,7 +23,11 @@ from app.modules.conversation.models import InteractionTurn
 from app.modules.conversation.repositories.conversation_repository import InteractionTurnRepository
 from app.modules.credit.models import Company, CreditApplication
 from app.modules.external_query.models import ExternalQueryRecord, ExternalSourceSystem
-from app.modules.investigation.agent.checkpoint import delete_checkpoint, save_checkpoint
+from app.modules.investigation.agent.checkpoint import (
+    AgentCheckpoint,
+    delete_checkpoint,
+    save_checkpoint,
+)
 from app.modules.investigation.agent.interrupted import build_interrupted_summary
 from app.modules.investigation.agent.loop import AgentLLMError, AgentLoop
 from app.modules.investigation.agent.prompts import (
@@ -31,6 +36,7 @@ from app.modules.investigation.agent.prompts import (
     build_system_prompt_with_workspace,
     format_workspace_context_header,
 )
+from app.modules.investigation.agent.run_lock import RunLock, acquire_run_lock
 from app.modules.investigation.agent.state import AgentState, ParsedEvidence
 from app.modules.investigation.dtos.investigation import (
     EnrichedCitationOut,
@@ -779,13 +785,94 @@ class InvestigationService:
             parent_observation_id=str(span.id) if getattr(span, "id", None) else None,
         )
         _inject_workspace_header_into_messages(state.messages, workspace_header, query)
+        async with aclosing(self._drive_run(
+            state,
+            turn_id=turn_id,
+            trace=trace,
+            span=span,
+            steps_log=[],
+            lock=await acquire_run_lock(run_id),
+        )) as events:
+            async for ev in events:
+                yield ev
+
+    async def resume_run_for_turn(
+        self,
+        checkpoint: AgentCheckpoint,
+        *,
+        lock: RunLock,
+        thread_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Chạy tiếp một run từ checkpoint: phát lại tiến trình đã có rồi đi tiếp bước kế tiếp.
+
+        Người gọi đã kiểm tra điều kiện, giữ khoá và đưa turn / run về trạng thái đang chạy.
+        """
+        s = get_settings()
+        run_id, turn_id = checkpoint.run_id, checkpoint.turn_id
+        metadata = {
+            "run_id": str(run_id),
+            "workspace_id": str(checkpoint.workspace_id),
+            "resumed_from_step": checkpoint.step,
+        }
+        trace = get_telemetry().trace(
+            "interaction_turn",
+            id=str(turn_id),
+            user_id=str(user_id),
+            session_id=str(thread_id),
+            input=checkpoint.user_query,
+            metadata=metadata,
+        )
+        span = trace.span(
+            name="agent_loop_resume",
+            input={"query": checkpoint.user_query, "messages_count": len(checkpoint.messages)},
+            metadata=metadata,
+        )
+        state = checkpoint.to_state(
+            max_steps=s.agent_max_steps,
+            timeout_s=s.agent_timeout_seconds,
+            max_tool_calls=s.agent_max_tool_calls,
+            trace_id=str(trace.id) if getattr(trace, "id", None) else None,
+            parent_observation_id=str(span.id) if getattr(span, "id", None) else None,
+        )
+        yield {
+            "type": "run_started",
+            "run_id": str(run_id),
+            "message": "Đang chạy tiếp phiên điều tra từ bước đã xong gần nhất...",
+        }
+        for ev in checkpoint.steps_log:
+            yield ev
+        async with aclosing(self._drive_run(
+            state,
+            turn_id=turn_id,
+            trace=trace,
+            span=span,
+            steps_log=list(checkpoint.steps_log),
+            lock=lock,
+        )) as events:
+            async for ev in events:
+                yield ev
+
+    async def _drive_run(
+        self,
+        state: AgentState,
+        *,
+        turn_id: uuid.UUID,
+        trace: Any,
+        span: Any,
+        steps_log: list[dict[str, Any]],
+        lock: RunLock | None,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Chạy vòng lặp agent rồi chốt / huỷ / báo lỗi. Nhả `lock` sau khi đã ghi trạng thái."""
+        run_id, workspace_id = state.run_id, state.workspace_id
         tools = _init_default_tools(workspace_id, run_id=run_id)
-        steps_log: list[dict[str, Any]] = []
 
         async def _checkpoint(current: AgentState) -> None:
             await save_checkpoint(current, turn_id=turn_id, steps_log=steps_log)
 
         try:
+            if lock is not None:
+                lock.start_heartbeat()
             # Lưu ngay từ bước 0 để dừng sớm vẫn chạy tiếp được
             await _checkpoint(state)
             async for ev in AgentLoop(self.llm, tools=tools, on_checkpoint=_checkpoint).run(state):
@@ -907,6 +994,10 @@ class InvestigationService:
                     else "Lỗi hệ thống trong quá trình điều tra"
                 ),
             }
+        finally:
+            if lock is not None:
+                with anyio.CancelScope(shield=True):
+                    await lock.release()
 
     async def finish_run(
         self, run_id: uuid.UUID, status: RunStatus, termination: TerminationReason | None, steps: int

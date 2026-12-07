@@ -321,8 +321,9 @@ class AgentLoop:
     async def run(self, state: AgentState) -> AsyncIterator[dict[str, Any]]:
         """Thực thi vòng lặp điều tra của Agent và phát các sự kiện SSE (`step`, `token`)."""
         # Chốt chặn giới hạn ban đầu trước khi thực hiện bất kỳ bước nào
+        # Run nạp từ checkpoint (đã có bước) đi tiếp xuống vòng lặp để được tổng hợp cưỡng bức
         initial_limit = state.check_limits()
-        if initial_limit is not None:
+        if initial_limit is not None and state.step == 0 and state.tool_calls_count == 0:
             state.termination = initial_limit
             return
 

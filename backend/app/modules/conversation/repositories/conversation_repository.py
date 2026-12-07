@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.enums import FeedbackReason, RatingEnum, TurnStatus
 from app.infrastructure.base_repository import BaseRepository
@@ -79,6 +79,32 @@ class InteractionTurnRepository(BaseRepository[InteractionTurn]):
             limit=limit,
         )
         return list(reversed(rows))
+
+    async def get_latest_turn_id(self, thread_id: uuid.UUID) -> uuid.UUID | None:
+        return await self.session.scalar(
+            select(InteractionTurn.turn_id)
+            .where(InteractionTurn.thread_id == thread_id)
+            .order_by(InteractionTurn.created_at.desc())
+            .limit(1)
+        )
+
+    async def is_overview_thread(self, thread_id: uuid.UUID) -> bool:
+        stmt = (
+            select(WorkspaceOverviewSection.turn_id)
+            .join(InteractionTurn, WorkspaceOverviewSection.turn_id == InteractionTurn.turn_id)
+            .where(InteractionTurn.thread_id == thread_id)
+            .limit(1)
+        )
+        return await self.session.scalar(stmt) is not None
+
+    async def claim_for_resume(self, turn_id: uuid.UUID, expected: TurnStatus) -> bool:
+        """Chuyển lượt về `PROCESSING` nguyên tử; `False` nếu trạng thái đã bị người khác đổi."""
+        result = await self.session.execute(
+            update(InteractionTurn)
+            .where(InteractionTurn.turn_id == turn_id, InteractionTurn.status == expected)
+            .values(status=TurnStatus.PROCESSING, final_answer=None)
+        )
+        return result.rowcount == 1
 
 
 class BookmarkRepository(BaseRepository[Bookmark]):

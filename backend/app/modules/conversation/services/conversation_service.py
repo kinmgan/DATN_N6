@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import aclosing
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -11,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.enums import RatingEnum, RunStatus, TerminationReason, TurnStatus
-from app.core.exceptions import BadRequestError, NotFoundError
+from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.infrastructure.database import session_scope
 from app.infrastructure.llm_gateway import LLMGateway, get_llm_gateway
 from app.infrastructure.observability import get_telemetry
@@ -39,16 +41,26 @@ from app.modules.conversation.services.intent_gate_service import (
     OUT_OF_SCOPE_DETERMINISTIC_MESSAGE,
     IntentGateService,
 )
+from app.modules.conversation.services.resume_policy import (
+    EXPIRED,
+    NOT_OWNER,
+    STILL_RUNNING,
+    resume_block_reason,
+)
+from app.modules.investigation.agent.checkpoint import load_checkpoint
 from app.modules.investigation.agent.prompts import (
     SYSTEM_PROMPT,
     build_shared_prefix_messages,
 )
+from app.modules.investigation.agent.run_lock import acquire_run_lock
 from app.modules.investigation.repositories.investigation_repository import (
     InvestigationRunRepository,
 )
 from app.modules.investigation.services.investigation_service import (
     InvestigationService,
 )
+
+logger = logging.getLogger(__name__)
 
 CANCELED_TURN_MESSAGE = "*(Đã dừng phản hồi theo yêu cầu của chuyên viên)*"
 
@@ -243,6 +255,12 @@ class ConversationService:
                 t_out.feedback = FeedbackOut.model_validate(fb)
             turns_out.append(t_out)
 
+        # Chỉ lượt cuối mới chạy tiếp được
+        if turns and user_id is not None and self.session is not None:
+            turns_out[-1].can_resume = (
+                await resume_block_reason(self.session, turns[-1], user_id=user_id) is None
+            )
+
         return ThreadDetailOut(
             thread_id=thread.thread_id,
             workspace_id=thread.workspace_id,
@@ -287,6 +305,7 @@ class ConversationService:
         turn_id: uuid.UUID,
         *,
         partial_answer: str = "",
+        user_id: uuid.UUID | None = None,
     ) -> TurnOut:
         """Chuyển trạng thái `InteractionTurn` sang `CANCELED` (và `InvestigationRun` nếu đã tạo)."""
         async with session_scope() as session:
@@ -335,7 +354,102 @@ class ConversationService:
                             completed_at=datetime.now(UTC),
                         )
 
-            return TurnOut.model_validate(turn)
+            turn_out = TurnOut.model_validate(turn)
+            if user_id is not None:
+                turn_out.can_resume = (
+                    await resume_block_reason(session, turn, user_id=user_id) is None
+                )
+            return turn_out
+
+    async def resume_turn(
+        self,
+        workspace_id: uuid.UUID,
+        thread_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Chạy tiếp lượt điều tra bị dừng / lỗi / treo trên cùng `turn_id` và `run_id`.
+
+        Mọi lỗi từ chối được ném trước sự kiện đầu tiên để API trả đúng mã HTTP.
+        """
+        async with session_scope() as session:
+            thread = await ConversationThreadRepository(session).get_by_id_and_workspace(
+                thread_id, workspace_id
+            )
+            turn = (
+                await InteractionTurnRepository(session).get_by_id_and_thread(turn_id, thread_id)
+                if thread is not None
+                else None
+            )
+            if turn is None:
+                raise NotFoundError(
+                    "Lượt hỏi đáp không tồn tại",
+                    details={"turn_id": str(turn_id), "thread_id": str(thread_id)},
+                )
+            if turn.user_id != user_id:
+                raise ForbiddenError(NOT_OWNER)
+            run_id = turn.investigation_run_id
+            # Từ chối sớm, trước khi giữ khoá của một run không chạy tiếp được
+            reason = await resume_block_reason(session, turn, user_id=user_id)
+            if reason is not None:
+                raise ConflictError(reason)
+
+        lock = await acquire_run_lock(run_id)
+        if lock is None:
+            raise ConflictError(STILL_RUNNING)
+
+        try:
+            # Đọc lại khi đã giữ khoá: lượt có thể vừa được người khác chạy xong
+            async with session_scope() as session:
+                turn_repo = InteractionTurnRepository(session)
+                turn = await turn_repo.get_or_raise(turn_id)
+                reason = await resume_block_reason(
+                    session, turn, user_id=user_id, check_lock=False
+                )
+                if reason is not None:
+                    raise ConflictError(reason)
+                checkpoint = await load_checkpoint(run_id)
+                if checkpoint is None or checkpoint.turn_id != turn_id:
+                    raise ConflictError(EXPIRED)
+                if not await turn_repo.claim_for_resume(turn_id, turn.status):
+                    raise ConflictError(STILL_RUNNING)
+
+                run_repo = InvestigationRunRepository(session)
+                run = await run_repo.get_or_raise(run_id)
+                await run_repo.update(
+                    run, status=RunStatus.RUNNING, completed_at=None, termination_reason=None
+                )
+                await ConversationThreadRepository(session).touch(thread_id)
+                created_at_iso = turn.created_at.isoformat()
+
+            try:
+                yield {
+                    "type": "turn_started",
+                    "turn_id": str(turn_id),
+                    "thread_id": str(thread_id),
+                    "user_query": checkpoint.user_query,
+                    "created_at": created_at_iso,
+                    "resumed": True,
+                }
+                async with aclosing(self.investigation_service.resume_run_for_turn(
+                    checkpoint, lock=lock, thread_id=thread_id, user_id=user_id
+                )) as events:
+                    async for ev in events:
+                        yield ev
+            except (asyncio.CancelledError, GeneratorExit):
+                with anyio.CancelScope(shield=True):
+                    await self.cancel_turn(workspace_id, thread_id, turn_id)
+                raise
+            except Exception:
+                logger.warning("turn_resume_failed", extra={"turn_id": str(turn_id)}, exc_info=True)
+                with anyio.CancelScope(shield=True):
+                    await self.investigation_service.fail_run_and_turn(
+                        run_id=run_id, turn_id=turn_id
+                    )
+                yield {"type": "error", "message": "Lỗi hệ thống trong quá trình điều tra"}
+        finally:
+            with anyio.CancelScope(shield=True):
+                await lock.release()
 
     async def stream_turn(
         self,
@@ -555,7 +669,7 @@ class ConversationService:
                 return
 
             # ---- Chặng 3C: Nhánh INVESTIGATE (Ủy quyền InvestigationService) -
-            async for ev in self.investigation_service.execute_step0_for_turn(
+            async with aclosing(self.investigation_service.execute_step0_for_turn(
                 turn_id=turn_id,
                 workspace_id=workspace_id,
                 thread_id=thread_id,
@@ -563,8 +677,9 @@ class ConversationService:
                 query=query_text,
                 base_messages=base_messages,
                 trace=trace,
-            ):
-                yield ev
+            )) as events:
+                async for ev in events:
+                    yield ev
 
         except (asyncio.CancelledError, GeneratorExit):
             with anyio.CancelScope(shield=True):
