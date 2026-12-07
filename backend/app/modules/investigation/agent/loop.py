@@ -30,8 +30,9 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
+from app.core.config import get_settings
 from app.core.enums import TerminationReason
-from app.infrastructure.llm_gateway import LLMGateway
+from app.infrastructure.llm_gateway import ChatResult, LLMGateway
 from app.infrastructure.observability import get_telemetry
 from app.modules.investigation.agent.parser import (
     ParsedAgentOutput,
@@ -284,12 +285,36 @@ def _end_tool_span(span: Any, tool_res: ToolResult) -> None:
         logger.warning("langfuse_tool_span_end_failed", exc_info=True)
 
 
+class AgentLLMError(Exception):
+    """Gọi LLM thất bại hoặc quá hạn trong vòng lặp agent (đã hết retry của SDK)."""
+
+
 class AgentLoop:
     """Bộ điều phối vòng lặp ReAct cho Agent Thẩm định Tín dụng."""
 
-    def __init__(self, llm: LLMGateway, tools: list[BaseTool] | None = None):
+    def __init__(
+        self,
+        llm: LLMGateway,
+        tools: list[BaseTool] | None = None,
+        *,
+        llm_timeout_s: float | None = None,
+    ):
         self.llm = llm
         self.tools: dict[str, BaseTool] = {t.name: t for t in (tools or [])}
+        self.llm_timeout_s = (
+            llm_timeout_s
+            if llm_timeout_s is not None
+            else get_settings().agent_llm_step_timeout_seconds
+        )
+
+    async def _chat(self, messages: list[dict[str, Any]], **kwargs: Any) -> ChatResult:
+        """Gọi LLM có trần thời gian. `CancelledError` (người dùng bấm Dừng) đi xuyên qua."""
+        try:
+            return await asyncio.wait_for(
+                self.llm.chat(messages, **kwargs), timeout=self.llm_timeout_s
+            )
+        except Exception as exc:
+            raise AgentLLMError(f"Gọi LLM thất bại: {type(exc).__name__}") from exc
 
     async def run(self, state: AgentState) -> AsyncIterator[dict[str, Any]]:
         """Thực thi vòng lặp điều tra của Agent và phát các sự kiện SSE (`step`, `token`)."""
@@ -337,7 +362,7 @@ class AgentLoop:
                 state,
                 name=f"agent_step_{current_step}",
             )
-            res = await self.llm.chat(
+            res = await self._chat(
                 state.messages,
                 tools=tool_specs,
                 **llm_kwargs,
@@ -541,11 +566,18 @@ class AgentLoop:
             state,
             name=f"agent_json_repair_step_{state.step}",
         )
-        repair_res = await self.llm.chat(
-            state.messages,
-            tools=None,
-            **repair_kwargs,
-        )
+        try:
+            repair_res = await self._chat(
+                state.messages,
+                tools=None,
+                **repair_kwargs,
+            )
+        except AgentLLMError:
+            # Đã có câu trả lời (chỉ lệch định dạng) thì giữ lại, không đánh hỏng cả lượt
+            if not initial_parsed.final_answer:
+                raise
+            logger.warning("agent_json_repair_llm_failed", exc_info=True)
+            return initial_parsed
         state.step += 1
 
         repair_text = (repair_res.content or "").strip()
@@ -587,7 +619,7 @@ class AgentLoop:
             state,
             name=f"agent_force_final_step_{state.step}",
         )
-        synth_res = await self.llm.chat(
+        synth_res = await self._chat(
             state.messages,
             tools=None,
             **synth_kwargs,

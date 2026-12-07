@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
@@ -21,7 +22,8 @@ from app.modules.conversation.models import InteractionTurn
 from app.modules.conversation.repositories.conversation_repository import InteractionTurnRepository
 from app.modules.credit.models import Company, CreditApplication
 from app.modules.external_query.models import ExternalQueryRecord, ExternalSourceSystem
-from app.modules.investigation.agent.loop import AgentLoop
+from app.modules.investigation.agent.interrupted import build_interrupted_summary
+from app.modules.investigation.agent.loop import AgentLLMError, AgentLoop
 from app.modules.investigation.agent.prompts import (
     SYSTEM_PROMPT,
     build_shared_prefix_messages,
@@ -55,6 +57,8 @@ from app.modules.knowledge.models import (
 from app.modules.workspace.models import SourceDocument, Workspace
 
 CANCELED_ANSWER_SUFFIX = "*(Đã dừng phản hồi theo yêu cầu)*"
+
+logger = logging.getLogger(__name__)
 
 
 def _safe_completed_at(run: InvestigationRun) -> datetime:
@@ -699,13 +703,17 @@ class InvestigationService:
         run_id: uuid.UUID | None,
         turn_id: uuid.UUID,
         steps: int | None = None,
+        partial_answer: str = "",
     ) -> None:
         """Đồng bộ trạng thái `FAILED` / `SYSTEM_CRASH` cho `InteractionTurn` và `InvestigationRun`."""
         async with session_scope() as session:
             turn_repo = InteractionTurnRepository(session)
             turn = await turn_repo.get(turn_id)
             if turn is not None:
-                await turn_repo.update(turn, status=TurnStatus.FAILED)
+                turn_fields: dict[str, Any] = {"status": TurnStatus.FAILED}
+                if partial_answer:
+                    turn_fields["final_answer"] = partial_answer
+                await turn_repo.update(turn, **turn_fields)
 
             target_run_id = run_id or (turn.investigation_run_id if turn is not None else None)
             if target_run_id is not None:
@@ -854,12 +862,19 @@ class InvestigationService:
                 },
             )
             raise
-        except Exception:
+        except Exception as exc:
+            llm_interrupted = isinstance(exc, AgentLLMError)
+            logger.warning(
+                "investigation_run_failed",
+                extra={"run_id": str(run_id), "steps": state.step, "llm_interrupted": llm_interrupted},
+                exc_info=True,
+            )
             with anyio.CancelScope(shield=True):
                 await self.fail_run_and_turn(
                     run_id=run_id,
                     turn_id=turn_id,
                     steps=state.step,
+                    partial_answer=build_interrupted_summary(state) if llm_interrupted else "",
                 )
             span.end(level="ERROR")
             trace.update(
@@ -873,7 +888,14 @@ class InvestigationService:
                     "termination_reason": TerminationReason.SYSTEM_CRASH.value,
                 },
             )
-            yield {"type": "error", "message": "Lỗi hệ thống trong quá trình điều tra"}
+            yield {
+                "type": "error",
+                "message": (
+                    "Mô hình AI tạm gián đoạn, vui lòng thử lại"
+                    if llm_interrupted
+                    else "Lỗi hệ thống trong quá trình điều tra"
+                ),
+            }
 
     async def finish_run(
         self, run_id: uuid.UUID, status: RunStatus, termination: TerminationReason | None, steps: int
