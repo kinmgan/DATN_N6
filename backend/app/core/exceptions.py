@@ -71,6 +71,12 @@ class CircuitOpenError(ExternalSourceError):
     code = "EXTERNAL_SOURCE_CIRCUIT_OPEN"
 
 
+class ExternalQuotaExceededError(ExternalSourceError):
+    """Hết hạn mức gọi nguồn ngoài trong ngày (AI-04). Không có request nào được gửi đi."""
+
+    status_code, code = 429, "EXTERNAL_QUOTA_EXCEEDED"
+
+
 class ReadOnlyViolationError(AppError):
     """Agent/gateway cố thực hiện thao tác ghi lên nguồn ngoài - NFR-002."""
 

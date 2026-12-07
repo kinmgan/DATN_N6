@@ -116,6 +116,11 @@ class Settings(BaseSettings):
     external_retry_backoff_seconds: float = 0.5
     breaker_failure_threshold: int = 5
     breaker_reset_seconds: float = 30.0
+    # AI-04: hạn mức số lần gọi LIVE mỗi (workspace, hệ thống) trong ngày (giờ VN). 0 = không giới hạn.
+    # Đọc cache không tính. Lần lỗi/timeout đã gửi đi vẫn tính (đã tiêu tài nguyên / có thể bị tính phí).
+    external_daily_quota_cic: int = 5
+    external_daily_quota_t24: int = 20
+    external_max_concurrency: int = 4  # số request đồng thời tối đa tới 1 nguồn (mỗi process)
     seed_dir: Path = Field(
         default_factory=lambda: (
             Path("seed")

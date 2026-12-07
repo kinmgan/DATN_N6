@@ -20,6 +20,9 @@ if TEST_DB:
 os.environ.setdefault("ENV", "test")
 # SEC-02: tắt khoá đăng nhập mặc định để bộ đếm trong Redis thật (nếu máy dev đang chạy) không làm test chập chờn.
 os.environ["LOGIN_THROTTLE_ENABLED"] = "false"
+# AI-04: tắt hạn mức mặc định cho test dùng session giả; test hạn mức tự bật cấu hình riêng.
+os.environ["EXTERNAL_DAILY_QUOTA_CIC"] = "0"
+os.environ["EXTERNAL_DAILY_QUOTA_T24"] = "0"
 os.environ["EXTERNAL_MODE"] = "mock"
 # Ép từng hệ thống về mock: biến EXTERNAL_MODE_<SYS> trong .env của máy dev (vd DMS=real/R2) sẽ ghi đè mode chung.
 for _sys in ("DMS", "CIC", "T24", "LOS"):
