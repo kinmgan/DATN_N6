@@ -121,6 +121,9 @@ class Settings(BaseSettings):
     external_daily_quota_cic: int = 5
     external_daily_quota_t24: int = 20
     external_max_concurrency: int = 4  # số request đồng thời tối đa tới 1 nguồn (mỗi process)
+    # AI-09: hệ thống có được TỰ gọi CIC khi chưa có snapshot (agent + kéo sẵn khi đồng bộ hồ sơ)? Để trống = có ở dev/test/eval, KHÔNG ở prod
+    # (chuyên viên phải xác nhận; CIC thật có phí và cần mục đích + sự đồng ý của khách hàng).
+    agent_cic_auto_fetch: bool | None = None
     seed_dir: Path = Field(
         default_factory=lambda: (
             Path("seed")
@@ -177,6 +180,10 @@ class Settings(BaseSettings):
         if isinstance(v, str) and not v.strip().startswith("["):
             return [s.strip() for s in v.split(",") if s.strip()]
         return v
+
+    @property
+    def cic_auto_fetch_enabled(self) -> bool:
+        return self.env != "prod" if self.agent_cic_auto_fetch is None else self.agent_cic_auto_fetch
 
     @model_validator(mode="after")
     def _guard_prod(self) -> Settings:

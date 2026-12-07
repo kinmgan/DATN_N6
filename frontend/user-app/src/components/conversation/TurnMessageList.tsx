@@ -34,6 +34,7 @@ import {
   buildCitationIdMap,
   buildNumberedCitations,
 } from '@/components/investigation/citationUtils'
+import { CicConfirmationCard } from './CicConfirmationCard'
 import { type CitationRenderContext, renderMarkdownContent } from './markdownRenderer'
 
 export interface TurnMessageListProps {
@@ -502,6 +503,8 @@ export function TurnMessageList({
                     </p>
                   )}
                 </div>
+
+                <CicConfirmationCard turnId={turn.turn_id} />
 
                 {/* Thẻ ghi chú đánh dấu (nếu lượt này đã được bookmark kèm note) */}
                 {isBookmarked && bookmarkNote && (

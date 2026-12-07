@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.exceptions import (
     BadRequestError,
+    CicConfirmationRequiredError,
     CircuitOpenError,
     ExternalQuotaExceededError,
     ExternalSourceError,
@@ -730,7 +731,8 @@ class ExternalQueryService:
     ) -> dict[str, str]:
         """Dùng cho ARQ Worker: kéo sẵn snapshot CIC (theo MST) và T24 (theo CIF) nếu chưa có.
         Best-effort: lỗi nguồn ngoài chỉ được ghi nhận trong kết quả, không ném ra ngoài.
-        Giá trị: FETCHED | SKIPPED_CACHED | SKIPPED_NO_TAX_CODE | SKIPPED_NO_CIF | FAILED.
+        Giá trị: FETCHED | SKIPPED_CACHED | SKIPPED_NEEDS_CONFIRMATION (chỉ CIC) | SKIPPED_NO_TAX_CODE
+        | SKIPPED_NO_CIF | FAILED.
         """
         ctx = await self.get_workspace_context(workspace_id)
         result: dict[str, str] = {}
@@ -745,6 +747,9 @@ class ExternalQueryService:
             is not None
         ):
             result["CIC"] = "SKIPPED_CACHED"
+        elif not get_settings().cic_auto_fetch_enabled:
+            # AI-09: không kéo sẵn CIC khi chưa có người xác nhận (mặc định ở prod).
+            result["CIC"] = "SKIPPED_NEEDS_CONFIRMATION"
         else:
             try:
                 await self.query_cic_direct(
@@ -814,6 +819,9 @@ class ExternalQueryService:
                 response_status=cached.response_status or "SUCCESS",
                 is_cached=True,
             )
+
+        if not get_settings().cic_auto_fetch_enabled:
+            raise CicConfirmationRequiredError("Chưa có dữ liệu CIC cho hồ sơ này, cần chuyên viên xác nhận tra cứu.")
 
         ctx = await self.get_workspace_context(workspace_id)
         record, out = await self._fetch_cic_live(

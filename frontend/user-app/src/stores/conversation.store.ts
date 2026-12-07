@@ -66,8 +66,16 @@ const idleStreamingState = {
   abortController: null as AbortController | null,
 }
 
+/** Lượt mà agent cần chuyên viên xác nhận tra CIC (chỉ giữ trong phiên, không lưu DB). */
+export interface CicConfirmation {
+  workspaceId: string
+  threadId: string
+  query: string
+}
+
 interface ConversationState {
   currentThread: ThreadDetailOut | null
+  cicConfirmations: Record<string, CicConfirmation>
   isLoadingThread: boolean
   isCreatingThread: boolean
   isSendingTurn: boolean
@@ -132,6 +140,7 @@ interface ConversationState {
 
 const initialState = {
   currentThread: null as ThreadDetailOut | null,
+  cicConfirmations: {} as Record<string, CicConfirmation>,
   isLoadingThread: false,
   isCreatingThread: false,
   isSendingTurn: false,
@@ -266,6 +275,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
     })
 
     let finalTurn: TurnOut | null = null
+    let needsCicConfirmation = false
     let streamErrorMessage: string | null = null
 
     try {
@@ -309,6 +319,9 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
                 break
 
               case 'step': {
+                if (ev.phase === 'cic_confirmation_required') {
+                  needsCicConfirmation = true
+                }
                 let nextPhase: TurnStreamingPhase = 'thinking_step'
                 if (ev.phase === 'tool_execution') {
                   nextPhase = 'tool_execution'
@@ -350,6 +363,15 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
 
               case 'final': {
                 finalTurn = ev.turn
+                if (needsCicConfirmation) {
+                  const turnId = ev.turn.turn_id
+                  set((state) => ({
+                    cicConfirmations: {
+                      ...state.cicConfirmations,
+                      [turnId]: { workspaceId, threadId, query },
+                    },
+                  }))
+                }
                 let updatedSummary: ThreadOut | null = null
 
                 set((state) => {

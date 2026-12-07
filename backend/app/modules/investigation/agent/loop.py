@@ -52,6 +52,7 @@ from app.modules.investigation.agent.state import (
 )
 from app.modules.investigation.agent.verifier import verify_final_answer
 from app.modules.investigation.tools.base_tool import BaseTool, ToolResult
+from app.modules.investigation.tools.query_cic import CIC_NEEDS_CONFIRMATION
 
 logger = logging.getLogger(__name__)
 
@@ -406,6 +407,19 @@ class AgentLoop:
                         _ingest_tool_sources(state, tool_res.sources)
 
                     _end_tool_span(tool_span, tool_res)
+
+                    if (
+                        tc.name == "query_cic"
+                        and isinstance(tool_res.content, dict)
+                        and tool_res.content.get("status") == CIC_NEEDS_CONFIRMATION
+                    ):
+                        yield {
+                            "type": "step",
+                            "step": state.step,
+                            "phase": "cic_confirmation_required",
+                            "tool": tc.name,
+                            "message": "Chưa có dữ liệu CIC: cần chuyên viên xác nhận trước khi tra cứu.",
+                        }
 
                     state.messages.append(
                         {

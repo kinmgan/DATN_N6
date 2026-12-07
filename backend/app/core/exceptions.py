@@ -77,6 +77,12 @@ class ExternalQuotaExceededError(ExternalSourceError):
     status_code, code = 429, "EXTERNAL_QUOTA_EXCEEDED"
 
 
+class CicConfirmationRequiredError(AppError):
+    """Agent cần dữ liệu CIC chưa có snapshot, nhưng không được tự gọi (AI-09)."""
+
+    status_code, code = 409, "CIC_CONFIRMATION_REQUIRED"
+
+
 class ReadOnlyViolationError(AppError):
     """Agent/gateway cố thực hiện thao tác ghi lên nguồn ngoài - NFR-002."""
 
