@@ -19,6 +19,21 @@ from app.infrastructure.observability import get_telemetry
 
 logger = logging.getLogger(__name__)
 
+# Tham số riêng của drop-in `langfuse.openai`: wrapper tự tách ra trước khi gọi SDK, còn client
+# `openai` thường sẽ ném TypeError (hoặc gửi `metadata` lên nhà cung cấp) nếu nhận chúng.
+_LANGFUSE_ONLY_PARAMS: frozenset[str] = frozenset(
+    {
+        "name",
+        "metadata",
+        "trace_id",
+        "parent_observation_id",
+        "session_id",
+        "user_id",
+        "tags",
+        "langfuse_prompt",
+    }
+)
+
 
 class LLMGateway(Protocol):
     async def chat(
@@ -36,23 +51,29 @@ class LLMGateway(Protocol):
     async def ping(self) -> bool: ...
 
 
-def _make_openai_client(base_url: str, api_key: str, timeout: float):
+def _make_openai_client(base_url: str, api_key: str, timeout: float) -> tuple[Any, bool]:
+    """Trả về `(client, is_langfuse)`; `is_langfuse` cho biết client có hiểu tham số Langfuse."""
+    is_langfuse = False
     if get_telemetry().enabled:
         try:
             from langfuse.openai import AsyncOpenAI  # type: ignore
-        except Exception:  # pragma: no cover
+
+            is_langfuse = True
+        except Exception:
+            logger.warning("langfuse_openai_import_failed", exc_info=True)
             from openai import AsyncOpenAI
     else:
         from openai import AsyncOpenAI
     # max_retries cao hơn mặc định (2): OpenRouter thỉnh thoảng trả 429 theo đợt, backoff của SDK tôn trọng Retry-After
-    return AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=timeout, max_retries=6)
+    client = AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=timeout, max_retries=6)
+    return client, is_langfuse
 
 
 class OpenAICompatLLMGateway:
     def __init__(self) -> None:
         s = get_settings()
         self._s = s
-        self._client = _make_openai_client(
+        self._client, self._is_langfuse = _make_openai_client(
             s.llm_base_url, s.llm_api_key or "EMPTY", s.llm_timeout_seconds
         )
 
@@ -89,7 +110,11 @@ class OpenAICompatLLMGateway:
         if extra_body:
             out["extra_body"] = extra_body
 
-        out.update(params)  # name=..., metadata=... (langfuse), logprobs=..., top_logprobs=... và tham số khác
+        if not self._is_langfuse:
+            for key in _LANGFUSE_ONLY_PARAMS:
+                params.pop(key, None)
+
+        out.update(params)  # logprobs, top_logprobs, tham số khác (+ trace_id, name... khi bật Langfuse)
         return out
 
     @staticmethod
