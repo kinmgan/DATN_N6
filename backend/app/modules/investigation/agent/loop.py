@@ -27,7 +27,7 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 from app.core.config import get_settings
@@ -298,8 +298,10 @@ class AgentLoop:
         tools: list[BaseTool] | None = None,
         *,
         llm_timeout_s: float | None = None,
+        on_checkpoint: Callable[[AgentState], Awaitable[None]] | None = None,
     ):
         self.llm = llm
+        self.on_checkpoint = on_checkpoint
         self.tools: dict[str, BaseTool] = {t.name: t for t in (tools or [])}
         self.llm_timeout_s = (
             llm_timeout_s
@@ -459,6 +461,9 @@ class AgentLoop:
                         }
                     )
 
+                # Ranh giới bước: mọi tool_calls đã có kết quả nên trạng thái đủ để chạy tiếp
+                if self.on_checkpoint is not None:
+                    await self.on_checkpoint(state)
                 continue
 
             # Trường hợp B: LLM không gọi Tool nữa -> Phản hồi kết luận cuối cùng

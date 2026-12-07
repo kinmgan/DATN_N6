@@ -22,6 +22,7 @@ from app.modules.conversation.models import InteractionTurn
 from app.modules.conversation.repositories.conversation_repository import InteractionTurnRepository
 from app.modules.credit.models import Company, CreditApplication
 from app.modules.external_query.models import ExternalQueryRecord, ExternalSourceSystem
+from app.modules.investigation.agent.checkpoint import delete_checkpoint, save_checkpoint
 from app.modules.investigation.agent.interrupted import build_interrupted_summary
 from app.modules.investigation.agent.loop import AgentLLMError, AgentLoop
 from app.modules.investigation.agent.prompts import (
@@ -779,9 +780,17 @@ class InvestigationService:
         )
         _inject_workspace_header_into_messages(state.messages, workspace_header, query)
         tools = _init_default_tools(workspace_id, run_id=run_id)
+        steps_log: list[dict[str, Any]] = []
+
+        async def _checkpoint(current: AgentState) -> None:
+            await save_checkpoint(current, turn_id=turn_id, steps_log=steps_log)
 
         try:
-            async for ev in AgentLoop(self.llm, tools=tools).run(state):
+            # Lưu ngay từ bước 0 để dừng sớm vẫn chạy tiếp được
+            await _checkpoint(state)
+            async for ev in AgentLoop(self.llm, tools=tools, on_checkpoint=_checkpoint).run(state):
+                if ev.get("type") == "step":
+                    steps_log.append(ev)
                 yield ev
 
             termination = state.termination or TerminationReason.ANSWERED_FROM_CONTEXT
@@ -793,6 +802,8 @@ class InvestigationService:
                 steps=state.step,
                 evidences=state.parsed_evidences,
             )
+            # Chỉ xoá khi đã chốt xong; lượt CANCELED / FAILED giữ checkpoint tới hết TTL
+            await delete_checkpoint(run_id)
             span.end(
                 output=state.final_answer,
                 metadata={

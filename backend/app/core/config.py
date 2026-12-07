@@ -145,6 +145,8 @@ class Settings(BaseSettings):
     agent_timeout_seconds: float = 120.0
     # Trần cho MỘT lần gọi LLM trong loop (gồm cả retry của SDK); `agent_timeout_seconds` chỉ xét giữa các bước
     agent_llm_step_timeout_seconds: float = 90.0
+    # AI-03: checkpoint trạng thái agent trên Redis để chạy tiếp; 0 = tắt
+    agent_checkpoint_ttl_seconds: int = 3600
 
     # ---- Intent Gate (Call 1 - Gatekeeper) -----------------------------
     enable_intent_gate: bool = True

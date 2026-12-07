@@ -24,6 +24,8 @@ os.environ["LOGIN_THROTTLE_ENABLED"] = "false"
 os.environ["EXTERNAL_DAILY_QUOTA_CIC"] = "0"
 os.environ["EXTERNAL_DAILY_QUOTA_T24"] = "0"
 os.environ["EXTERNAL_MODE"] = "mock"
+# AI-03: tắt checkpoint để test không đụng Redis thật; test checkpoint tự bật cấu hình riêng.
+os.environ["AGENT_CHECKPOINT_TTL_SECONDS"] = "0"
 # Ép từng hệ thống về mock: biến EXTERNAL_MODE_<SYS> trong .env của máy dev (vd DMS=real/R2) sẽ ghi đè mode chung.
 for _sys in ("DMS", "CIC", "T24", "LOS"):
     os.environ[f"EXTERNAL_MODE_{_sys}"] = "mock"
