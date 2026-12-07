@@ -147,3 +147,109 @@ async def test_auth_service_unit():
         await svc.login("analyst", "newpass123")
     with pytest.raises(UnauthorizedError):
         await svc.authenticate_token(tok_ana)
+
+
+class _FakeRedis:
+    """Redis giả tối thiểu (set/mget) cho test thu hồi token."""
+
+    def __init__(self) -> None:
+        self.data: dict[str, str] = {}
+
+    async def set(self, key: str, value: str, ex: int | None = None) -> None:
+        self.data[key] = value
+
+    async def mget(self, keys: list[str]) -> list[str | None]:
+        return [self.data.get(k) for k in keys]
+
+
+def _auth_service_with(users: list[User]) -> AuthService:
+    class _Repo:
+        async def get_by_username(self, username: str) -> User | None:
+            return next((u for u in users if u.username == username), None)
+
+        async def get(self, id_: uuid.UUID) -> User | None:
+            return next((u for u in users if u.user_id == id_), None)
+
+        async def update(self, obj: User, **values) -> User:
+            for k, v in values.items():
+                setattr(obj, k, v)
+            return obj
+
+    svc = AuthService(session=None)  # type: ignore[arg-type]
+    svc.users = _Repo()  # type: ignore[assignment]
+    return svc
+
+
+def _make_user(pw: str = "analyst123") -> User:
+    return User(
+        user_id=uuid.uuid4(),
+        username="analyst",
+        email="a@example.com",
+        password_hash=hash_password(pw),
+        role=enums.UserRole.ANALYST,
+        is_active=True,
+    )
+
+
+async def test_logout_revokes_token(monkeypatch):
+    from app.modules.identity.services import token_revocation
+
+    fake = _FakeRedis()
+    monkeypatch.setattr(token_revocation, "get_redis", lambda: fake)
+    user = _make_user()
+    svc = _auth_service_with([user])
+
+    token, _ = await svc.login("analyst", "analyst123")
+    assert "jti" in decode_access_token(token)
+    assert (await svc.authenticate_token(token)).user_id == user.user_id
+
+    await svc.logout(token)
+    with pytest.raises(UnauthorizedError):
+        await svc.authenticate_token(token)
+
+    # token mới (jti khác) vẫn dùng được
+    token2, _ = await svc.login("analyst", "analyst123")
+    assert (await svc.authenticate_token(token2)).user_id == user.user_id
+
+
+async def test_change_password_invalidates_old_tokens(monkeypatch):
+    import time
+
+    from app.modules.identity.services import token_revocation
+
+    fake = _FakeRedis()
+    monkeypatch.setattr(token_revocation, "get_redis", lambda: fake)
+    user = _make_user()
+    svc = _auth_service_with([user])
+
+    token, _ = await svc.login("analyst", "analyst123")
+    await svc.change_password(user, "analyst123", "newpass123")
+    with pytest.raises(UnauthorizedError):
+        await svc.authenticate_token(token)
+
+    # token phát sau mốc valid_after (>= 1s sau) hợp lệ
+    fake.data[f"auth:valid_after:{user.user_id}"] = str(int(time.time()) - 5)
+    token2, _ = await svc.login("analyst", "newpass123")
+    assert (await svc.authenticate_token(token2)).user_id == user.user_id
+
+
+async def test_revocation_fail_open_when_redis_down(monkeypatch):
+    from app.modules.identity.services import token_revocation
+
+    class _Broken:
+        async def mget(self, keys):
+            raise ConnectionError("redis down")
+
+        async def set(self, *a, **k):
+            raise ConnectionError("redis down")
+
+    monkeypatch.setattr(token_revocation, "get_redis", lambda: _Broken())
+    user = _make_user()
+    svc = _auth_service_with([user])
+    token, _ = await svc.login("analyst", "analyst123")
+    # Redis chết: vẫn xác thực được (fail-open), kiểm tra DB is_active vẫn hiệu lực
+    assert (await svc.authenticate_token(token)).user_id == user.user_id
+    await svc.logout(token)  # không ném lỗi
+    user.is_active = False
+    with pytest.raises(UnauthorizedError):
+        await svc.authenticate_token(token)

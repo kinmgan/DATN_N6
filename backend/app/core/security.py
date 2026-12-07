@@ -30,6 +30,7 @@ def create_access_token(user_id: uuid.UUID, role: str, extra: dict[str, Any] | N
     payload = {
         "sub": str(user_id),
         "role": role,
+        "jti": uuid.uuid4().hex,
         "iat": now,
         "exp": now + timedelta(minutes=s.access_token_expire_minutes),
         **(extra or {}),

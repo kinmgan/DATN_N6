@@ -63,6 +63,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout() {
+    // Fire-and-forget: thu hồi token phía server; lỗi bị bỏ qua vì token cục bộ vẫn bị xoá.
+    const token = localStorage.getItem(ACCESS_TOKEN_KEY)
+    if (token) authService.logout(token).catch(() => undefined)
     localStorage.removeItem(ACCESS_TOKEN_KEY)
     set({ user: null, token: null, isInitialized: true })
   },

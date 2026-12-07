@@ -7,6 +7,12 @@ export const authService = {
     return data
   },
 
+  /** Thu hồi token phía server (SEC-03). Lỗi mạng/401 bị bỏ qua: client vẫn xoá token cục bộ. */
+  async logout(token: string): Promise<void> {
+    // Header tường minh: interceptor chạy bất đồng bộ nên có thể đọc token sau khi đã bị xoá khỏi localStorage.
+    await apiClient.post('/auth/logout', null, { headers: { Authorization: `Bearer ${token}` } })
+  },
+
   async getMe(): Promise<UserOut> {
     const { data } = await apiClient.get<UserOut>('/auth/me')
     return data

@@ -13,6 +13,11 @@ from app.core.security import (
 )
 from app.modules.identity.models import User
 from app.modules.identity.repositories.user_repository import UserRepository
+from app.modules.identity.services.token_revocation import (
+    invalidate_user_tokens,
+    is_token_revoked,
+    revoke_token,
+)
 
 
 class AuthService:
@@ -29,12 +34,20 @@ class AuthService:
 
     async def authenticate_token(self, token: str) -> User:
         payload = decode_access_token(token)
+        if await is_token_revoked(payload):
+            raise UnauthorizedError("Phiên đăng nhập đã bị thu hồi, vui lòng đăng nhập lại")
         user = await self.users.get(uuid.UUID(payload["sub"]))
         if not user or not user.is_active:
             raise UnauthorizedError("Tài khoản không tồn tại hoặc đã bị khoá")
         return user
 
+    async def logout(self, token: str) -> None:
+        """Thu hồi token hiện tại (denylist theo jti)."""
+        await revoke_token(decode_access_token(token))
+
     async def change_password(self, user: User, current_password: str, new_password: str) -> None:
         if not verify_password(current_password, user.password_hash):
             raise UnauthorizedError("Mật khẩu hiện tại không chính xác")
         await self.users.update(user, password_hash=hash_password(new_password))
+        # Mọi token đã phát (kể cả phiên hiện tại) mất hiệu lực: client phải đăng nhập lại.
+        await invalidate_user_tokens(user.user_id)
