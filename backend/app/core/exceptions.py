@@ -46,6 +46,14 @@ class ForbiddenError(AppError):
     status_code, code = 403, "FORBIDDEN"
 
 
+class TooManyRequestsError(AppError):
+    status_code, code = 429, "TOO_MANY_REQUESTS"
+
+    def __init__(self, message: str = "", *, retry_after: int):
+        super().__init__(message, details={"retry_after_seconds": retry_after})
+        self.headers = {"Retry-After": str(retry_after)}
+
+
 class ExternalSourceError(AppError):
     """Nguồn ngoài (CIC/T24/DMS/LOS) không phản hồi - NFR-003.
 
@@ -88,7 +96,11 @@ def install_exception_handlers(app: FastAPI) -> None:
     async def _app_error(_: Request, exc: AppError):
         if exc.status_code >= 500:
             logger.exception("app_error", extra={"code": exc.code})
-        return JSONResponse(_payload(exc.code, exc.message, exc.details), status_code=exc.status_code)
+        return JSONResponse(
+            _payload(exc.code, exc.message, exc.details),
+            status_code=exc.status_code,
+            headers=getattr(exc, "headers", None),
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError):

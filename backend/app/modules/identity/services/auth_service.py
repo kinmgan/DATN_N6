@@ -4,7 +4,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import TooManyRequestsError, UnauthorizedError
 from app.core.security import (
     create_access_token,
     decode_access_token,
@@ -13,6 +13,7 @@ from app.core.security import (
 )
 from app.modules.identity.models import User
 from app.modules.identity.repositories.user_repository import UserRepository
+from app.modules.identity.services import login_throttle
 from app.modules.identity.services.token_revocation import (
     invalidate_user_tokens,
     is_token_revoked,
@@ -24,12 +25,22 @@ class AuthService:
     def __init__(self, session: AsyncSession):
         self.users = UserRepository(session)
 
-    async def login(self, username: str, password: str) -> tuple[str, User]:
+    async def login(
+        self, username: str, password: str, client_ip: str = "unknown"
+    ) -> tuple[str, User]:
+        wait = await login_throttle.locked_seconds(username, client_ip)
+        if wait:
+            minutes = -(-wait // 60)
+            raise TooManyRequestsError(
+                f"Đăng nhập sai quá nhiều lần, vui lòng thử lại sau {minutes} phút", retry_after=wait
+            )
         user = await self.users.get_by_username(username)
         # verify luôn chạy để tránh lộ thông tin qua thời gian phản hồi
         ok = verify_password(password, user.password_hash if user else "$2b$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali")
         if not user or not ok or not user.is_active:
+            await login_throttle.record_failure(username, client_ip)
             raise UnauthorizedError("Sai tên đăng nhập hoặc mật khẩu")
+        await login_throttle.reset(username, client_ip)
         return create_access_token(user.user_id, user.role.value), user
 
     async def authenticate_token(self, token: str) -> User:

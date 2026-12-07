@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me-in-prod"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+    # SEC-02: khoá tạm khi đăng nhập sai nhiều lần (đếm trên Redis)
+    login_throttle_enabled: bool = True
+    login_max_failures: int = 5  # theo (username, IP)
+    login_ip_max_failures: int = 20  # theo IP, mọi username
+    login_window_seconds: int = 900
+    login_lockout_seconds: int = 900
     pii_redaction_enabled: bool = True  # Che giấu PII/secrets trong logs và Langfuse traces
 
     # ---- PostgreSQL (quan hệ + pgvector) -------------------------------

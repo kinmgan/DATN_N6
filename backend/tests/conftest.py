@@ -18,6 +18,8 @@ TEST_DB = os.environ.get("TEST_DATABASE_URL")
 if TEST_DB:
     os.environ["DATABASE_URL"] = TEST_DB  # phải đặt TRƯỚC khi import app
 os.environ.setdefault("ENV", "test")
+# SEC-02: tắt khoá đăng nhập mặc định để bộ đếm trong Redis thật (nếu máy dev đang chạy) không làm test chập chờn.
+os.environ["LOGIN_THROTTLE_ENABLED"] = "false"
 os.environ["EXTERNAL_MODE"] = "mock"
 # Ép từng hệ thống về mock: biến EXTERNAL_MODE_<SYS> trong .env của máy dev (vd DMS=real/R2) sẽ ghi đè mode chung.
 for _sys in ("DMS", "CIC", "T24", "LOS"):

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,8 +20,12 @@ _bearer = HTTPBearer(auto_error=False)
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(body: LoginRequest, session: AsyncSession = Depends(get_session)):
-    token, user = await AuthService(session).login(body.username, body.password)
+async def login(
+    body: LoginRequest, request: Request, session: AsyncSession = Depends(get_session)
+):
+    # Sau reverse proxy, uvicorn (--proxy-headers) đã thay bằng IP thật của client.
+    client_ip = request.client.host if request.client else "unknown"
+    token, user = await AuthService(session).login(body.username, body.password, client_ip)
     return TokenResponse(access_token=token, user=UserOut.model_validate(user))
 
 
