@@ -157,7 +157,7 @@ class AppraisalField(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     source_type: Mapped[str] = mapped_column(String(20), nullable=False)
     data_type: Mapped[str] = mapped_column(String(20), nullable=False)
-    options: Mapped[list[str] | None] = mapped_column(JSONB)
+    options: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     hint: Mapped[str | None] = mapped_column(Text)
     source_key: Mapped[str | None] = mapped_column(String(100))
     formula_key: Mapped[str | None] = mapped_column(String(100))

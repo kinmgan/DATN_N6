@@ -172,7 +172,7 @@ class AppraisalBlockEvent(Base):
     page_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("appraisal_page_versions.version_id")
     )
-    content: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # nội dung khối sau khi đổi
+    content: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))  # nội dung khối sau khi đổi
     reasons: Mapped[list[FeedbackReason] | None] = mapped_column(
         ARRAY(pg_enum(FeedbackReason, "feedback_reason_enum"))
     )
