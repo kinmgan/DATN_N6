@@ -3,6 +3,7 @@ import type {
   WorkspaceBookmarkOut,
   WorkspaceDocumentChunksOut,
   WorkspaceDocumentListResponse,
+  WorkspaceDocumentOcrPageResponse,
   WorkspaceDocumentSearchResponse,
   WorkspaceOut,
 } from '@shared/index'
@@ -74,6 +75,19 @@ export const workspaceService = {
   ): Promise<WorkspaceDocumentChunksOut> {
     const { data } = await apiClient.get<WorkspaceDocumentChunksOut>(
       `/workspaces/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(contentId)}/chunks`,
+    )
+    return data
+  },
+
+  /** Kết quả OCR của 1 trang (khối, bảng, điểm tin cậy). */
+  async getDocumentOcrPage(
+    workspaceId: string,
+    contentId: string,
+    page: number,
+  ): Promise<WorkspaceDocumentOcrPageResponse> {
+    const { data } = await apiClient.get<WorkspaceDocumentOcrPageResponse>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(contentId)}/ocr`,
+      { params: { page } },
     )
     return data
   },
