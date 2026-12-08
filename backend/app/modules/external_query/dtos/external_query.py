@@ -47,12 +47,20 @@ class WorkspaceExternalContextOut(BaseModel):
 
 class CicDirectQueryRequest(BaseModel):
     tax_code: str | None = Field(default=None, max_length=50)
+    force_refresh: bool = Field(
+        default=False,
+        description="True = bắt buộc gọi trực tiếp hệ thống CIC lấy dữ liệu mới nhất",
+    )
 
 
 class T24DirectQueryRequest(BaseModel):
     cif_code: str | None = Field(default=None, max_length=50)
     start_date: date | None = None
     end_date: date | None = None
+    force_refresh: bool = Field(
+        default=False,
+        description="True = bắt buộc gọi trực tiếp Core Banking T24 lấy dữ liệu mới nhất",
+    )
 
 
 class DirectCicQueryOut(BaseModel):
@@ -67,6 +75,8 @@ class DirectCicQueryOut(BaseModel):
     identity_mismatch_warning: bool = False
     warning_message: str | None = None
     report: dict[str, Any] | None = None
+    # True = đọc từ bản lưu sẵn trong DB; False = vừa gọi live từ Gateway.
+    is_cached: bool = False
 
 
 class DirectT24QueryOut(BaseModel):
@@ -84,6 +94,13 @@ class DirectT24QueryOut(BaseModel):
     warning_message: str | None = None
     summary: dict[str, Any] = Field(default_factory=dict)
     accounts: list[dict[str, Any]] = Field(default_factory=list)
+    is_cached: bool = False
+
+
+class WorkspaceLatestExternalQueriesOut(BaseModel):
+    workspace_id: uuid.UUID
+    cic: DirectCicQueryOut | None = None
+    t24: DirectT24QueryOut | None = None
 
 
 class ExternalQueryRecordDetailOut(ORMModel):

@@ -1,0 +1,35 @@
+import {
+  AlertTriangle,
+  Banknote,
+  Briefcase,
+  Building2,
+  CalendarDays,
+  FileText,
+  History,
+  Home,
+  Info,
+  type LucideIcon,
+  ShieldCheck,
+  TrendingUp,
+  User,
+  Users,
+  Wallet,
+} from 'lucide-react'
+
+/** Tập icon cố định: admin chọn key trong danh sách này khi cấu hình khối. */
+export const OVERVIEW_ICON_MAP: Record<string, LucideIcon> = {
+  user: User,
+  users: Users,
+  wallet: Wallet,
+  banknote: Banknote,
+  'trending-up': TrendingUp,
+  home: Home,
+  building: Building2,
+  history: History,
+  alert: AlertTriangle,
+  shield: ShieldCheck,
+  'file-text': FileText,
+  briefcase: Briefcase,
+  calendar: CalendarDays,
+  info: Info,
+}

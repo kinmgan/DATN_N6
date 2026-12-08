@@ -90,6 +90,7 @@ class AgentState:
     parsed_evidences: list[ParsedEvidence] = field(default_factory=list)
     termination: TerminationReason | None = None
     final_answer: str = ""
+    verification: dict[str, Any] | None = None  # Kết quả bước VERIFYING (chỉ quan sát)
     ttft_ms: float | None = None
     trace_id: str | None = None
     parent_observation_id: str | None = None

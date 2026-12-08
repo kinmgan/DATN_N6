@@ -149,6 +149,14 @@ def extract_fields_from_sse(trace: TraceRecord) -> None:
     if not trace.final_answer and token_chunks:
         trace.final_answer = "".join(token_chunks).strip()
 
+    # G4.6: real TTFT. `ttft_client_ms` (first `token` event) stays as the answer's first token; add the first SSE
+    # event of any kind and the first progress event (run_started / step).
+    if trace.sse_events:
+        evs = sorted(trace.sse_events, key=lambda e: e.received_ms)
+        trace.ttft_first_event_ms = evs[0].received_ms
+        prog = next((e.received_ms for e in evs if e.event_type in ("run_started", "step")), None)
+        trace.ttft_first_progress_ms = prog
+
 
 # ---------------------------------------------------------------------------
 # PostgreSQL Enrichment
@@ -324,11 +332,28 @@ _SEARCH_CHUNK_BLOCK_RE = re.compile(
 )
 
 
+# Retrieval tool -> evidence domain (`scope`) of the chunks it returns.
+RETRIEVAL_TOOL_SCOPE: dict[str, str] = {"search_documents": "workspace", "search_knowledge": "knowledge"}
+
+
+def parse_retrieval_tool_output(tool_name: str, output_text: str) -> list[RetrievedChunkTrace]:
+    """Parse a `search_documents` / `search_knowledge` output; chunks carry the producing `tool_name`.
+
+    The scope is fixed by the tool (the old `scope` argument of search_documents no longer exists).
+    Returns [] for any other tool.
+    """
+    scope = RETRIEVAL_TOOL_SCOPE.get(tool_name)
+    if scope is None:
+        return []
+    return parse_retrieved_chunks_from_tool_output(output_text, scope=scope, tool_name=tool_name)
+
+
 def parse_retrieved_chunks_from_tool_output(
     output_text: str,
     scope: str = "workspace",
+    tool_name: str | None = None,
 ) -> list[RetrievedChunkTrace]:
-    """Parse search_documents output text (JSON or formatted markdown blocks) into RetrievedChunkTrace."""
+    """Parse search_documents / search_knowledge output (JSON or markdown blocks) into RetrievedChunkTrace."""
     text = (output_text or "").strip()
     if not text:
         return []
@@ -336,6 +361,8 @@ def parse_retrieved_chunks_from_tool_output(
     # Case 1: JSON output (list or {"results": [...]})
     try:
         data = json.loads(text)
+        if isinstance(data, dict) and isinstance(data.get("results"), list) and not data["results"]:
+            return []  # explicit empty result (e.g. no effective KB document matched) -> no chunks
         items = data if isinstance(data, list) else data.get("results") or data.get("chunks") or []
         if isinstance(items, list) and items:
             out: list[RetrievedChunkTrace] = []
@@ -348,6 +375,7 @@ def parse_retrieved_chunks_from_tool_output(
                         content_id=str(item.get("content_id") or "") or None,
                         document_name=item.get("document_name") or item.get("doc_title") or item.get("title") or item.get("filename"),
                         scope=str(item.get("scope") or item.get("source_scope") or scope),
+                        tool_name=tool_name,
                         page=int(item["page"]) if item.get("page") is not None else (
                             int(item["page_number"]) if item.get("page_number") is not None else None
                         ),
@@ -380,6 +408,7 @@ def parse_retrieved_chunks_from_tool_output(
             RetrievedChunkTrace(
                 chunk_id=cid_match.group(1) if cid_match else None,
                 scope=scope,
+                tool_name=tool_name,
                 page=int(page_match.group(1)) if page_match else None,
                 score=float(score_match.group(1)) if score_match else None,
                 content=blk_clean,
@@ -468,9 +497,7 @@ async def enrich_trace_from_langfuse(
                     is_error=is_err,
                 )
             )
-            if tool_name == "search_documents":
-                scope = str(args.get("scope") or "workspace")
-                retrieved_chunks.extend(parse_retrieved_chunks_from_tool_output(out_text, scope=scope))
+            retrieved_chunks.extend(parse_retrieval_tool_output(tool_name, out_text))
 
         if obs_type == "GENERATION":
             gen_step += 1
@@ -489,8 +516,17 @@ async def enrich_trace_from_langfuse(
             ttft_ms = None
             if obs.get("timeToFirstToken") is not None:
                 ttft_ms = round(float(obs["timeToFirstToken"]) * 1000.0, 2)
+            provider = None
+            if isinstance(metadata, dict):
+                resp_meta = metadata.get("response_metadata")
+                provider = (
+                    metadata.get("provider")
+                    or metadata.get("openrouter_provider")
+                    or (resp_meta.get("provider") if isinstance(resp_meta, dict) else None)
+                )
             generations.append(
                 GenerationUsageTrace(
+                    provider=str(provider) if provider else None,
                     name=name or None,
                     step_index=gen_step,
                     model=obs.get("model"),

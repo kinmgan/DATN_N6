@@ -10,10 +10,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ExternalMode = Literal["mock", "real"]
+
+_WEAK_JWT_SECRETS = {"", "change-me-in-prod", "change-me", "secret"}
+_MIN_JWT_SECRET_LEN = 32
 
 
 _BACKEND_ENV = Path(__file__).resolve().parents[2] / ".env"
@@ -42,10 +45,11 @@ class Settings(BaseSettings):
         ]
     )
 
-    # ---- Bảo mật (JWT) -------------------------------------------------
+    # ---- Bảo mật (JWT & PII Redaction) ---------------------------------
     jwt_secret: str = "change-me-in-prod"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+    pii_redaction_enabled: bool = True  # Che giấu PII/secrets trong logs và Langfuse traces
 
     # ---- PostgreSQL (quan hệ + pgvector) -------------------------------
     database_url: str = "postgresql+asyncpg://credit:credit@localhost:5434/credit"
@@ -152,12 +156,42 @@ class Settings(BaseSettings):
     worker_job_timeout_seconds: int = 1800
     worker_enable_sync_cron: bool = False  # bật polling LOS/DMS
 
+    # ---- Overview (trang Tổng quan hồ sơ) ------------------------------
+    overview_max_concurrency: int = 1  # số section sinh song song trong 1 job (LLM local chậm)
+    overview_turn_stale_minutes: int = 15  # turn PROCESSING quá hạn coi là treo ("Lỗi, thử lại")
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_csv(cls, v):  # cho phép CORS_ORIGINS="a,b"
         if isinstance(v, str) and not v.strip().startswith("["):
             return [s.strip() for s in v.split(",") if s.strip()]
         return v
+
+    @model_validator(mode="after")
+    def _guard_prod(self) -> Settings:
+        """SEC-01/SEC-05: ở môi trường prod, từ chối khởi động nếu còn cấu hình mặc định của dev."""
+        if self.env != "prod":
+            return self
+        errors: list[str] = []
+        if self.jwt_secret in _WEAK_JWT_SECRETS or len(self.jwt_secret) < _MIN_JWT_SECRET_LEN:
+            errors.append(f"JWT_SECRET còn mặc định hoặc ngắn hơn {_MIN_JWT_SECRET_LEN} ký tự")
+        if self.minio_access_key == "minioadmin" or self.minio_secret_key == "minioadmin":
+            errors.append("MINIO_ACCESS_KEY/MINIO_SECRET_KEY còn giá trị mặc định 'minioadmin'")
+        if "credit:credit@" in self.database_url:
+            errors.append("DATABASE_URL còn mật khẩu mặc định 'credit'")
+        if self.debug:
+            errors.append("DEBUG phải là false")
+        if not self.cors_origins:
+            errors.append("CORS_ORIGINS đang rỗng")
+        for origin in self.cors_origins:
+            o = origin.strip().lower()
+            if o == "*" or "localhost" in o or "127.0.0.1" in o:
+                errors.append(f"CORS_ORIGINS chứa origin không hợp lệ cho prod: {origin!r}")
+            elif not o.startswith("https://"):
+                errors.append(f"CORS_ORIGINS phải dùng https://: {origin!r}")
+        if errors:
+            raise ValueError("Cấu hình ENV=prod không an toàn:\n - " + "\n - ".join(errors))
+        return self
 
     @field_validator("seed_dir", mode="after")
     @classmethod

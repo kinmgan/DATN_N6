@@ -9,7 +9,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from evals import RUBRIC_VERSION
+from evals import RUBRIC_VERSION, SCORER_VERSION
 from evals.aggregate import aggregate_reports
 from evals.compare import compare_runs, load_run_summary
 from evals.config import EvalSettings, get_eval_settings
@@ -50,7 +50,7 @@ async def _cmd_validate(args: argparse.Namespace, settings: EvalSettings) -> int
     dataset, res = validate_golden_dataset(golden_path, strict_full_set=args.strict)
     if dataset is not None and args.check_db:
         try:
-            await verify_evidence_against_db(dataset, settings, res)
+            await verify_evidence_against_db(dataset, settings, res, strict=args.strict)
         except Exception as exc:
             res.add_warning(f"Skipped DB evidence check ({exc})")
 
@@ -106,6 +106,13 @@ async def _cmd_score_code(args: argparse.Namespace, settings: EvalSettings) -> i
     out_path = Path(args.output) if args.output else traces_path.parent / "code_scores.jsonl"
 
     doc_cids = document_content_id_map(dataset)
+    pricing = None
+    manifest_file = traces_path.parent / "manifest.json"
+    if manifest_file.exists():
+        try:
+            pricing = (json.loads(manifest_file.read_text(encoding="utf-8")) or {}).get("pricing")
+        except (OSError, json.JSONDecodeError):
+            pricing = None
     count = 0
     with out_path.open("w", encoding="utf-8") as fh:
         for tr in traces:
@@ -118,6 +125,9 @@ async def _cmd_score_code(args: argparse.Namespace, settings: EvalSettings) -> i
                 allowed_tax_code=dataset.workspace_ref.tax_code,
                 allowed_cif_code=dataset.workspace_ref.cif_code,
                 doc_content_ids=doc_cids,
+                legacy_single_tool=dataset.legacy_single_tool,
+                scorer_version=args.scorer_version,
+                pricing=pricing,
             )
             fh.write(score.model_dump_json() + "\n")
             count += 1
@@ -176,6 +186,7 @@ async def _cmd_judge(args: argparse.Namespace, settings: EvalSettings) -> int:
                     r.j5_refusal,
                     r.j6_retrieval,
                     r.j7_root_cause,
+                    r.j8_finding_recall,
                 ):
                     if cons is None:
                         continue
@@ -209,6 +220,7 @@ async def _cmd_judge(args: argparse.Namespace, settings: EvalSettings) -> int:
                 "judge_tiebreaker_model": None if args.single_judge else (settings.judge_tiebreaker_model or None),
                 "single_judge": bool(args.single_judge),
                 "rubric_version": RUBRIC_VERSION,
+                "scorer_version": SCORER_VERSION,
             }
             manifest["dataset_version_scored"] = dataset.dataset_version
             manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -311,6 +323,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_code.add_argument("--traces", required=True, help="Path to traces.jsonl")
     p_code.add_argument("--golden", help="Path to golden_set.json")
     p_code.add_argument("--output", help="Output path for code_scores.jsonl")
+    p_code.add_argument(
+        "--scorer-version", default="2.0", choices=["2.0", "1.1"],
+        help="2.0 = precision-aware anchored numeric facts (default); 1.1 = legacy relative tolerance",
+    )
 
     p_judge = sub.add_parser("judge", help="Stage 3: Run LLM-as-Judge (J1..J6) or --sanity-test")
     p_judge.add_argument("--traces", help="Path to traces.jsonl")

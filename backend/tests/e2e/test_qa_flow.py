@@ -3,7 +3,7 @@
 Không cần vLLM thật: dùng `FakeLLMGateway` + `FakeEmbedder` + `EXTERNAL_MODE=mock` (dữ liệu `seed/`).
 Bao phủ:
 1. Kịch bản E2E 1: ReAct đa bước qua SSE `/turns/stream` phủ đủ 5 Core Tools Tuần 8
-   (`list_documents`, `search_documents`, `query_cic`, `query_t24`, `calculate`),
+   (`list_documents`, `search_documents`, `search_knowledge`, `query_cic`, `query_t24`, `calculate`),
    kiểm chứng bơm LOS Workspace Context Header, Guardrail lọc UUID bịa đặt,
    lưu `Evidence -> Citation -> CitationReference` đa hình XOR xuống PostgreSQL thật,
    và khép kín UC-07 (xem nguồn chunk & bản ghi CIC), UC-08 (Bookmark), UC-09 (Feedback + Langfuse Score).
@@ -403,7 +403,7 @@ async def test_e2e_react_investigation_with_polymorphic_citations_and_analyst_ac
             # Call 3 (Step 1): gọi song song 3 tools search_documents + query_cic + query_t24
             FakeLLMGateway.tool_calls(
                 [
-                    ("search_documents", {"query": "tổng nợ vay và vốn chủ sở hữu 2025", "scope": "all"}),
+                    ("search_documents", {"query": "tổng nợ vay và vốn chủ sở hữu 2025"}),
                     ("query_cic", {"tax_code": "0101234567"}),
                     ("query_t24", {"cif_code": "CIF000001"}),
                 ]
@@ -699,7 +699,7 @@ async def test_e2e_force_final_synthesis_on_max_steps_exceeded(
             # Call 2 (Step 0): list_documents -> state.step = 1
             FakeLLMGateway.tool_call("list_documents", scope="all"),
             # Call 3 (Step 1): search_documents -> state.step = 2 (chạm trần max_steps=2!)
-            FakeLLMGateway.tool_call("search_documents", query="tổng nợ vay vốn chủ sở hữu 2025", scope="all"),
+            FakeLLMGateway.tool_call("search_documents", query="tổng nợ vay vốn chủ sở hữu 2025"),
             # Call 4 (Force Final Synthesis, tools=None): tổng hợp từ working_memory -> state.step = 3
             FakeLLMGateway.answer(json.dumps(synth_payload, ensure_ascii=False)),
         ]

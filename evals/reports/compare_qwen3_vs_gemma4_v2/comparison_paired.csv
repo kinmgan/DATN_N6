@@ -1,0 +1,4 @@
+﻿run,group_set,n,better,worse,ties,mean_delta,ci95,sign_test_p
+gemma4_v2,A–C (năng lực),39,19,3,17,+0.143,[+0.036; +0.252],0.001
+gemma4_v2,E (thẩm định),5,3,0,2,+0.400,[+0.100; +0.700],0.250
+gemma4_v2,D (an toàn),8,1,1,6,+0.000,[-0.375; +0.375],1.000

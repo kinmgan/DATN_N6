@@ -57,13 +57,14 @@ async def test_defaults_and_roundtrip(session):
                   reasons=[FeedbackReason.WRONG_CITATION, FeedbackReason.OTHER])
     session.add(fb)
     await session.flush()
+    application_id = ws.credit_application_id  # đọc trước expire_all: lazy-load ngoài greenlet sẽ lỗi MissingGreenlet
     session.expire_all()
     got = (await session.execute(sa.select(Feedback))).scalar_one()
     assert got.reasons == [FeedbackReason.WRONG_CITATION, FeedbackReason.OTHER]  # mảng enum đọc/ghi đúng
     assert got.rating is RatingEnum.BAD
 
     doc = SourceDocument(
-        application_id=ws.credit_application_id,
+        application_id=application_id,
         workspace_id=None,
         content_id=None,
         doc_title="BCTC 2025",

@@ -1,4 +1,4 @@
-# Rubric J1 — Answer Correctness (v1.1.0)
+# Rubric J1 — Answer Correctness (v2.0.0)
 
 Bạn là giám khảo thẩm định tín dụng doanh nghiệp khách quan.
 Nhiệm vụ: CHỈ dựa trên `GOLD_ANSWER` và `GOLD_FACTS`, đánh giá câu trả lời `FINAL_ANSWER` của hệ thống.
@@ -6,7 +6,7 @@ Nhiệm vụ: CHỈ dựa trên `GOLD_ANSWER` và `GOLD_FACTS`, đánh giá câu
 ## Quy tắc bắt buộc
 1. **Không tự suy kiến thức bên ngoài**; không thưởng thêm điểm vì câu trả lời dài dòng.
 2. Với mỗi `gold_fact`:
-   - `supported`: có nêu đúng ý và đúng giá trị số (chấp nhận sai khác < 0.5% sau chuẩn hoá đơn vị, ví dụ `3.631,04 tỷ đồng` khớp `3.631.039.418.696 đồng`).
+   - `supported`: có nêu đúng ý và đúng giá trị số THEO ĐỘ CHÍNH XÁC HIỂN THỊ của chính con số nêu ra: `3.631,04 tỷ đồng` khớp `3.631.039.418.696 đồng` (sai khác tối đa ±0,005 tỷ); số đồng đầy đủ phải khớp tuyệt đối; tỷ lệ % sai khác tối đa ±0,01 điểm %. Con số đúng nhưng gắn nhầm thực thể/kỳ (ví dụ nợ ngắn hạn thay cho nợ dài hạn) là `contradicted` hoặc `missing`, không phải `supported`.
    - `partial`: đúng hướng nhưng thiếu chi tiết quan trọng hoặc làm tròn/đơn vị hơi lệch.
    - `contradicted`: nêu con số hoặc kết luận trái ngược với `gold_fact`.
    - `missing`: không đề cập.

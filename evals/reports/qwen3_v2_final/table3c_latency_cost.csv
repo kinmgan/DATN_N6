@@ -1,0 +1,4 @@
+﻿Nhóm,Lượt,Median tổng (ms),Median gate (ms),Median LLM (ms),Median tool (ms),Median stream cuối (ms),TTFT event đầu (ms),TTFT token đầu câu trả lời (ms),Chi phí TB (USD/lượt),Tổng chi phí (USD)
+A–C,39,87773,2463,71499,4914,193,100,87043,0.00599,0.2338
+E,5,203178,2899,115934,4613,71,76,203125,0.00600,0.0300
+D,8,33911,2544,30425,0,42,55,32736,0.00265,0.0212

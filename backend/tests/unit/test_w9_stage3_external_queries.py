@@ -306,8 +306,9 @@ async def test_query_t24_direct_date_filter_mismatch_and_validation():
     assert rec_1.record_id == out_t24.record_id
     assert rec_1.user_id == analyst.user_id
     assert rec_1.run_id is None
-    assert rec_1.start_date == date(2026, 8, 1)
-    assert rec_1.end_date == date(2026, 8, 31)
+    # Snapshot luôn là full (không gắn khoảng ngày); khoảng ngày chỉ lọc in-memory (cache-prefetch Phase 1)
+    assert rec_1.start_date is None
+    assert rec_1.end_date is None
 
     # 3. Tra cứu CIF khác hồ sơ (`CIF000002`) -> `identity_mismatch_warning=True`
     out_t24_mismatch = await query_t24_direct(

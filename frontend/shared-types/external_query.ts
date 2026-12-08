@@ -13,6 +13,8 @@ export interface WorkspaceExternalContextOut {
 
 export interface CicDirectQueryRequest {
   tax_code?: string | null
+  /** true = bắt buộc gọi trực tiếp hệ thống CIC (phát sinh phí tra cứu) */
+  force_refresh?: boolean
 }
 
 export interface T24DirectQueryRequest {
@@ -20,6 +22,8 @@ export interface T24DirectQueryRequest {
   /** ISO date YYYY-MM-DD */
   start_date?: string | null
   end_date?: string | null
+  /** true = bắt buộc gọi trực tiếp Core Banking T24 lấy dữ liệu mới nhất */
+  force_refresh?: boolean
 }
 
 export interface DirectCicQueryOut {
@@ -34,6 +38,8 @@ export interface DirectCicQueryOut {
   identity_mismatch_warning: boolean
   warning_message?: string | null
   report?: Record<string, unknown> | null
+  /** true = đọc từ bản lưu sẵn trong DB, false = vừa gọi live */
+  is_cached?: boolean
 }
 
 export interface DirectT24QueryOut {
@@ -51,6 +57,13 @@ export interface DirectT24QueryOut {
   warning_message?: string | null
   summary: Record<string, unknown>
   accounts: Array<Record<string, unknown>>
+  is_cached?: boolean
+}
+
+export interface WorkspaceLatestExternalQueriesOut {
+  workspace_id: string
+  cic?: DirectCicQueryOut | null
+  t24?: DirectT24QueryOut | null
 }
 
 export type ExternalQueryInitiator = 'ANALYST' | 'AI_AGENT'

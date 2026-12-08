@@ -17,3 +17,11 @@ note-local/
 DATA/
 backend/build/
 evals/cache/
+
+# Re-evaluation v2: ho so tin dung (PDF/DOCX) khong commit (D1)
+evals/credit-application/**/*.pdf
+evals/credit-application/**/*.docx
+
+# Backup DB/MinIO + cert TLS (SEC-04/05): không commit
+backups/
+deploy/nginx/certs/

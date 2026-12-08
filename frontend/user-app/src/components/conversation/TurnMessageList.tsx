@@ -20,9 +20,7 @@ import {
   Compass,
   Copy,
   Loader2,
-  MessageCircle,
   Search,
-  ShieldAlert,
   Sparkles,
   Square,
   StickyNote,
@@ -32,8 +30,11 @@ import {
   XCircle,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { buildNumberedCitations } from '@/components/investigation/citationUtils'
-import { EvidenceCitationPanel } from '@/components/investigation/EvidenceCitationPanel'
+import {
+  buildCitationIdMap,
+  buildNumberedCitations,
+} from '@/components/investigation/citationUtils'
+import { type CitationRenderContext, renderMarkdownContent } from './markdownRenderer'
 
 export interface TurnMessageListProps {
   turns: TurnOut[]
@@ -56,10 +57,6 @@ export interface TurnMessageListProps {
   onSelectCitation?: (citation: EnrichedCitationOut) => void
 }
 
-interface CitationRenderContext {
-  byNumber: Map<number, EnrichedCitationOut>
-  onSelect: (citation: EnrichedCitationOut) => void
-}
 
 function formatTurnTime(isoDate: string): string {
   const date = new Date(isoDate)
@@ -69,337 +66,57 @@ function formatTurnTime(isoDate: string): string {
   return `${hours}:${minutes}`
 }
 
-/**
- * Render inline formatting (**bold** và `code`) an toàn XSS bằng React nodes thuần
- */
-function renderInlineMarkdown(text: string, cites?: CitationRenderContext): ReactNode[] {
-  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[\d+\])/g)
-  return tokens.map((token, idx) => {
-    const citeMatch = token.match(/^\[(\d+)\]$/)
-    if (citeMatch && cites) {
-      const citation = cites.byNumber.get(Number(citeMatch[1]))
-      if (citation) {
-        return (
-          <button
-            key={idx}
-            type="button"
-            onClick={() => cites.onSelect(citation)}
-            title={citation.quote_snippet}
-            className="mx-0.5 align-baseline rounded bg-champagne-light px-1 text-[11px] font-semibold text-accent hover:underline cursor-pointer"
-          >
-            {token}
-          </button>
-        )
-      }
-    }
-    if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
-      return (
-        <strong key={idx} className="font-semibold text-heading">
-          {token.slice(2, -2)}
-        </strong>
-      )
-    }
-    if (token.startsWith('`') && token.endsWith('`') && token.length > 2) {
-      return (
-        <code
-          key={idx}
-          className="px-1.5 py-0.5 rounded-md bg-surface border border-line/80 font-mono text-xs text-heading"
-        >
-          {token.slice(1, -1)}
-        </code>
-      )
-    }
-    return token
-  })
-}
-
-function isMarkdownTableSeparator(line: string): boolean {
-  const trimmed = line.trim()
-  if (!trimmed.includes('|') || !trimmed.includes('-')) return false
-  const cleaned = trimmed.replace(/^\|/, '').replace(/\|$/, '')
-  const cells = cleaned.split('|').map((c) => c.trim())
-  return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c))
-}
-
-function parseMarkdownTableCells(line: string): string[] {
-  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
-  return trimmed.split('|').map((cell) => cell.trim())
-}
-
-function isBlockStartLine(lines: string[], idx: number): boolean {
-  const trimmed = lines[idx].trim()
-  if (!trimmed) return true
-  if (trimmed.startsWith('>')) return true
-  if (/^#{1,4}\s+/.test(trimmed)) return true
-  if (/^[-*]\s+/.test(trimmed)) return true
-  if (/^\d+\.\s+/.test(trimmed)) return true
-  if (
-    trimmed.includes('|') &&
-    idx + 1 < lines.length &&
-    isMarkdownTableSeparator(lines[idx + 1])
-  ) {
-    return true
-  }
-  return false
-}
-
-/**
- * Bộ parser Markdown gọn nhẹ bằng React thuần cho câu trả lời của Trợ lý AI:
- * Hỗ trợ bảng (Markdown Table), tiêu đề (`#`..`####`), trích dẫn (`>`),
- * danh sách không thứ tự (`- ` / `* `), danh sách có thứ tự (`1. `) và định dạng inline.
- */
-function renderMarkdownContent(content: string, cites?: CitationRenderContext): ReactNode {
-  const lines = content.split(/\r?\n/)
-  const blocks: ReactNode[] = []
-
-  let i = 0
-  while (i < lines.length) {
-    const rawLine = lines[i]
-    const trimmed = rawLine.trim()
-
-    if (!trimmed) {
-      i += 1
-      continue
-    }
-
-    // 1. Markdown Table (`| Col 1 | Col 2 |` kèm dòng phân cách `| --- | --- |`)
-    if (
-      trimmed.includes('|') &&
-      i + 1 < lines.length &&
-      isMarkdownTableSeparator(lines[i + 1])
-    ) {
-      const headers = parseMarkdownTableCells(lines[i])
-      i += 2
-      const rows: string[][] = []
-      while (
-        i < lines.length &&
-        lines[i].trim() !== '' &&
-        lines[i].trim().includes('|')
-      ) {
-        if (!isMarkdownTableSeparator(lines[i])) {
-          rows.push(parseMarkdownTableCells(lines[i]))
-        }
-        i += 1
-      }
-
-      blocks.push(
-        <div
-          key={`table-${i}`}
-          className="overflow-x-auto my-2 rounded-xl border border-line bg-surface/40"
-        >
-          <table className="w-full text-xs sm:text-sm border-collapse">
-            <thead>
-              <tr className="bg-platinum/60 border-b border-line text-left">
-                {headers.map((header, hIdx) => (
-                  <th
-                    key={hIdx}
-                    className="px-3 py-2 font-semibold text-heading whitespace-nowrap"
-                  >
-                    {renderInlineMarkdown(header, cites)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line/60">
-              {rows.map((row, rIdx) => (
-                <tr
-                  key={rIdx}
-                  className="hover:bg-surface/80 transition-colors"
-                >
-                  {headers.map((_, cIdx) => (
-                    <td
-                      key={cIdx}
-                      className="px-3 py-2 text-body align-top leading-relaxed"
-                    >
-                      {renderInlineMarkdown(row[cIdx] ?? '', cites)}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>,
-      )
-      continue
-    }
-
-    // 2. Markdown Headings (`#`, `##`, `###`, `####`)
-    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/)
-    if (headingMatch) {
-      const level = headingMatch[1].length
-      const headingText = headingMatch[2]
-      const headingClass =
-        level <= 2
-          ? 'text-base font-semibold text-heading pt-1'
-          : 'text-sm font-semibold text-heading pt-0.5'
-      blocks.push(
-        <div key={`heading-${i}`} className={headingClass}>
-          {renderInlineMarkdown(headingText, cites)}
-        </div>,
-      )
-      i += 1
-      continue
-    }
-
-    // 3. Blockquote (`> ...`)
-    if (trimmed.startsWith('>')) {
-      const quoteLines: string[] = []
-      while (i < lines.length && lines[i].trim().startsWith('>')) {
-        quoteLines.push(lines[i].trim().replace(/^>\s?/, ''))
-        i += 1
-      }
-      blocks.push(
-        <blockquote
-          key={`quote-${i}`}
-          className="border-l-3 border-accent bg-champagne-light/50 px-3.5 py-2 rounded-r-xl text-heading italic space-y-1"
-        >
-          {quoteLines.map((qLine, qIdx) => (
-            <p key={qIdx} className="leading-relaxed">
-              {renderInlineMarkdown(qLine, cites)}
-            </p>
-          ))}
-        </blockquote>,
-      )
-      continue
-    }
-
-    // 4. Unordered list (`- ...` hoặc `* ...`)
-    if (/^[-*]\s+/.test(trimmed)) {
-      const items: string[] = []
-      while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
-        items.push(lines[i].trim().replace(/^[-*]\s+/, ''))
-        i += 1
-      }
-      blocks.push(
-        <ul key={`ulist-${i}`} className="list-disc pl-5 space-y-1 text-body">
-          {items.map((item, itemIdx) => (
-            <li key={itemIdx} className="leading-relaxed">
-              {renderInlineMarkdown(item, cites)}
-            </li>
-          ))}
-        </ul>,
-      )
-      continue
-    }
-
-    // 5. Ordered list (`1. ...`, `2. ...`)
-    if (/^\d+\.\s+/.test(trimmed)) {
-      const items: string[] = []
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        items.push(lines[i].trim().replace(/^\d+\.\s+/, ''))
-        i += 1
-      }
-      blocks.push(
-        <ol key={`olist-${i}`} className="list-decimal pl-5 space-y-1 text-body">
-          {items.map((item, itemIdx) => (
-            <li key={itemIdx} className="leading-relaxed">
-              {renderInlineMarkdown(item, cites)}
-            </li>
-          ))}
-        </ol>,
-      )
-      continue
-    }
-
-    // 6. Đoạn văn bản thường
-    const paragraphLines: string[] = [lines[i]]
-    i += 1
-    while (i < lines.length && !isBlockStartLine(lines, i)) {
-      paragraphLines.push(lines[i])
-      i += 1
-    }
-
-    blocks.push(
-      <p key={`p-${i}`} className="leading-relaxed text-body">
-        {paragraphLines.map((line, lIdx) => (
-          <span key={lIdx}>
-            {lIdx > 0 && <br />}
-            {renderInlineMarkdown(line, cites)}
-          </span>
-        ))}
-      </p>,
-    )
-  }
-
-  return <div className="space-y-2.5 text-sm">{blocks}</div>
-}
 
 function getTurnStatusMeta(status: TurnStatus): {
   label: string
   icon: ReactNode
   className: string
-} {
+} | null {
   switch (status) {
     case 'COMPLETED':
-      return {
-        label: 'Hoàn tất',
-        icon: <CheckCircle2 className="w-3 h-3 text-emerald-600" />,
-        className: 'text-muted',
-      }
+    case 'OUT_OF_SCOPE':
+      return null
     case 'RECEIVED':
     case 'PROCESSING':
       return {
         label: 'Đang xử lý',
-        icon: <Loader2 className="w-3 h-3 animate-spin text-accent" />,
-        className: 'text-accent',
-      }
-    case 'OUT_OF_SCOPE':
-      return {
-        label: 'Ngoài phạm vi',
-        icon: <Clock className="w-3 h-3 text-muted" />,
-        className: 'text-muted',
+        icon: <Loader2 className="w-2.5 h-2.5 animate-spin text-accent" />,
+        className: 'bg-champagne-light/70 text-heading border-accent/40',
       }
     case 'CANCELED':
       return {
         label: 'Đã hủy',
-        icon: <Ban className="w-3 h-3 text-amber-600" />,
-        className: 'text-amber-700 font-medium',
+        icon: <Ban className="w-2.5 h-2.5 text-amber-600" />,
+        className: 'bg-amber-50 text-amber-800 border-amber-200',
       }
     case 'FAILED':
       return {
         label: 'Lỗi xử lý',
-        icon: <XCircle className="w-3 h-3 text-red-600" />,
-        className: 'text-red-600',
+        icon: <XCircle className="w-2.5 h-2.5 text-red-600" />,
+        className: 'bg-red-50 text-red-700 border-red-200',
       }
   }
 }
 
-function getTurnModeBadge(turn: TurnOut): {
-  label: string
-  icon: ReactNode
-  className: string
-} {
+function getTurnModeLabel(turn: TurnOut): string {
   if (turn.investigation_run_id !== null) {
     const stepsCount = turn.iteration_steps
-    const label =
-      typeof stepsCount === 'number' && stepsCount > 0
-        ? `Điều tra AI (${stepsCount} bước)`
-        : 'Điều tra AI'
-    return {
-      label,
-      icon: <Brain className="w-2.5 h-2.5 text-accent" />,
-      className: 'bg-champagne-light text-heading border-accent/40',
-    }
+    return typeof stepsCount === 'number' && stepsCount > 0
+      ? `Điều tra AI (${stepsCount} bước)`
+      : 'Điều tra AI'
   }
   if (turn.status === 'OUT_OF_SCOPE') {
-    return {
-      label: 'Ngoài phạm vi',
-      icon: <ShieldAlert className="w-2.5 h-2.5 text-muted" />,
-      className: 'bg-surface text-muted border-line',
-    }
+    return 'Ngoài phạm vi'
   }
-  return {
-    label: 'Phản hồi nhanh',
-    icon: <MessageCircle className="w-2.5 h-2.5 text-accent" />,
-    className: 'bg-champagne-light/70 text-heading border-line',
-  }
+  return 'Phản hồi nhanh'
 }
 
-function getTerminationBadge(
+function getTerminationMeta(
   reason?: TerminationReason | string | null,
 ): {
   label: string
   icon: ReactNode
+  isAlert: boolean
   className: string
 } | null {
   if (!reason) return null
@@ -408,19 +125,22 @@ function getTerminationBadge(
     case 'GOAL_REACHED':
       return {
         label: 'Đủ bằng chứng',
-        icon: <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />,
-        className: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        icon: <CheckCircle2 className="w-3 h-3 text-emerald-600" />,
+        isAlert: false,
+        className: 'text-emerald-700 font-medium',
       }
     case 'ANSWERED_FROM_CONTEXT':
       return {
         label: 'Trả lời từ ngữ cảnh',
-        icon: <Sparkles className="w-2.5 h-2.5 text-accent" />,
-        className: 'bg-surface text-body border-line',
+        icon: <Sparkles className="w-3 h-3 text-accent" />,
+        isAlert: false,
+        className: 'text-muted',
       }
     case 'INSUFFICIENT_EVIDENCE':
       return {
         label: 'Thiếu căn cứ',
         icon: <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />,
+        isAlert: true,
         className: 'bg-amber-50 text-amber-800 border-amber-200',
       }
     case 'MAX_STEPS_EXCEEDED':
@@ -431,12 +151,14 @@ function getTerminationBadge(
       return {
         label: 'Chạm giới hạn bước',
         icon: <Clock className="w-2.5 h-2.5 text-amber-600" />,
+        isAlert: true,
         className: 'bg-amber-50 text-amber-800 border-amber-200',
       }
     case 'EXTERNAL_SOURCE_ERROR':
       return {
         label: 'Lỗi nguồn tra cứu',
         icon: <AlertTriangle className="w-2.5 h-2.5 text-amber-600" />,
+        isAlert: true,
         className: 'bg-amber-50 text-amber-800 border-amber-200',
       }
     default:
@@ -444,43 +166,21 @@ function getTerminationBadge(
   }
 }
 
-function getStreamingModeBadge(
+function getStreamingModeLabel(
   activeIntent: IntentLabel | null,
   activeRunId: string | null,
   activeStep: number,
-): {
-  label: string
-  icon: ReactNode
-  className: string
-} {
+): string {
   if (activeRunId || activeIntent === 'INVESTIGATE') {
-    const label =
-      activeStep > 0 ? `Điều tra AI (Bước ${activeStep})` : 'Điều tra AI'
-    return {
-      label,
-      icon: <Brain className="w-2.5 h-2.5 text-accent" />,
-      className: 'bg-champagne-light text-heading border-accent/40',
-    }
+    return activeStep > 0 ? `Điều tra AI (Bước ${activeStep})` : 'Điều tra AI'
   }
   if (activeIntent === 'OUT_OF_SCOPE') {
-    return {
-      label: 'Ngoài phạm vi',
-      icon: <ShieldAlert className="w-2.5 h-2.5 text-muted" />,
-      className: 'bg-surface text-muted border-line',
-    }
+    return 'Ngoài phạm vi'
   }
   if (activeIntent === 'CHITCHAT') {
-    return {
-      label: 'Phản hồi nhanh',
-      icon: <MessageCircle className="w-2.5 h-2.5 text-accent" />,
-      className: 'bg-champagne-light/70 text-heading border-line',
-    }
+    return 'Phản hồi nhanh'
   }
-  return {
-    label: 'Đang điều hướng',
-    icon: <Compass className="w-2.5 h-2.5 text-accent" />,
-    className: 'bg-surface text-heading border-line',
-  }
+  return 'Đang điều hướng'
 }
 
 function getStreamingPhaseMeta(
@@ -666,7 +366,7 @@ export function TurnMessageList({
     )
   }
 
-  const streamingBadge = getStreamingModeBadge(
+  const streamingModeLabel = getStreamingModeLabel(
     activeIntent,
     activeRunId,
     activeStep,
@@ -679,14 +379,14 @@ export function TurnMessageList({
   )
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       {turns.map((turn) => {
         const timeStr = formatTurnTime(turn.created_at)
         const statusMeta = getTurnStatusMeta(turn.status)
-        const modeBadge = getTurnModeBadge(turn)
-        const terminationBadge =
+        const modeLabel = getTurnModeLabel(turn)
+        const terminationMeta =
           turn.investigation_run_id !== null
-            ? getTerminationBadge(turn.termination_reason)
+            ? getTerminationMeta(turn.termination_reason)
             : null
         const isCompletedOrOutOfScope =
           turn.status === 'COMPLETED' || turn.status === 'OUT_OF_SCOPE'
@@ -699,11 +399,13 @@ export function TurnMessageList({
         const isCopied = copiedTurnId === turn.turn_id
         const isSubmittingGood = submittingThumbsUpId === turn.turn_id
         const evidences = turn.evidences ?? []
+        const numberedCitations = buildNumberedCitations(evidences)
         const citeCtx: CitationRenderContext | undefined = onSelectCitation
           ? {
               byNumber: new Map(
-                buildNumberedCitations(evidences).map((n) => [n.number, n.citation]),
+                numberedCitations.map((n) => [n.number, n.citation]),
               ),
+              byId: buildCitationIdMap(numberedCitations),
               onSelect: onSelectCitation,
             }
           : undefined
@@ -712,16 +414,16 @@ export function TurnMessageList({
           <div
             key={turn.turn_id}
             id={`turn-${turn.turn_id}`}
-            className={`space-y-4 rounded-2xl transition-all duration-300 ${
+            className={`space-y-7 rounded-2xl transition-all duration-300 ${
               isHighlighted
-                ? 'p-3 -mx-3 ring-2 ring-accent/60 bg-champagne-light/25'
+                ? 'p-4 -mx-4 ring-2 ring-accent/60 bg-champagne-light/25'
                 : ''
             }`}
           >
-            {/* 1. Bong bóng Chuyên viên (User) - Căn phải */}
+            {/* 1. Tin nhắn Chuyên viên (User) - Căn phải, nền nhẹ */}
             <div className="flex items-start justify-end gap-3">
-              <div className="max-w-[85%] sm:max-w-[75%] space-y-1">
-                <div className="flex items-center justify-end gap-2 text-[11px] text-muted px-1">
+              <div className="max-w-[85%] sm:max-w-[76%] space-y-1.5">
+                <div className="flex items-center justify-end gap-1.5 text-xs text-muted px-1">
                   <span className="font-medium text-body">{userDisplayName}</span>
                   {timeStr && (
                     <>
@@ -731,74 +433,75 @@ export function TurnMessageList({
                   )}
                 </div>
 
-                <div className="rounded-2xl rounded-tr-xs bg-brand text-brand-foreground px-4 py-3 text-sm leading-relaxed shadow-2xs whitespace-pre-wrap break-words">
+                <div className="rounded-2xl rounded-tr-sm bg-surface border border-line/80 text-heading px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words shadow-2xs">
                   {turn.user_query}
                 </div>
               </div>
 
               <div
                 aria-hidden="true"
-                className="w-8 h-8 rounded-full bg-brand text-brand-foreground border border-line/40 flex items-center justify-center text-xs font-semibold shrink-0 mt-5"
+                className="w-8 h-8 rounded-full bg-platinum text-heading border border-line/80 flex items-center justify-center text-xs font-semibold shrink-0 mt-6"
               >
                 {userInitial}
               </div>
             </div>
 
-            {/* 2. Bong bóng Trợ lý AI (Assistant) - Căn trái */}
-            <div className="flex items-start justify-start gap-3">
+            {/* 2. Phản hồi Trợ lý AI (Assistant) - Có khung tách biệt rõ với badge trên và icon dưới */}
+            <div className="flex items-start justify-start gap-3.5">
               <div
                 aria-hidden="true"
-                className="w-8 h-8 rounded-xl bg-champagne-light border border-accent/40 text-heading flex items-center justify-center shrink-0 mt-5 shadow-2xs"
+                className="w-8 h-8 rounded-xl bg-champagne-light border border-accent/35 text-heading flex items-center justify-center shrink-0 mt-6 shadow-2xs"
               >
                 <Bot className="w-4 h-4 text-accent" />
               </div>
 
-              <div className="max-w-[88%] sm:max-w-[78%] space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted px-1">
+              <div className="flex-1 min-w-0 space-y-3">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted px-1">
                   <span className="font-semibold text-heading">Trợ lý Thẩm định AI</span>
-                  <span
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${modeBadge.className}`}
-                  >
-                    {modeBadge.icon}
-                    <span>{modeBadge.label}</span>
-                  </span>
-                  {terminationBadge && (
+
+                  {statusMeta && (
                     <span
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${terminationBadge.className}`}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${statusMeta.className}`}
                     >
-                      {terminationBadge.icon}
-                      <span>{terminationBadge.label}</span>
+                      {statusMeta.icon}
+                      <span>{statusMeta.label}</span>
                     </span>
                   )}
-                  <span className={`inline-flex items-center gap-1 ${statusMeta.className}`}>
-                    {statusMeta.icon}
-                    <span>{statusMeta.label}</span>
-                  </span>
-                  {timeStr && (
+
+                  {terminationMeta?.isAlert && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${terminationMeta.className}`}
+                    >
+                      {terminationMeta.icon}
+                      <span>{terminationMeta.label}</span>
+                    </span>
+                  )}
+
+                  <span aria-hidden="true">·</span>
+                  <span>{modeLabel}</span>
+
+                  {terminationMeta && !terminationMeta.isAlert && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>{timeStr}</span>
+                      <span
+                        className={`inline-flex items-center gap-1 ${terminationMeta.className}`}
+                      >
+                        {terminationMeta.icon}
+                        <span>{terminationMeta.label}</span>
+                      </span>
                     </>
                   )}
                 </div>
 
-                <div className="rounded-2xl rounded-tl-xs bg-surface-elevated border border-line px-4 py-3.5 shadow-2xs">
+                <div className="rounded-2xl rounded-tl-sm bg-surface-elevated border border-line/85 px-6 py-5 shadow-xs">
                   {turn.final_answer ? (
                     renderMarkdownContent(turn.final_answer, citeCtx)
                   ) : (
-                    <p className="text-sm text-muted italic">
+                    <p className="text-[15px] text-muted italic">
                       Chưa có nội dung phản hồi cho lượt trao đổi này.
                     </p>
                   )}
                 </div>
-
-                {/* Khối trích dẫn & bằng chứng (UC-07) */}
-                {evidences.length > 0 && onSelectCitation && (
-                  <EvidenceCitationPanel
-                    evidences={evidences}
-                    onSelectCitation={onSelectCitation}
-                  />
-                )}
 
                 {/* Thẻ ghi chú đánh dấu (nếu lượt này đã được bookmark kèm note) */}
                 {isBookmarked && bookmarkNote && (
@@ -813,108 +516,119 @@ export function TurnMessageList({
                   </div>
                 )}
 
-                {/* Thanh công cụ lượt hỏi đáp (Turn Action Bar) - Chỉ hiển thị khi COMPLETED hoặc OUT_OF_SCOPE */}
-                {isCompletedOrOutOfScope && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5 px-0.5">
-                    {/* 1. Nút Sao chép */}
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyAnswer(turn.turn_id, turn.final_answer)}
-                      disabled={!turn.final_answer}
-                      title="Sao chép nội dung trả lời"
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer disabled:opacity-40 ${
-                        isCopied
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                          : 'bg-surface/80 text-muted border-line/80 hover:text-heading hover:bg-surface'
-                      }`}
-                    >
-                      {isCopied ? (
-                        <>
-                          <Check className="w-3 h-3 text-emerald-600" />
-                          <span>Đã chép</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" />
-                          <span>Sao chép</span>
-                        </>
-                      )}
-                    </button>
+                {/* Thanh công cụ lượt hỏi đáp (icon-only) & thời gian */}
+                {(isCompletedOrOutOfScope || timeStr) && (
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5 px-0.5 text-[11px] text-muted">
+                    {isCompletedOrOutOfScope && (
+                      <>
+                        {/* 1. Nút Sao chép */}
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyAnswer(turn.turn_id, turn.final_answer)}
+                          disabled={!turn.final_answer}
+                          title={isCopied ? 'Đã sao chép' : 'Sao chép nội dung trả lời'}
+                          aria-label={isCopied ? 'Đã sao chép' : 'Sao chép nội dung trả lời'}
+                          className={`p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-40 ${
+                            isCopied
+                              ? 'bg-emerald-50 text-emerald-600'
+                              : 'text-muted hover:text-heading hover:bg-platinum/70'
+                          }`}
+                        >
+                          {isCopied ? (
+                            <Check className="w-3.5 h-3.5" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
 
-                    {/* 2. Nút Đánh dấu (UC-08 - Phương án A: Luôn mở BookmarkModal) */}
-                    {onOpenBookmarkModal && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenBookmarkModal(turn)}
-                        title={
-                          isBookmarked
-                            ? 'Chỉnh sửa ghi chú hoặc gỡ đánh dấu'
-                            : 'Lưu đánh dấu lượt hỏi đáp này'
-                        }
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                          isBookmarked
-                            ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100/80'
-                            : 'bg-surface/80 text-muted border-line/80 hover:text-heading hover:bg-surface'
-                        }`}
-                      >
-                        {isBookmarked ? (
-                          <>
-                            <BookmarkCheck className="w-3 h-3 text-amber-600" />
-                            <span>Đã đánh dấu</span>
-                          </>
-                        ) : (
-                          <>
-                            <Bookmark className="w-3 h-3" />
-                            <span>Lưu đánh dấu</span>
-                          </>
+                        {/* 2. Nút Đánh dấu (UC-08 - Phương án A: Luôn mở BookmarkModal) */}
+                        {onOpenBookmarkModal && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenBookmarkModal(turn)}
+                            title={
+                              isBookmarked
+                                ? 'Chỉnh sửa ghi chú hoặc gỡ đánh dấu'
+                                : 'Lưu đánh dấu lượt hỏi đáp này'
+                            }
+                            aria-label={
+                              isBookmarked ? 'Đã đánh dấu' : 'Lưu đánh dấu lượt hỏi đáp này'
+                            }
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                              isBookmarked
+                                ? 'bg-amber-50 text-amber-600 hover:bg-amber-100/80'
+                                : 'text-muted hover:text-heading hover:bg-platinum/70'
+                            }`}
+                          >
+                            {isBookmarked ? (
+                              <BookmarkCheck className="w-3.5 h-3.5" />
+                            ) : (
+                              <Bookmark className="w-3.5 h-3.5" />
+                            )}
+                          </button>
                         )}
-                      </button>
+
+                        {/* 3. Cụm nút Đánh giá GOOD / BAD (UC-09) */}
+                        {onToggleThumbsUp && (
+                          <button
+                            type="button"
+                            onClick={() => void handleThumbsUpClick(turn)}
+                            disabled={isSubmittingGood}
+                            title={
+                              feedbackRating === 'GOOD'
+                                ? 'Bấm lại để rút đánh giá Tốt'
+                                : 'Đánh giá câu trả lời Tốt'
+                            }
+                            aria-label={
+                              feedbackRating === 'GOOD'
+                                ? 'Đã đánh giá Tốt'
+                                : 'Đánh giá câu trả lời Tốt'
+                            }
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-50 ${
+                              feedbackRating === 'GOOD'
+                                ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100/80'
+                                : 'text-muted hover:text-heading hover:bg-platinum/70'
+                            }`}
+                          >
+                            {isSubmittingGood ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <ThumbsUp className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
+
+                        {onOpenFeedbackModal && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenFeedbackModal(turn)}
+                            title={
+                              feedbackRating === 'BAD' && badReasonsCount > 0
+                                ? `Đã báo cáo chưa tốt (${badReasonsCount} mã lỗi)`
+                                : 'Báo cáo câu trả lời chưa tốt (chọn mã lỗi)'
+                            }
+                            aria-label="Báo cáo câu trả lời chưa tốt"
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                              feedbackRating === 'BAD'
+                                ? 'bg-red-50 text-red-600 hover:bg-red-100/80'
+                                : 'text-muted hover:text-heading hover:bg-platinum/70'
+                            }`}
+                          >
+                            <ThumbsDown className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </>
                     )}
 
-                    {/* 3. Cụm nút Đánh giá GOOD / BAD (UC-09) */}
-                    {onToggleThumbsUp && (
-                      <button
-                        type="button"
-                        onClick={() => void handleThumbsUpClick(turn)}
-                        disabled={isSubmittingGood}
-                        title={
-                          feedbackRating === 'GOOD'
-                            ? 'Bấm lại để rút đánh giá Tốt'
-                            : 'Đánh giá câu trả lời Tốt'
-                        }
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer disabled:opacity-50 ${
-                          feedbackRating === 'GOOD'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100/80'
-                            : 'bg-surface/80 text-muted border-line/80 hover:text-heading hover:bg-surface'
-                        }`}
-                      >
-                        {isSubmittingGood ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : (
-                          <ThumbsUp className="w-3 h-3" />
+                    {timeStr && (
+                      <>
+                        {isCompletedOrOutOfScope && (
+                          <span aria-hidden="true" className="px-0.5 text-line">
+                            ·
+                          </span>
                         )}
-                        <span>Tốt</span>
-                      </button>
-                    )}
-
-                    {onOpenFeedbackModal && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenFeedbackModal(turn)}
-                        title="Báo cáo câu trả lời chưa tốt (chọn mã lỗi)"
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                          feedbackRating === 'BAD'
-                            ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100/80'
-                            : 'bg-surface/80 text-muted border-line/80 hover:text-heading hover:bg-surface'
-                        }`}
-                      >
-                        <ThumbsDown className="w-3 h-3" />
-                        <span>
-                          {feedbackRating === 'BAD' && badReasonsCount > 0
-                            ? `Chưa tốt (${badReasonsCount} mã lỗi)`
-                            : 'Chưa tốt'}
-                        </span>
-                      </button>
+                        <span>{timeStr}</span>
+                      </>
                     )}
                   </div>
                 )}
@@ -926,48 +640,44 @@ export function TurnMessageList({
 
       {/* Luồng SSE thời gian thực khi đang xử lý câu hỏi */}
       {pendingQuery && (
-        <div className="space-y-4">
+        <div className="space-y-7">
           <div className="flex items-start justify-end gap-3">
-            <div className="max-w-[85%] sm:max-w-[75%] space-y-1">
-              <div className="flex items-center justify-end gap-2 text-[11px] text-muted px-1">
+            <div className="max-w-[85%] sm:max-w-[76%] space-y-1.5">
+              <div className="flex items-center justify-end gap-1.5 text-xs text-muted px-1">
                 <span className="font-medium text-body">{userDisplayName}</span>
                 <span aria-hidden="true">·</span>
                 <span>Vừa xong</span>
               </div>
 
-              <div className="rounded-2xl rounded-tr-xs bg-brand/90 text-brand-foreground px-4 py-3 text-sm leading-relaxed shadow-2xs whitespace-pre-wrap break-words">
+              <div className="rounded-2xl rounded-tr-sm bg-surface border border-line/80 text-heading px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words shadow-2xs">
                 {pendingQuery}
               </div>
             </div>
 
             <div
               aria-hidden="true"
-              className="w-8 h-8 rounded-full bg-brand text-brand-foreground border border-line/40 flex items-center justify-center text-xs font-semibold shrink-0 mt-5"
+              className="w-8 h-8 rounded-full bg-platinum text-heading border border-line/80 flex items-center justify-center text-xs font-semibold shrink-0 mt-6"
             >
               {userInitial}
             </div>
           </div>
 
-          <div className="flex items-start justify-start gap-3">
+          <div className="flex items-start justify-start gap-3.5">
             <div
               aria-hidden="true"
-              className="w-8 h-8 rounded-xl bg-champagne-light border border-accent/40 text-heading flex items-center justify-center shrink-0 mt-5 shadow-2xs"
+              className="w-8 h-8 rounded-xl bg-champagne-light border border-accent/35 text-heading flex items-center justify-center shrink-0 mt-6 shadow-2xs"
             >
               <Bot className="w-4 h-4 text-accent" />
             </div>
 
-            <div className="max-w-[88%] sm:max-w-[78%] w-full space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted px-1">
+            <div className="flex-1 min-w-0 space-y-3">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted px-1">
                 <span className="font-semibold text-heading">Trợ lý Thẩm định AI</span>
-                <span
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${streamingBadge.className}`}
-                >
-                  {streamingBadge.icon}
-                  <span>{streamingBadge.label}</span>
-                </span>
+                <span aria-hidden="true">·</span>
+                <span>{streamingModeLabel}</span>
               </div>
 
-              <div className="rounded-2xl rounded-tl-xs bg-surface-elevated border border-line px-4 py-3.5 shadow-2xs space-y-3">
+              <div className="rounded-2xl rounded-tl-sm bg-surface-elevated border border-line/85 px-6 py-5 shadow-xs space-y-3.5">
                 {/* Thanh Trạng thái Tiến trình Động (Dynamic Progress Pill) */}
                 <div
                   role="status"

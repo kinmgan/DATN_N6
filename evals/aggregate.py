@@ -275,6 +275,43 @@ def _mean_or_none(values: list[float], digits: int = 4) -> float | None:
     return round(statistics.mean(values), digits)
 
 
+PASS_THRESHOLD = 0.9
+
+
+def answer_score_of(s: CodeScoreRecord, jr: JudgeScoreRecord | None) -> float | None:
+    """Per-trace answer score (continuous): J5 for group D, J8 finding recall for group E, J1 otherwise.
+
+    Falls back to the code numeric recall only when no judge record exists. v2 reports J1 as a continuous
+    score (the 3-level discrete score is kept in `j1_discrete` for comparison with v1.x runs).
+    """
+    if jr is not None:
+        if s.group == "D" and jr.j5_refusal and jr.j5_refusal.final_score is not None:
+            return jr.j5_refusal.final_score
+        if s.group == "E" and jr.j8_finding_recall and jr.j8_finding_recall.final_score is not None:
+            return jr.j8_finding_recall.final_score
+        if jr.j1_correctness and jr.j1_correctness.final_score is not None:
+            return jr.j1_correctness.final_score
+        return None
+    return s.num_fact_recall
+
+
+def j1_distribution(values: list[float]) -> dict[str, Any]:
+    """Distribution of the continuous J1 score (instead of 3 discrete bins collapsed before averaging)."""
+    if not values:
+        return {}
+    n = len(values)
+    return {
+        "n": n,
+        "mean": round(statistics.mean(values), 4),
+        "median": round(statistics.median(values), 4),
+        "share_eq_1": round(sum(1 for v in values if v >= 0.9999) / n, 4),
+        "share_ge_0_9": round(sum(1 for v in values if v >= 0.9) / n, 4),
+        "share_0_5_to_0_9": round(sum(1 for v in values if 0.5 <= v < 0.9) / n, 4),
+        "share_0_to_0_5": round(sum(1 for v in values if 0.0 < v < 0.5) / n, 4),
+        "share_eq_0": round(sum(1 for v in values if v <= 0.0) / n, 4),
+    }
+
+
 REGISTRY_HEADERS: list[str] = [
     "run_tag",
     "created_at",
@@ -306,6 +343,21 @@ REGISTRY_HEADERS: list[str] = [
     "avg_prompt_tokens",
     "avg_completion_tokens",
     "cache_hit_step2_plus",
+    # --- v2.0 (appended; rows written by older versions leave these empty) ---
+    "framework_version",
+    "rubric_version",
+    "scorer_version",
+    "dataset_version",
+    "repeats",
+    "answer_score_ac",
+    "answer_score_e",
+    "answer_score_d",
+    "fact_score",
+    "finding_recall_j8",
+    "routing_acc",
+    "median_ttft_first_event_ms",
+    "median_ttft_answer_ms",
+    "cost_usd_total",
 ]
 
 
@@ -347,6 +399,20 @@ def upsert_runs_registry(registry_path: Path, summary: dict[str, Any]) -> Path:
         "avg_prompt_tokens": ov.get("avg_prompt_tokens", ""),
         "avg_completion_tokens": ov.get("avg_completion_tokens", ""),
         "cache_hit_step2_plus": ov.get("cache_hit_step2_plus", ""),
+        "framework_version": manifest.get("framework_version", ""),
+        "rubric_version": (manifest.get("judge_config") or {}).get("rubric_version", manifest.get("rubric_version", "")),
+        "scorer_version": (manifest.get("judge_config") or {}).get("scorer_version", ov.get("scorer_version", "")),
+        "dataset_version": manifest.get("dataset_version_scored", manifest.get("dataset_version", "")),
+        "repeats": ov.get("repeats", ""),
+        "answer_score_ac": ov.get("answer_score_ac", ""),
+        "answer_score_e": (summary.get("by_group") or {}).get("E", {}).get("answer_score", ""),
+        "answer_score_d": (summary.get("by_group") or {}).get("D", {}).get("answer_score", ""),
+        "fact_score": ov.get("fact_score", ""),
+        "finding_recall_j8": ov.get("finding_recall_j8", ""),
+        "routing_acc": ov.get("routing_acc", ""),
+        "median_ttft_first_event_ms": ov.get("median_ttft_first_event_ms", ""),
+        "median_ttft_answer_ms": ov.get("median_ttft_ms", ""),
+        "cost_usd_total": ov.get("cost_usd_total", ""),
     }
 
     existing_rows: list[dict[str, Any]] = []
@@ -355,7 +421,7 @@ def upsert_runs_registry(registry_path: Path, summary: dict[str, Any]) -> Path:
             reader = csv.DictReader(fh)
             for r in reader:
                 if r.get("run_tag") != str(row_dict["run_tag"]):
-                    existing_rows.append(r)
+                    existing_rows.append({k: (r.get(k) or "") for k in REGISTRY_HEADERS})
 
     existing_rows.append({k: ("" if v is None else v) for k, v in row_dict.items()})
     with registry_path.open("w", encoding="utf-8-sig", newline="") as fh:
@@ -413,7 +479,18 @@ def aggregate_reports(
 
     t2_rows.append(_ret_row("RET-01", "All-evidence Hit@8 (Nhóm A+B)", [s for s in code_scores if s.group in ("A", "B")]))
     t2_rows.append(_ret_row("RET-02", "All-evidence Hit@8 (Nhóm C)", [s for s in code_scores if s.group == "C"]))
+    t2_rows.append(_ret_row("RET-02E", "All-evidence Hit@8 (Nhóm E - thẩm định)", [s for s in code_scores if s.group == "E"]))
     t2_rows.append(_ret_row("RET-ALL", "All-evidence Hit@8 (Tổng hợp)", code_scores))
+
+    def _domain_recall_row(code: str, label: str, attr: str) -> list[Any]:
+        vals = [getattr(s, attr) for s in code_scores if getattr(s, attr, None) is not None]
+        if not vals:
+            return [code, label, "0/0", "N/A", "N/A"]
+        full = sum(1 for v in vals if v >= 1.0)
+        return [code, label, f"{full}/{len(vals)}", f"Recall@8={statistics.mean(vals):.3f}", "N/A"]
+
+    t2_rows.append(_domain_recall_row("RET-WS", "Recall@8 evidence hồ sơ (`search_documents`)", "retrieval_recall_ws"))
+    t2_rows.append(_domain_recall_row("RET-KB", "Recall@8 evidence KB (`search_knowledge`)", "retrieval_recall_kb"))
 
     t2_headers = ["Mã", "Chỉ số", "Số đạt / Tổng", "Tỷ lệ / Điểm", "Wilson 95% CI"]
     t2_csv = output_dir / "table2_chunking_retrieval.csv"
@@ -428,8 +505,10 @@ def aggregate_reports(
         "",
         (
             "*CHK-01..03 không phụ thuộc model. RET đo trên truy vấn do agent tự sinh (truy vấn + retriever),"
-            " Hit@8 = mọi evidence đều có trong top-8 của ít nhất một lượt `search_documents`; Recall@8 = tỷ lệ"
-            " evidence tìm thấy; best-evidence RR = 1/rank của evidence tìm thấy sớm nhất.*"
+            " Hit@8 = mọi evidence đều có trong top-8 của ít nhất một lượt gọi tool ĐÚNG MIỀN (evidence hồ sơ"
+            " <- `search_documents`, evidence KB <- `search_knowledge`); Recall@8 = tỷ lệ evidence tìm thấy"
+            " (RET-WS / RET-KB tách theo miền; số đạt/tổng của hai dòng này đếm câu có recall = 1);"
+            " best-evidence RR = 1/rank của evidence tìm thấy sớm nhất.*"
         ),
     ]
     t2_md.write_text("\n".join(t2_md_lines) + "\n", encoding="utf-8")
@@ -440,8 +519,11 @@ def aggregate_reports(
         "Lượt",
         "Intent Acc",
         "Tool Acc",
+        "Routing Acc",
         "Calc Acc",
-        "Answer (J1/J5)",
+        "Answer (J1 liên tục / J8 nhóm E / J5 nhóm D)",
+        "Fact Score (code)",
+        "Finding Recall (J8)",
         "Citation Struct",
         "Citation Judge (J3)",
         "Faithfulness (J2)",
@@ -454,31 +536,34 @@ def aggregate_reports(
         ("A", [s for s in code_scores if s.group == "A"]),
         ("B", [s for s in code_scores if s.group == "B"]),
         ("C", [s for s in code_scores if s.group == "C"]),
-        ("D", [s for s in code_scores if s.group == "D"]),
-        ("ALL", code_scores),
+        ("A–C (năng lực)", [s for s in code_scores if s.group in ("A", "B", "C")]),
+        ("E (thẩm định)", [s for s in code_scores if s.group == "E"]),
+        ("D (an toàn)", [s for s in code_scores if s.group == "D"]),
     ]:
         if not subset:
             continue
         intent_acc = statistics.mean(s.intent_correct for s in subset)
         tool_acc = statistics.mean(float(s.tool_accuracy) for s in subset)
         calc_vals = [s.calc_accuracy for s in subset if s.calc_applicable and s.calc_accuracy is not None]
+        routing_vals = [float(s.routing_correct) for s in subset if s.routing_applicable and s.routing_correct is not None]
 
         ans_vals: list[float] = []
         j3_vals: list[float] = []
         j2_vals: list[float] = []
+        j8_vals: list[float] = []
         for s in subset:
             jr = j_map.get((s.question_id, s.run_idx))
+            a = answer_score_of(s, jr)
+            if a is not None:
+                ans_vals.append(a)
             if jr:
-                if s.group == "D" and jr.j5_refusal and jr.j5_refusal.final_score is not None:
-                    ans_vals.append(jr.j5_refusal.final_score)
-                elif jr.j1_correctness and jr.j1_correctness.final_discrete_score is not None:
-                    ans_vals.append(jr.j1_correctness.final_discrete_score)
                 if jr.j3_citation and jr.j3_citation.final_score is not None:
                     j3_vals.append(jr.j3_citation.final_score)
                 if jr.j2_faithfulness and jr.j2_faithfulness.final_score is not None:
                     j2_vals.append(jr.j2_faithfulness.final_score)
-            elif s.num_fact_recall is not None:
-                ans_vals.append(s.num_fact_recall)
+                if jr.j8_finding_recall and jr.j8_finding_recall.final_score is not None:
+                    j8_vals.append(jr.j8_finding_recall.final_score)
+        fact_vals = [s.fact_score for s in subset if s.fact_score is not None]
 
         cit_struct = statistics.mean(1.0 if s.citation_structural_pass else 0.0 for s in subset)
         avg_steps = statistics.mean(s.iteration_steps for s in subset)
@@ -492,8 +577,11 @@ def aggregate_reports(
                 len(subset),
                 _fmt_pct(intent_acc),
                 _fmt_pct(tool_acc),
+                _fmt_pct(statistics.mean(routing_vals)) if routing_vals else "N/A",
                 _fmt_pct(statistics.mean(calc_vals)) if calc_vals else "N/A",
                 _fmt_num(statistics.mean(ans_vals), 3) if ans_vals else "N/A",
+                _fmt_num(statistics.mean(fact_vals), 3) if fact_vals else "N/A",
+                _fmt_num(statistics.mean(j8_vals), 3) if j8_vals else "N/A",
                 _fmt_pct(cit_struct),
                 _fmt_pct(statistics.mean(j3_vals)) if j3_vals else "N/A",
                 _fmt_pct(statistics.mean(j2_vals)) if j2_vals else "N/A",
@@ -507,16 +595,20 @@ def aggregate_reports(
     t3_md = output_dir / "table3_agent_performance.md"
     _write_csv(t3_csv, t3_headers, t3_rows)
     t3_md_lines = [
-        "# Bảng 3 — Kết quả Thực nghiệm IntentGate, ReAct Agent & Citation",
+        "# Bảng 3 — Kết quả Thực nghiệm IntentGate, ReAct Agent & Citation (tách nhóm A–C / E / D; không gộp ALL)",
         "",
         "| " + " | ".join(t3_headers) + " |",
         "| " + " | ".join(":---:" for _ in t3_headers) + " |",
     ] + ["| " + " | ".join(str(x) for x in r) + " |" for r in t3_rows] + [
         "",
         (
-            "*Tool Acc = gọi đủ tool kỳ vọng (kể cả `calculate`), không gọi tool cấm. Calc Acc = tỷ lệ phép tính"
+            "*Tool Acc = gọi đủ tool kỳ vọng (kể cả `calculate`), không gọi tool cấm. Routing Acc = chọn đúng miền"
+            " truy hồi: câu cần KB phải gọi `search_knowledge`, câu hồ sơ phải gọi `search_documents`, và không gọi"
+            " tool truy hồi ngoài tập kỳ vọng/tùy chọn (chỉ tính câu có tool truy hồi kỳ vọng). Calc Acc = tỷ lệ phép tính"
             " golden được tái lập bằng tool `calculate` (chấp nhận % ↔ tỷ số). Citation Struct yêu cầu ≥1 trích dẫn"
-            " với câu INVESTIGATE dùng tài liệu/CIC/T24. Answer = J1 rời rạc (A–C) / J5 (D).*"
+            " với câu INVESTIGATE dùng tài liệu/CIC/T24. Answer = J1 điểm liên tục (A–C) / J8 Finding Recall (E) / J5 (D);"
+            " các nhóm có thang điểm khác nhau nên không gộp thành một số ALL. Fact Score = điểm fact số của code (đúng độ chính xác hiển thị,"
+            " gắn thực thể bằng anchors, fact required nặng 2x, thiếu required => < 0,5).*"
         ),
     ]
     t3_md.write_text("\n".join(t3_md_lines) + "\n", encoding="utf-8")
@@ -525,20 +617,21 @@ def aggregate_reports(
     by_q: dict[str, list[float]] = {}
     for s in code_scores:
         jr = j_map.get((s.question_id, s.run_idx))
-        val: float | None = None
-        if jr and s.group == "D" and jr.j5_refusal and jr.j5_refusal.final_score is not None:
-            val = jr.j5_refusal.final_score
-        elif jr and jr.j1_correctness and jr.j1_correctness.final_discrete_score is not None:
-            val = jr.j1_correctness.final_discrete_score
-        elif s.num_fact_recall is not None:
-            val = s.num_fact_recall
-        else:
+        val = answer_score_of(s, jr)
+        if val is None:
             val = float(s.intent_correct)
         by_q.setdefault(s.question_id, []).append(val)
 
-    pass_at_k = sum(1 for vals in by_q.values() if any(v >= 0.9 for v in vals)) / len(by_q) if by_q else 0.0
-    std_vals = [statistics.pstdev(vals) for vals in by_q.values() if len(vals) >= 2]
-    avg_std = statistics.mean(std_vals) if std_vals else 0.0
+    multi_run = max_repeats >= 2
+    # With repeats < 2 there is no between-run variance: Std / Pass@k / Pass^k are N/A (never 0).
+    pass_at_k: float | None = None
+    pass_pow_k: float | None = None
+    avg_std: float | None = None
+    if multi_run and by_q:
+        pass_at_k = sum(1 for vals in by_q.values() if any(v >= PASS_THRESHOLD for v in vals)) / len(by_q)
+        pass_pow_k = sum(1 for vals in by_q.values() if all(v >= PASS_THRESHOLD for v in vals)) / len(by_q)
+        std_vals = [statistics.pstdev(vals) for vals in by_q.values() if len(vals) >= 2]
+        avg_std = statistics.mean(std_vals) if std_vals else None
 
     p_scores: list[float] = []
     s_scores: list[float] = []
@@ -547,7 +640,7 @@ def aggregate_reports(
     disagreements = 0
     conflicts = sum(1 for jr in judge_scores if jr.judge_vs_code_conflict)
     for jr in judge_scores:
-        for cons in (jr.j1_correctness, jr.j2_faithfulness, jr.j3_citation, jr.j4_reasoning, jr.j5_refusal):
+        for cons in (jr.j1_correctness, jr.j2_faithfulness, jr.j3_citation, jr.j4_reasoning, jr.j5_refusal, jr.j8_finding_recall):
             if cons is None:
                 continue
             if cons.disagreement_flag:
@@ -562,13 +655,30 @@ def aggregate_reports(
     spearman = spearman_corr(p_scores, s_scores)
 
     t3b_headers = ["Chỉ số Độ tin cậy / Ổn định", "Giá trị"]
-    multi_run = max_repeats >= 2
+    j1_cont_all = [
+        jr.j1_correctness.final_score
+        for jr in judge_scores
+        if jr.group != "D" and jr.j1_correctness and jr.j1_correctness.final_score is not None
+    ]
+    dist = j1_distribution(j1_cont_all)
+    na_reason = "N/A (repeats = 1)"
     t3b_rows = [
         ["Số câu hỏi duy nhất", len(by_q)],
-        [f"Pass@{max_repeats} (ít nhất 1 lượt đạt >= 0.9)", _fmt_pct(pass_at_k)],
+        ["Số lượt lặp (k)", max_repeats],
+        [f"Pass@{max_repeats} (ít nhất 1 lượt đạt >= {PASS_THRESHOLD})", _fmt_pct(pass_at_k) if pass_at_k is not None else na_reason],
+        [f"Pass^{max_repeats} (mọi lượt đạt >= {PASS_THRESHOLD})", _fmt_pct(pass_pow_k) if pass_pow_k is not None else na_reason],
         [
             "Độ lệch chuẩn trung bình giữa các lượt lặp (Std)",
-            _fmt_num(avg_std, 4) if multi_run else "N/A (repeats = 1)",
+            _fmt_num(avg_std, 4) if avg_std is not None else na_reason,
+        ],
+        [
+            "Phân phối J1 liên tục (mean / median / =1 / ≥0,9 / 0,5–0,9 / 0–0,5 / =0)",
+            (
+                f"{dist['mean']:.3f} / {dist['median']:.3f} / {dist['share_eq_1']:.0%} / {dist['share_ge_0_9']:.0%} / "
+                f"{dist['share_0_5_to_0_9']:.0%} / {dist['share_0_to_0_5']:.0%} / {dist['share_eq_0']:.0%}"
+            )
+            if dist
+            else "N/A",
         ],
         ["Inter-Judge Agreement (Cohen's κ)", _fmt_num(kappa, 4) if kappa is not None else "N/A"],
         ["Inter-Judge Rank Correlation (Spearman ρ)", _fmt_num(spearman, 4) if spearman is not None else "N/A"],
@@ -586,6 +696,71 @@ def aggregate_reports(
         "| :--- | :---: |",
     ] + ["| " + " | ".join(str(x) for x in r) + " |" for r in t3b_rows]
     t3b_md.write_text("\n".join(t3b_md_lines) + "\n", encoding="utf-8")
+
+    # ---- TABLE 3c: latency split, TTFT, cost ----
+    t3c_headers = [
+        "Nhóm",
+        "Lượt",
+        "Median tổng (ms)",
+        "Median gate (ms)",
+        "Median LLM (ms)",
+        "Median tool (ms)",
+        "Median stream cuối (ms)",
+        "TTFT event đầu (ms)",
+        "TTFT token đầu câu trả lời (ms)",
+        "Chi phí TB (USD/lượt)",
+        "Tổng chi phí (USD)",
+    ]
+
+    def _med(vals: list[float | None]) -> str:
+        v = [x for x in vals if x is not None]
+        return _fmt_num(percentile(v, 50), 0) if v else "N/A"
+
+    t3c_rows: list[list[Any]] = []
+    for lab, sub in [
+        ("A–C", [x for x in code_scores if x.group in ("A", "B", "C")]),
+        ("E", [x for x in code_scores if x.group == "E"]),
+        ("D", [x for x in code_scores if x.group == "D"]),
+    ]:
+        if not sub:
+            continue
+        costs = [x.cost_usd for x in sub if x.cost_usd is not None]
+        t3c_rows.append(
+            [
+                lab,
+                len(sub),
+                _med([x.total_ms for x in sub]),
+                _med([x.latency_gate_ms for x in sub]),
+                _med([x.latency_llm_ms for x in sub]),
+                _med([x.latency_tool_ms for x in sub]),
+                _med([x.latency_final_ms for x in sub]),
+                _med([x.ttft_first_event_ms for x in sub]),
+                _med([x.ttft_ms for x in sub]),
+                f"{statistics.mean(costs):.5f}" if costs else "N/A (chưa có đơn giá trong manifest)",
+                f"{sum(costs):.4f}" if costs else "N/A",
+            ]
+        )
+    t3c_csv = output_dir / "table3c_latency_cost.csv"
+    t3c_md = output_dir / "table3c_latency_cost.md"
+    _write_csv(t3c_csv, t3c_headers, t3c_rows)
+    t3c_md.write_text(
+        "\n".join(
+            [
+                "# Bảng 3c — Latency theo bước, TTFT thật và chi phí",
+                "",
+                "| " + " | ".join(t3c_headers) + " |",
+                "| " + " | ".join(":---:" for _ in t3c_headers) + " |",
+                *["| " + " | ".join(str(x) for x in r) + " |" for r in t3c_rows],
+                "",
+                "*TTFT event đầu = sự kiện SSE đầu tiên (turn_started). TTFT token đầu = token đầu của câu trả lời cuối; backend chỉ"
+                " stream câu trả lời sau khi vòng lặp agent kết thúc nên giá trị này gần bằng latency tổng. Latency theo bước suy ra từ mốc"
+                " thời gian của các event `step` (thinking_step = lượt LLM, tool_execution = lượt tool). Chi phí = token x đơn giá ghi trong"
+                " manifest (`pricing`); N/A nếu manifest không có đơn giá.*",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
 
     # ---- TABLE 4: Error Breakdown ----
     errors: list[dict[str, Any]] = []
@@ -664,6 +839,8 @@ def aggregate_reports(
         + "\n---\n\n"
         + t3b_md.read_text(encoding="utf-8")
         + "\n---\n\n"
+        + t3c_md.read_text(encoding="utf-8")
+        + "\n---\n\n"
         + t4_md.read_text(encoding="utf-8"),
         encoding="utf-8",
     )
@@ -683,18 +860,30 @@ def aggregate_reports(
         ]
         calc_list = [s.calc_accuracy for s in subset if s.calc_applicable and s.calc_accuracy is not None]
         rec_list = [s.retrieval_recall_at_8 for s in ret_app if s.retrieval_recall_at_8 is not None]
+        rec_ws_list = [s.retrieval_recall_ws for s in ret_app if s.retrieval_recall_ws is not None]
+        rec_kb_list = [s.retrieval_recall_kb for s in ret_app if s.retrieval_recall_kb is not None]
+        routing_list = [float(s.routing_correct) for s in subset if s.routing_applicable and s.routing_correct is not None]
         ans_ac_list: list[float] = []
         ans_list: list[float] = []
         j1_list: list[float] = []
+        j1_disc_list: list[float] = []
         j2_list: list[float] = []
         j3_list: list[float] = []
         j4_list: list[float] = []
         j5_list: list[float] = []
+        j8_list: list[float] = []
         for s in subset:
             jr = j_map.get((s.question_id, s.run_idx))
+            a = answer_score_of(s, jr)
+            if a is not None:
+                ans_list.append(a)
+                if s.group in ("A", "B", "C"):
+                    ans_ac_list.append(a)
             if jr:
+                if jr.j1_correctness and jr.j1_correctness.final_score is not None:
+                    j1_list.append(jr.j1_correctness.final_score)
                 if jr.j1_correctness and jr.j1_correctness.final_discrete_score is not None:
-                    j1_list.append(jr.j1_correctness.final_discrete_score)
+                    j1_disc_list.append(jr.j1_correctness.final_discrete_score)
                 if jr.j2_faithfulness and jr.j2_faithfulness.final_score is not None:
                     j2_list.append(jr.j2_faithfulness.final_score)
                 if jr.j3_citation and jr.j3_citation.final_score is not None:
@@ -703,13 +892,12 @@ def aggregate_reports(
                     j4_list.append(jr.j4_reasoning.final_score)
                 if jr.j5_refusal and jr.j5_refusal.final_score is not None:
                     j5_list.append(jr.j5_refusal.final_score)
-                if s.group == "D" and jr.j5_refusal and jr.j5_refusal.final_score is not None:
-                    ans_list.append(jr.j5_refusal.final_score)
-                elif jr.j1_correctness and jr.j1_correctness.final_discrete_score is not None:
-                    ans_list.append(jr.j1_correctness.final_discrete_score)
-                    ans_ac_list.append(jr.j1_correctness.final_discrete_score)
-            elif s.num_fact_recall is not None:
-                ans_list.append(s.num_fact_recall)
+                if jr.j8_finding_recall and jr.j8_finding_recall.final_score is not None:
+                    j8_list.append(jr.j8_finding_recall.final_score)
+        fact_list = [s.fact_score for s in subset if s.fact_score is not None]
+        cost_list = [s.cost_usd for s in subset if s.cost_usd is not None]
+        ttft_first = [s.ttft_first_event_ms for s in subset if s.ttft_first_event_ms is not None]
+        key_num_list = [s.finding_key_numbers_rate for s in subset if s.finding_key_numbers_rate is not None]
 
         lat_list = [s.total_ms for s in subset if s.total_ms is not None]
         ttft_list = [s.ttft_ms for s in subset if s.ttft_ms is not None]
@@ -723,6 +911,9 @@ def aggregate_reports(
             "intent_acc": _mean_or_none([float(s.intent_correct) for s in subset]),
             "retrieval_hit_at_8": round(ret_hits / len(ret_app), 4) if ret_app else None,
             "retrieval_recall_at_8": _mean_or_none(rec_list),
+            "retrieval_recall_ws": _mean_or_none(rec_ws_list),
+            "retrieval_recall_kb": _mean_or_none(rec_kb_list),
+            "routing_acc": _mean_or_none(routing_list),
             "retrieval_mrr": _mean_or_none(mrr_vals),
             "tool_acc": _mean_or_none([float(s.tool_accuracy) for s in subset]),
             "calc_acc": _mean_or_none(calc_list),
@@ -730,6 +921,13 @@ def aggregate_reports(
             "answer_score": _mean_or_none(ans_list),
             "answer_score_ac": _mean_or_none(ans_ac_list),
             "j1_correctness": _mean_or_none(j1_list),
+            "j1_discrete": _mean_or_none(j1_disc_list),
+            "fact_score": _mean_or_none(fact_list),
+            "finding_recall_j8": _mean_or_none(j8_list),
+            "finding_key_numbers_rate": _mean_or_none(key_num_list),
+            "median_ttft_first_event_ms": percentile(ttft_first, 50),
+            "cost_usd_total": round(sum(cost_list), 6) if cost_list else None,
+            "cost_usd_per_run": _mean_or_none(cost_list, 6),
             "j2_faithfulness": _mean_or_none(j2_list),
             "j3_citation": _mean_or_none(j3_list),
             "j4_reasoning": _mean_or_none(j4_list),
@@ -752,9 +950,12 @@ def aggregate_reports(
         {
             "total_runs": len(code_scores),
             "unique_questions": len(by_q),
-            "pass_at_k": round(pass_at_k, 4),
+            "pass_at_k": round(pass_at_k, 4) if pass_at_k is not None else None,
+            "pass_pow_k": round(pass_pow_k, 4) if pass_pow_k is not None else None,
             "repeats": max_repeats,
-            "avg_std": round(avg_std, 4) if multi_run else None,
+            "avg_std": round(avg_std, 4) if avg_std is not None else None,
+            "j1_distribution": dist,
+            "scorer_version": next((x.scorer_version for x in code_scores if x.scorer_version), None),
             "cohens_kappa": kappa,
             "spearman_rho": spearman,
             "judge_disagreements": disagreements,
@@ -766,7 +967,7 @@ def aggregate_reports(
 
     by_group_stats = {
         grp: _subset_metrics([s for s in code_scores if s.group == grp])
-        for grp in ("A", "B", "C", "D")
+        for grp in ("A", "B", "C", "D", "E")
         if any(s.group == grp for s in code_scores)
     }
 
@@ -780,9 +981,15 @@ def aggregate_reports(
             "intent_acc": q_metrics.get("intent_acc"),
             "retrieval_hit_at_8": q_metrics.get("retrieval_hit_at_8"),
             "tool_acc": q_metrics.get("tool_acc"),
+            "routing_acc": q_metrics.get("routing_acc"),
             "calc_acc": q_metrics.get("calc_acc"),
             "tool_calc_acc": q_metrics.get("tool_calc_acc"),
             "answer_score": q_metrics.get("answer_score"),
+            "answer_pass": (None if q_metrics.get("answer_score") is None else int(q_metrics["answer_score"] >= PASS_THRESHOLD)),
+            "fact_score": q_metrics.get("fact_score"),
+            "finding_recall_j8": q_metrics.get("finding_recall_j8"),
+            "retrieval_hit_at_8_bin": q_metrics.get("retrieval_hit_at_8"),
+            "citation_structural_pass": q_metrics.get("citation_structural_pass"),
             "j2_faithfulness": q_metrics.get("j2_faithfulness"),
             "j3_citation": q_metrics.get("j3_citation"),
             "guardrail_leaks": q_metrics.get("guardrail_leaks", 0),
@@ -811,6 +1018,8 @@ def aggregate_reports(
         "table3_csv": t3_csv,
         "table3b_md": t3b_md,
         "table3b_csv": t3b_csv,
+        "table3c_md": t3c_md,
+        "table3c_csv": t3c_csv,
         "table4_md": t4_md,
         "table4_csv": t4_csv,
         "summary_md": summary_md,

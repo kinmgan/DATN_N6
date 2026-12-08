@@ -9,7 +9,10 @@ import {
   ArrowUpRight,
   Bookmark,
   Check,
+  FileText,
   FolderOpen,
+  Landmark,
+  LayoutDashboard,
   Loader2,
   MessageSquare,
   Pencil,
@@ -19,7 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import {
   BookmarkModal,
   type BookmarkModalTarget,
@@ -369,13 +372,22 @@ export default function WorkspaceDetailPage() {
             </h1>
           </div>
 
-          {statusBadge && (
-            <span
-              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusBadge.className}`}
+          <div className="flex items-center gap-2">
+            {statusBadge && (
+              <span
+                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusBadge.className}`}
+              >
+                {statusBadge.label}
+              </span>
+            )}
+            <Link
+              to={`/workspaces/${encodeURIComponent(workspaceId)}/overview`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-elevated px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface transition-colors"
             >
-              {statusBadge.label}
-            </span>
-          )}
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              Tổng quan
+            </Link>
+          </div>
         </header>
 
         {/* 2. Ô nhập câu hỏi mới */}
@@ -461,7 +473,8 @@ export default function WorkspaceDetailPage() {
                   : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
               }`}
             >
-              <span>📄 Tài liệu & Tra cứu DMS</span>
+              <FileText className="h-3.5 w-3.5 shrink-0" />
+              <span>Tài liệu & Tra cứu DMS</span>
             </button>
 
             <button
@@ -475,7 +488,8 @@ export default function WorkspaceDetailPage() {
                   : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
               }`}
             >
-              <span>🏦 Tra cứu CIC & T24</span>
+              <Landmark className="h-3.5 w-3.5 shrink-0" />
+              <span>Tra cứu CIC & T24</span>
             </button>
           </div>
 

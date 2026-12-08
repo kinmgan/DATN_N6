@@ -107,6 +107,26 @@ async def load_workspace_context_header(workspace_id: uuid.UUID) -> str | None:
         return None
 
 
+def _verification_metadata(state: AgentState) -> dict[str, Any]:
+    """Metadata Langfuse cho bước VERIFYING (rỗng nếu phiên không có bằng chứng để kiểm chứng)."""
+    return {"verification": state.verification} if state.verification else {}
+
+
+def _emit_verification_scores(state: AgentState) -> None:
+    """Ghi điểm kiểm chứng lên trace Langfuse để đo tỷ lệ (không bao giờ làm hỏng nghiệp vụ)."""
+    report = state.verification
+    if not report or not state.trace_id:
+        return
+    try:
+        telemetry = get_telemetry()
+        trace_id = state.trace_id
+        telemetry.score(trace_id, "verification_has_issues", 1.0 if report.get("has_issues") else 0.0)
+        telemetry.score(trace_id, "verification_unsupported_numbers", float(len(report.get("unsupported_numbers", []))))
+        telemetry.score(trace_id, "verification_wrong_source_numbers", float(len(report.get("wrong_source_numbers", []))))
+    except Exception:  # pragma: no cover
+        pass
+
+
 def _inject_workspace_header_into_messages(
     messages: list[dict[str, Any]],
     workspace_header: str | None,
@@ -776,6 +796,7 @@ class InvestigationService:
                     "working_memory_chunks": len(state.working_memory),
                     "external_records_count": len(state.external_records),
                     "calculations_count": len(state.calculations),
+                    **_verification_metadata(state),
                 },
             )
             trace.update(
@@ -793,8 +814,10 @@ class InvestigationService:
                     "working_memory_chunks": len(state.working_memory),
                     "external_records_count": len(state.external_records),
                     "calculations_count": len(state.calculations),
+                    **_verification_metadata(state),
                 },
             )
+            _emit_verification_scores(state)
             final_turn_out = TurnOut.model_validate(updated_turn)
             final_turn_out.run_status = RunStatus.COMPLETED
             final_turn_out.termination_reason = termination
@@ -909,4 +932,5 @@ class InvestigationService:
         finally:
             await self.finish_run(run_id, status, state.termination, state.step)
             trace.update(output=state.termination.value if state.termination else None)
+            _emit_verification_scores(state)
 

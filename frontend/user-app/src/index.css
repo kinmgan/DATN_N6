@@ -11,8 +11,8 @@
  * ============================================================================ */
 @theme {
   /* 1. Font chữ cho toàn bộ ứng dụng */
-  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-heading: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-heading: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
   /* 2. Nhóm Bạch kim / Trắng sáng (Nền toàn trang & nền khung minh bạch, tinh khiết)
    * -> tạo ra class: bg-page, bg-surface, bg-surface-elevated, bg-platinum... */
@@ -56,6 +56,7 @@
     background-color: var(--color-page);
     color: var(--color-body);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1,
@@ -66,5 +67,37 @@
   h6 {
     font-family: var(--font-heading);
     color: var(--color-heading);
+  }
+
+  /* Thanh cuộn siêu mảnh hiện đại (Chromium / Edge / Safari / Firefox) */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  *:hover {
+    scrollbar-color: rgba(154, 164, 178, 0.45) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border-radius: 9999px;
+  }
+
+  *:hover::-webkit-scrollbar-thumb {
+    background-color: rgba(154, 164, 178, 0.45);
+  }
+
+  *:hover::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(105, 117, 134, 0.65);
   }
 }

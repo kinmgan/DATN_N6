@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { X } from 'lucide-react'
+import { FileText, Landmark, X } from 'lucide-react'
 import { ExternalRecordViewer } from '@/components/investigation/ExternalRecordViewer'
 import { PhysicalDocumentViewer } from '@/components/investigation/PhysicalDocumentViewer'
 import { DirectExternalQueryTab } from './DirectExternalQueryTab'
@@ -20,9 +20,9 @@ export interface WorkspaceSidePanelProps {
 
 type SearchTab = 'documents' | 'external'
 
-const TABS: Array<{ value: SearchTab; label: string }> = [
-  { value: 'documents', label: '📄 Tài liệu (DMS & Quy định)' },
-  { value: 'external', label: '🏦 Hệ thống CIC & T24' },
+const TABS: Array<{ value: SearchTab; label: string; icon: typeof FileText }> = [
+  { value: 'documents', label: 'Tài liệu (DMS & Quy định)', icon: FileText },
+  { value: 'external', label: 'Hệ thống CIC & T24', icon: Landmark },
 ]
 
 export function WorkspaceSidePanel({
@@ -64,22 +64,26 @@ export function WorkspaceSidePanel({
       <div className={inViewer ? 'hidden' : 'flex h-full min-h-0 flex-col'}>
         <div className="flex items-center gap-2 border-b border-line px-3 py-2">
           <div className="flex flex-1 rounded-md bg-surface p-0.5" role="tablist" aria-label="Chế độ tra cứu">
-            {TABS.map((t) => (
-              <button
-                key={t.value}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === t.value}
-                onClick={() => setActiveTab(t.value)}
-                className={`flex-1 rounded px-2 py-1.5 text-xs font-medium ${
-                  activeTab === t.value
-                    ? 'bg-surface-elevated text-heading shadow-sm'
-                    : 'text-muted hover:text-body'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+            {TABS.map((t) => {
+              const Icon = t.icon
+              return (
+                <button
+                  key={t.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === t.value}
+                  onClick={() => setActiveTab(t.value)}
+                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    activeTab === t.value
+                      ? 'bg-surface-elevated text-heading shadow-sm'
+                      : 'text-muted hover:text-body'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{t.label}</span>
+                </button>
+              )
+            })}
           </div>
           <button
             type="button"

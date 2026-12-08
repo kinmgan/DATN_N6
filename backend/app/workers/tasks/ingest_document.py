@@ -30,6 +30,7 @@ from app.infrastructure.redis import (
 )
 from app.modules.knowledge.models import DocumentContent
 from app.modules.knowledge.services.ingestion_service import IngestionService
+from app.modules.overview.services.overview_service import enqueue_overview_on_ready
 from app.modules.workspace.models import SourceDocument, Workspace
 from app.workers.schemas import IngestDocumentPayload
 
@@ -217,6 +218,7 @@ async def _refresh_workspace_readiness(cid: uuid.UUID) -> None:
       + Nếu `indexed == 0` và `failed > 0` (lỗi 100%) -> giữ Workspace ở `CREATED` và phát `workspace_failed`.
     """
     events: list[dict[str, Any]] = []
+    became_ready: list[uuid.UUID] = []
     try:
         async with session_scope() as session:
             ws_ids = (
@@ -262,6 +264,7 @@ async def _refresh_workspace_readiness(cid: uuid.UUID) -> None:
                 elif total > 0 and indexed > 0:
                     if ws.status == WorkspaceStatus.CREATED:
                         ws.status = WorkspaceStatus.READY
+                        became_ready.append(ws.workspace_id)
                     warn_msg = (
                         f"Hoàn tất {indexed}/{total} tài liệu ({failed} tài liệu lỗi cần kiểm tra)."
                         if failed > 0
@@ -312,6 +315,9 @@ async def _refresh_workspace_readiness(cid: uuid.UUID) -> None:
                     )
         for event in events:
             await publish_workspace_event(event)
+        # Sau COMMIT mới sinh Overview (worker phải thấy READY). enqueue_overview_on_ready không ném lỗi.
+        for ready_ws_id in became_ready:
+            await enqueue_overview_on_ready(ready_ws_id)
     except Exception:  # noqa: BLE001
         logger.exception("workspace_readiness_refresh_failed", extra={"content_id": str(cid)})
 

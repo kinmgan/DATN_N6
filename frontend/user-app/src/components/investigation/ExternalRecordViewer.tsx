@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, X } from 'lucide-react'
+import { ArrowLeft, Code2, X } from 'lucide-react'
 import type { ExternalQueryRecordDetailOut } from '@shared/index'
 import { getErrorMessage } from '@/lib/api-client'
 import { externalQueryService } from '@/services/external-query.service'
@@ -32,39 +32,294 @@ function pick(obj: Obj, ...keys: string[]): unknown {
   return undefined
 }
 
-export function StatCard({ label, value }: { label: string; value: ReactNode }) {
+function formatDateTimeVN(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getHours())}:${pad(d.getMinutes())} · ${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
+}
+
+function formatIsoDateVN(iso?: string | null): string {
+  if (!iso) return '—'
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim())
+  if (!m) return iso
+  return `${m[3]}/${m[2]}/${m[1]}`
+}
+
+export interface ExternalMetaBarProps {
+  status?: string | null
+  queriedAt: string
+  lookupKey: string
+  lookupLabel?: string
+  sourceLabel?: { text: string; fresh?: boolean }
+  badge?: string
+  startDate?: string | null
+  endDate?: string | null
+  showRaw: boolean
+  onToggleRaw: () => void
+}
+
+export function ExternalMetaBar({
+  status,
+  queriedAt,
+  lookupKey,
+  lookupLabel,
+  sourceLabel,
+  badge,
+  startDate,
+  endDate,
+  showRaw,
+  onToggleRaw,
+}: ExternalMetaBarProps) {
   return (
-    <div className="rounded-md border border-line bg-surface-elevated px-3 py-2">
-      <p className="text-[11px] text-muted">{label}</p>
-      <p className="text-sm font-semibold text-heading">{value}</p>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-silver-light/80 pb-3 text-xs text-muted">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <StatusIndicator status={status} />
+        {sourceLabel && (
+          <>
+            <span aria-hidden="true" className="text-silver">
+              ·
+            </span>
+            <span className={sourceLabel.fresh ? 'font-medium text-emerald-700' : 'text-muted'}>
+              {sourceLabel.text}
+            </span>
+          </>
+        )}
+        <span aria-hidden="true" className="text-silver">
+          ·
+        </span>
+        <span className="tabular-nums">{formatDateTimeVN(queriedAt)}</span>
+        <span aria-hidden="true" className="text-silver">
+          ·
+        </span>
+        <span>
+          {lookupLabel ? `${lookupLabel} ` : ''}
+          <span className="font-mono font-medium text-body">{lookupKey}</span>
+        </span>
+        {badge && (
+          <>
+            <span aria-hidden="true" className="text-silver">
+              ·
+            </span>
+            <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-body">{badge}</span>
+          </>
+        )}
+        {(startDate || endDate) && (
+          <>
+            <span aria-hidden="true" className="text-silver">
+              ·
+            </span>
+            <span className="tabular-nums text-body">
+              {formatIsoDateVN(startDate)} → {formatIsoDateVN(endDate)}
+            </span>
+          </>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={onToggleRaw}
+        className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-surface hover:text-heading"
+      >
+        <Code2 className="h-3.5 w-3.5" />
+        {showRaw ? 'Ẩn Raw JSON' : 'Raw JSON'}
+      </button>
     </div>
   )
 }
 
-function Table({ title, columns, rows }: { title: string; columns: [string, string][]; rows: Obj[] }) {
+export function StatusIndicator({ status }: { status?: string | null }) {
+  const normalized = (status ?? '').toUpperCase()
+  if (normalized === 'SUCCESS' || normalized === 'OK') {
+    return (
+      <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+        Thành công
+      </span>
+    )
+  }
+  if (normalized === 'FAILED' || normalized === 'ERROR') {
+    return (
+      <span className="inline-flex items-center gap-1.5 font-medium text-rose-700">
+        <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+        Thất bại
+      </span>
+    )
+  }
+  if (normalized === 'PENDING') {
+    return (
+      <span className="inline-flex items-center gap-1.5 font-medium text-amber-700">
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+        Đang xử lý
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 font-medium text-body">
+      <span className="h-1.5 w-1.5 rounded-full bg-silver" />
+      {text(status)}
+    </span>
+  )
+}
+
+function DebtGroupBadge({ value }: { value: unknown }) {
+  if (value === null || value === undefined || value === '') {
+    return <span className="font-normal text-muted">—</span>
+  }
+  const raw = String(value).trim()
+  const num = Number(raw)
+  const label = Number.isFinite(num) ? `Nhóm ${num}` : raw
+
+  let cls = 'bg-surface text-body'
+  if (num === 1) cls = 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/80'
+  else if (num === 2) cls = 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/80'
+  else if (num >= 3) cls = 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80'
+
+  return (
+    <span
+      className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${cls}`}
+    >
+      {label}
+    </span>
+  )
+}
+
+function OverdueValue({ value }: { value: unknown }) {
+  if (value === null || value === undefined || value === '') {
+    return <span className="font-normal text-muted">—</span>
+  }
+  const n = Number(value)
+  if (!Number.isFinite(n)) return <span>{String(value)}</span>
+  if (n > 0) return <span className="text-rose-600">{n} ngày</span>
+  return <span className="text-emerald-700">0 ngày</span>
+}
+
+function MetricValue({ value, emphasize }: { value: ReactNode; emphasize?: boolean }) {
+  if (value === '—' || value === null || value === undefined || value === '') {
+    return <span className="font-normal text-muted">—</span>
+  }
+  return <span className={emphasize ? 'text-heading' : undefined}>{value}</span>
+}
+
+export function StatCard({
+  label,
+  value,
+  emphasize,
+}: {
+  label: string
+  value: ReactNode
+  emphasize?: boolean
+}) {
+  return (
+    <div className="min-w-0 bg-surface-elevated px-3.5 py-3">
+      <p className="truncate text-[11px] font-medium uppercase tracking-wider text-muted">{label}</p>
+      <div
+        className={`mt-1.5 whitespace-nowrap font-semibold tracking-tight tabular-nums text-heading ${
+          emphasize ? 'text-base @3xl:text-lg' : 'text-[15px] @3xl:text-base'
+        }`}
+      >
+        <MetricValue value={value} emphasize={emphasize} />
+      </div>
+    </div>
+  )
+}
+
+function MetricStrip({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-silver-light/90 bg-silver-light/80 @3xl:grid-cols-4">
+      {children}
+    </div>
+  )
+}
+
+interface TableColumn {
+  key: string
+  label: string
+  align?: 'left' | 'right' | 'center'
+  kind?: 'money' | 'debt-group' | 'mono' | 'date' | 'direction' | 'text'
+}
+
+function Table({ title, columns, rows }: { title: string; columns: TableColumn[]; rows: Obj[] }) {
   if (rows.length === 0) return null
   return (
-    <section>
-      <h4 className="mb-1 text-xs font-semibold text-heading">{title}</h4>
-      <div className="overflow-auto rounded-md border border-line bg-surface-elevated">
+    <section className="space-y-2">
+      <div className="flex items-center justify-between">
+        <h4 className="text-xs font-semibold tracking-tight text-heading">{title}</h4>
+        <span className="text-[11px] text-muted">{rows.length} mục</span>
+      </div>
+      <div className="overflow-x-auto rounded-xl border border-silver-light/90 bg-surface-elevated">
         <table className="w-full text-xs">
-          <thead className="bg-surface text-left text-muted">
+          <thead className="border-b border-silver-light/90 bg-surface/50 text-[11px] uppercase tracking-wider text-muted">
             <tr>
-              {columns.map(([, label]) => (
-                <th key={label} className="px-2 py-1 font-medium">
-                  {label}
+              {columns.map((col) => (
+                <th
+                  key={col.key}
+                  className={`whitespace-nowrap px-3.5 py-2.5 font-medium ${
+                    col.align === 'right'
+                      ? 'text-right'
+                      : col.align === 'center'
+                        ? 'text-center'
+                        : 'text-left'
+                  }`}
+                >
+                  {col.label}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-silver-light/60">
             {rows.map((row, i) => (
-              <tr key={i} className="border-t border-line">
-                {columns.map(([key]) => (
-                  <td key={key} className="px-2 py-1 text-body">
-                    {key === 'amount' || key === 'balance' || key.endsWith('_amount') ? money(row[key]) : text(row[key])}
-                  </td>
-                ))}
+              <tr key={i} className="transition-colors hover:bg-surface/40">
+                {columns.map((col) => {
+                  const raw = row[col.key]
+                  let content: ReactNode
+                  if (col.kind === 'money') {
+                    content = money(raw)
+                  } else if (col.kind === 'debt-group') {
+                    content = <DebtGroupBadge value={raw} />
+                  } else if (col.kind === 'date') {
+                    content = formatIsoDateVN(raw ? String(raw) : null)
+                  } else if (col.kind === 'direction') {
+                    const dir = String(raw ?? '').toUpperCase()
+                    content =
+                      dir === 'CREDIT' ? (
+                        <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                          Ghi Có
+                        </span>
+                      ) : dir === 'DEBIT' ? (
+                        <span className="inline-flex whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
+                          Ghi Nợ
+                        </span>
+                      ) : (
+                        text(raw)
+                      )
+                  } else {
+                    content = text(raw)
+                  }
+
+                  const alignCls =
+                    col.align === 'right'
+                      ? 'text-right'
+                      : col.align === 'center'
+                        ? 'text-center'
+                        : 'text-left'
+                  const styleCls =
+                    col.kind === 'money'
+                      ? 'whitespace-nowrap font-medium tabular-nums text-heading'
+                      : col.kind === 'mono'
+                        ? 'whitespace-nowrap font-mono text-heading'
+                        : col.kind === 'date'
+                          ? 'whitespace-nowrap tabular-nums text-muted'
+                          : col.kind === 'debt-group' || col.kind === 'direction'
+                            ? 'whitespace-nowrap'
+                            : 'text-body'
+
+                  return (
+                    <td key={col.key} className={`px-3.5 py-2.5 ${alignCls} ${styleCls}`}>
+                      {content}
+                    </td>
+                  )
+                })}
               </tr>
             ))}
           </tbody>
@@ -83,37 +338,42 @@ export function CicBody({ result }: { result: Obj }) {
     (debts.length
       ? debts.reduce((s, d) => s + (Number(pick(d, 'balance', 'outstanding')) || 0), 0)
       : undefined)
+
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2">
+    <div className="space-y-5">
+      <MetricStrip>
         <StatCard label="Điểm tín dụng" value={text(pick(result, 'credit_score', 'score'))} />
         <StatCard label="Hạng tín nhiệm" value={text(pick(result, 'rating', 'credit_rating'))} />
-        <StatCard label="Nhóm nợ hiện tại" value={text(pick(result, 'risk_group', 'debt_group'))} />
-        <StatCard label="Tổng dư nợ" value={money(total)} />
-      </div>
+        <StatCard
+          label="Nhóm nợ hiện tại"
+          value={<DebtGroupBadge value={pick(result, 'risk_group', 'debt_group')} />}
+        />
+        <StatCard label="Tổng dư nợ" value={money(total)} emphasize />
+      </MetricStrip>
+
       <Table
         title="Dư nợ tại từng TCTD"
         columns={[
-          ['lender', 'TCTD'],
-          ['balance', 'Dư nợ'],
-          ['group', 'Nhóm nợ'],
+          { key: 'lender', label: 'Tổ chức tín dụng' },
+          { key: 'group', label: 'Nhóm nợ', align: 'center', kind: 'debt-group' },
+          { key: 'balance', label: 'Dư nợ', align: 'right', kind: 'money' },
         ]}
         rows={debts}
       />
       <Table
         title="Nghĩa vụ ngoại bảng (L/C, bảo lãnh)"
         columns={[
-          ['type', 'Loại'],
-          ['lender', 'TCTD'],
-          ['amount', 'Giá trị'],
+          { key: 'type', label: 'Loại' },
+          { key: 'lender', label: 'TCTD' },
+          { key: 'amount', label: 'Giá trị', align: 'right', kind: 'money' },
         ]}
         rows={offBalance}
       />
       <Table
         title="Lịch sử tra cứu"
         columns={[
-          ['date', 'Ngày'],
-          ['institution', 'Đơn vị tra cứu'],
+          { key: 'date', label: 'Ngày', kind: 'date' },
+          { key: 'institution', label: 'Đơn vị tra cứu' },
         ]}
         rows={inquiries}
       />
@@ -130,38 +390,40 @@ export function T24Body({ result }: { result: unknown }) {
     pick(summary, 'total_balance') ?? accounts.reduce((s, a) => s + (Number(a.balance) || 0), 0)
   const transactions = accounts.flatMap((a) => asArray(a.transactions))
   const collaterals = asArray(pick(root, 'collaterals', 'collateral'))
+
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2">
-        <StatCard label="Tổng số dư CASA" value={money(totalBalance)} />
-        <StatCard label="Doanh số ghi Có 12 tháng" value={money(pick(summary, 'credit_turnover_12m'))} />
-        <StatCard label="Số ngày quá hạn" value={text(pick(summary, 'overdue_days'))} />
+    <div className="space-y-5">
+      <MetricStrip>
+        <StatCard label="Tổng số dư CASA" value={money(totalBalance)} emphasize />
+        <StatCard label="Doanh số ghi Có 12T" value={money(pick(summary, 'credit_turnover_12m'))} />
+        <StatCard label="Số ngày quá hạn" value={<OverdueValue value={pick(summary, 'overdue_days')} />} />
         <StatCard label="Số tài khoản" value={accounts.length} />
-      </div>
+      </MetricStrip>
+
       <Table
         title="Tài khoản / Hạn mức & dư nợ nội bộ"
         columns={[
-          ['account_no', 'Số tài khoản'],
-          ['currency', 'Tiền tệ'],
-          ['balance', 'Số dư'],
+          { key: 'account_no', label: 'Số tài khoản', kind: 'mono' },
+          { key: 'currency', label: 'Tiền tệ', align: 'center' },
+          { key: 'balance', label: 'Số dư', align: 'right', kind: 'money' },
         ]}
         rows={accounts}
       />
       <Table
         title="Danh mục TSBĐ"
         columns={[
-          ['description', 'Tài sản'],
-          ['value', 'Giá trị'],
+          { key: 'description', label: 'Tài sản' },
+          { key: 'value', label: 'Giá trị', align: 'right', kind: 'money' },
         ]}
         rows={collaterals}
       />
       <Table
         title="Sao kê giao dịch"
         columns={[
-          ['date', 'Ngày'],
-          ['direction', 'CREDIT/DEBIT'],
-          ['amount', 'Số tiền'],
-          ['description', 'Diễn giải'],
+          { key: 'date', label: 'Ngày', kind: 'date' },
+          { key: 'direction', label: 'Loại', align: 'center', kind: 'direction' },
+          { key: 'description', label: 'Diễn giải' },
+          { key: 'amount', label: 'Số tiền', align: 'right', kind: 'money' },
         ]}
         rows={transactions}
       />
@@ -202,12 +464,12 @@ export function ExternalRecordViewer({
   const isCic = record?.system_code === 'CIC'
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
-      <div className="flex items-center gap-2 border-b border-line bg-surface-elevated px-3 py-2">
+    <div className="@container flex h-full min-h-0 flex-col bg-surface-elevated">
+      <div className="flex items-center gap-2 border-b border-silver-light px-4 py-2.5">
         <button
           type="button"
           onClick={onBackToSearch}
-          className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-body hover:bg-surface"
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-body transition-colors hover:bg-surface"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Tra cứu nguồn
         </button>
@@ -218,34 +480,31 @@ export function ExternalRecordViewer({
           type="button"
           onClick={onClose}
           aria-label="Đóng"
-          className="rounded-md p-1 text-muted hover:bg-surface hover:text-heading"
+          className="rounded-lg p-1 text-muted transition-colors hover:bg-surface hover:text-heading"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
+      <div className="min-h-0 flex-1 space-y-5 overflow-auto p-4">
         {loading && <p className="py-10 text-center text-sm text-muted">Đang tải…</p>}
         {error && (
-          <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
             {error}
           </p>
         )}
         {record && (
           <>
-            <div className="grid grid-cols-2 gap-2">
-              <StatCard label="Hệ thống" value={record.system_code} />
-              <StatCard label="Mã tra cứu" value={record.lookup_key} />
-              <StatCard label="Thời điểm truy vấn" value={new Date(record.queried_at).toLocaleString('vi-VN')} />
-              <StatCard label="Trạng thái" value={text(record.response_status)} />
-              <StatCard
-                label="Nguồn gọi"
-                value={record.initiated_by === 'AI_AGENT' ? 'AI Agent' : 'Chuyên viên'}
-              />
-              {(record.start_date || record.end_date) && (
-                <StatCard label="Khoảng ngày" value={`${text(record.start_date)} → ${text(record.end_date)}`} />
-              )}
-            </div>
+            <ExternalMetaBar
+              status={record.response_status}
+              queriedAt={record.queried_at}
+              lookupKey={record.lookup_key}
+              badge={record.initiated_by === 'AI_AGENT' ? 'AI Agent' : 'Chuyên viên'}
+              startDate={record.start_date}
+              endDate={record.end_date}
+              showRaw={showRaw}
+              onToggleRaw={() => setShowRaw((v) => !v)}
+            />
 
             {result !== null && result !== undefined ? (
               isCic ? (
@@ -257,15 +516,8 @@ export function ExternalRecordViewer({
               <p className="text-sm text-muted">Bản ghi không có dữ liệu phản hồi.</p>
             )}
 
-            <button
-              type="button"
-              onClick={() => setShowRaw((v) => !v)}
-              className="rounded-md border border-line px-2 py-1 text-xs text-body hover:bg-surface-elevated"
-            >
-              {showRaw ? 'Ẩn Raw JSON Payload' : 'Xem Raw JSON Payload'}
-            </button>
             {showRaw && (
-              <pre className="max-h-96 overflow-auto rounded-md border border-line bg-surface-elevated p-2 text-[11px] text-body">
+              <pre className="max-h-96 overflow-auto rounded-xl border border-silver-light bg-surface p-3 font-mono text-[11px] leading-relaxed text-body">
                 {JSON.stringify(result, null, 2)}
               </pre>
             )}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import subprocess
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ from typing import Any
 import asyncpg
 import httpx
 
-from evals import RUBRIC_VERSION, __version__
+from evals import RUBRIC_VERSION, SCORER_VERSION, __version__
 from evals.collect import (
     enrich_trace_from_db,
     enrich_trace_from_langfuse,
@@ -21,6 +22,82 @@ from evals.collect import (
 )
 from evals.config import EvalSettings
 from evals.schemas import GoldenDataset, GoldenQuestion, TraceRecord
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+# D6: thinking models need room; below this the run is not comparable with the plan.
+MIN_MAX_TOKENS = 4096
+TOKEN_REFRESH_SECONDS = 25 * 60
+PROMPTS_FILE = REPO_ROOT / "backend" / "app" / "modules" / "investigation" / "agent" / "prompts.py"
+
+
+def _git(*args: str) -> str | None:
+    try:
+        return subprocess.check_output(["git", *args], stderr=subprocess.DEVNULL, text=True, cwd=REPO_ROOT).strip()
+    except Exception:
+        return None
+
+
+def _sha256_file(path: Path) -> str | None:
+    import hashlib
+
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def _system_prompt_sha256() -> str | None:
+    """Hash of the agent SYSTEM_PROMPT text (read-only import of backend code; falls back to the prompts file)."""
+    import hashlib
+    import sys
+
+    try:
+        backend = str(REPO_ROOT / "backend")
+        if backend not in sys.path:
+            sys.path.insert(0, backend)
+        from app.modules.investigation.agent.prompts import SYSTEM_PROMPT  # type: ignore[import-not-found]
+
+        return hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()
+    except Exception:
+        return _sha256_file(PROMPTS_FILE)
+
+
+async def fetch_openrouter_pricing(client: httpx.AsyncClient, base_url: str, models: list[str]) -> dict[str, Any]:
+    """USD per 1M tokens for `models` from the public OpenRouter `/models` listing, recorded into the manifest.
+
+    Returns {"source", "fetched_at", "models": {model: {...}}}; models that cannot be priced are omitted
+    (cost then stays N/A rather than guessed). Override with env EVAL_PRICE_PROMPT_PER_MTOK /
+    EVAL_PRICE_COMPLETION_PER_MTOK for a self-hosted model.
+    """
+    import os
+
+    out: dict[str, Any] = {"source": None, "fetched_at": datetime.now(UTC).isoformat(), "models": {}}
+    env_in, env_out = os.getenv("EVAL_PRICE_PROMPT_PER_MTOK"), os.getenv("EVAL_PRICE_COMPLETION_PER_MTOK")
+    if env_in and env_out:
+        out["source"] = "env"
+        for m in models:
+            out["models"][m] = {"prompt_per_mtok": float(env_in), "completion_per_mtok": float(env_out)}
+        return out
+    try:
+        resp = await client.get(f"{base_url.rstrip('/')}/models", timeout=20.0)
+        resp.raise_for_status()
+        out["source"] = f"{base_url.rstrip('/')}/models"
+        listing = {m.get("id"): m.get("pricing") or {} for m in resp.json().get("data", [])}
+        for m in models:
+            pr = listing.get(m)
+            if not pr or pr.get("prompt") is None or pr.get("completion") is None:
+                continue
+            entry: dict[str, Any] = {
+                "prompt_per_mtok": float(pr["prompt"]) * 1e6,
+                "completion_per_mtok": float(pr["completion"]) * 1e6,
+            }
+            if pr.get("input_cache_read") not in (None, "", "0"):
+                entry["cached_prompt_per_mtok"] = float(pr["input_cache_read"]) * 1e6
+            out["models"][m] = entry
+    except Exception as exc:
+        out["error"] = f"{type(exc).__name__}: {exc}"
+    return out
 
 
 def _get_git_commit() -> str:
@@ -167,6 +244,12 @@ async def run_evaluation_suite(
         "rubric_version": RUBRIC_VERSION,
         "dataset_version": dataset.dataset_version,
         "git_commit": _get_git_commit(),
+        "git_commit_full": _git("rev-parse", "HEAD"),
+        "git_dirty": bool(_git("status", "--porcelain", "--", "backend", "evals/golden/golden_set.json")),
+        "system_prompt_sha256": _system_prompt_sha256(),
+        "system_prompt_source": str(PROMPTS_FILE.relative_to(REPO_ROOT)),
+        "golden_sha256": _sha256_file(settings.golden_path),
+        "scorer_version": SCORER_VERSION,
         "created_at": datetime.now(UTC).isoformat(),
         "workspace_id": dataset.workspace_ref.workspace_id,
         "company_name": dataset.workspace_ref.company_name,
@@ -176,6 +259,18 @@ async def run_evaluation_suite(
         "question_ids": [q.id for q in questions],
         "total_planned_runs": len(questions) * repeats,
     }
+    mt = settings.llm_max_tokens
+    if mt < MIN_MAX_TOKENS:
+        manifest["warnings"] = [f"max_tokens={mt} < {MIN_MAX_TOKENS} (D6): thinking/long answers may be truncated"]
+        print(f"[WARN] LLM_MAX_TOKENS={mt} < {MIN_MAX_TOKENS} (decision D6). Set it in the backend .env AND evals/.env before the real run.")
+    manifest["max_tokens_meets_d6"] = mt >= MIN_MAX_TOKENS
+    # Thinking mode is a backend setting; the manifest records what evals/.env says it is (must equal the backend's).
+    manifest["enable_thinking_explicit"] = settings.llm_enable_thinking is not None
+    try:
+        async with httpx.AsyncClient() as pc:
+            manifest["pricing"] = await fetch_openrouter_pricing(pc, settings.llm_base_url, [settings.llm_model])
+    except Exception as exc:
+        manifest["pricing"] = {"error": f"{type(exc).__name__}: {exc}", "models": {}}
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
     db_conn: asyncpg.Connection | None = None
@@ -196,12 +291,24 @@ async def run_evaluation_suite(
                 settings.eval_password,
             )
             headers = {"Authorization": f"Bearer {token}"}
+            token_obtained_at = time.monotonic()
 
             total = len(questions) * repeats
             done = 0
             with traces_path.open("w", encoding="utf-8") as fh:
                 for q in questions:
                     for run_idx in range(repeats):
+                        # Access token lives ~60 min (backend access_token_expire_minutes); runs
+                        # are longer, so re-login periodically to avoid 401 mid-run.
+                        if time.monotonic() - token_obtained_at > TOKEN_REFRESH_SECONDS:
+                            token = await login_jwt(
+                                client,
+                                settings.eval_api_base_url,
+                                settings.eval_username,
+                                settings.eval_password,
+                            )
+                            headers = {"Authorization": f"Bearer {token}"}
+                            token_obtained_at = time.monotonic()
                         done += 1
                         print(f"[{done}/{total}] Running {q.id} (run {run_idx + 1}/{repeats})...")
                         trace = await run_single_question(
@@ -219,5 +326,22 @@ async def run_evaluation_suite(
     finally:
         if db_conn is not None:
             await db_conn.close()
+
+    # Providers that actually served the requests (only available when Langfuse metadata carries it).
+    try:
+        counts: dict[str, int] = {}
+        n_gen = 0
+        for line in traces_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            for g in json.loads(line).get("generations") or []:
+                n_gen += 1
+                key = g.get("provider") or "unknown"
+                counts[key] = counts.get(key, 0) + 1
+        manifest["providers_observed"] = counts
+        manifest["generations_total"] = n_gen
+        manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    except (OSError, json.JSONDecodeError):
+        pass
 
     return out_dir

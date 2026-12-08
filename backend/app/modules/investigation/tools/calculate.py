@@ -147,7 +147,11 @@ class CalculateTool(BaseTool):
         "Thực hiện mọi phép tính số học, tỷ lệ phần trăm, chênh lệch, hoặc công thức tài chính "
         "(vòng quay vốn lưu động, DSCR, hệ số thanh khoản, đòn bẩy, tăng trưởng...). "
         "Tuyệt đối không tự nhẩm số mà phải gọi tool này. "
-        "Mỗi lần gọi chỉ tính DUY NHẤT 1 biểu thức toán học thuần túy; cần tính nhiều chỉ tiêu thì gọi nhiều lần."
+        "Mỗi lần gọi chỉ tính DUY NHẤT 1 biểu thức toán học thuần túy; cần tính nhiều chỉ tiêu thì gọi nhiều lần. "
+        "Gọi sau khi đã tra cứu đủ số liệu gốc; tỷ lệ % thì nhân 100 trong biểu thức. "
+        "Ví dụ: formula_name='Tăng trưởng doanh thu 2025/2024', "
+        "expression='(dt_2025 - dt_2024) / dt_2024 * 100', "
+        "variables={'dt_2025': 3631039418696, 'dt_2024': 3592123456789}, unit='%', period='FY2025'."
     )
     parameters: dict[str, Any] = {
         "type": "object",

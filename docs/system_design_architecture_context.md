@@ -101,9 +101,10 @@ Hệ thống tuân thủ kiến trúc phân tầng lỏng (Relaxed Layered Archi
 3. `MAX_STEPS_EXCEEDED`: Nếu vượt quá ngân sách bước lặp/thời gian, dừng vòng lặp và chuyển sang tổng hợp trên dữ liệu hiện có.
 4. `SYNTHESIZING` $\rightarrow$ `VERIFYING`:
    * Tổng hợp lập luận và trích xuất các đối tượng `Evidence` + `Citation`.
-   * Chạy pipeline kiểm chứng (`runVerificationPipeline()`): kiểm tra tính hợp lệ của trích dẫn, đối chiếu số liệu, kiểm tra mâu thuẫn.
-   * Nếu chưa đạt và còn lượt thử (`retry available`) $\rightarrow$ Quay lại `PLANNING` để điều tra bổ sung.
-   * Nếu đạt (`validationPassed`) $\rightarrow$ Chuyển sang `COMPLETED` với `terminationReason` tương ứng (`GOAL_REACHED`, `INSUFFICIENT_EVIDENCE`, `MAX_STEPS_EXCEEDED`...). Nếu lỗi nghiêm trọng/hủy bỏ $\rightarrow$ `FAILED` hoặc `CANCELED`.
+   * Parser (`parse_agent_final_output`) loại citation không tồn tại trong bộ nhớ phiên và sửa `quote_snippet` lệch nguyên văn về đúng dòng của chunk.
+   * Bước kiểm chứng nhẹ (`verify_final_answer()` trong `agent/verifier.py`, phát SSE `phase="verifying"`): với mỗi câu có `[n]`, kiểm tra số trong câu có trong **chính nguồn `[n]`** (hoặc kết quả `calculate`) (đánh số `[n]` dùng chung với parser). Câu không có `[n]` bị bỏ qua. Bước này **chỉ quan sát** (ghi `state.verification` + log), không gọi LLM, không chặn/sửa câu trả lời, không có vòng quay lại `PLANNING`.
+   * Chưa làm (hướng phát triển): kiểm tra mâu thuẫn giữa các bằng chứng; số liệu từ CIC/T24 chỉ đối chiếu ở mức tồn tại bản ghi.
+   * Sau đó $\rightarrow$ `COMPLETED` với `terminationReason` tương ứng (`GOAL_REACHED`, `INSUFFICIENT_EVIDENCE`, `MAX_STEPS_EXCEEDED`...). Nếu lỗi nghiêm trọng/hủy bỏ $\rightarrow$ `FAILED` hoặc `CANCELED`.
 
 ### 4.3. Quy trình Nạp & Xử lý Tài liệu (Document Ingestion Pipeline)
 Áp dụng chung cho cả tài liệu hồ sơ vay (`SourceDocument` đồng bộ từ DMS) và tài liệu quy định (`KnowledgeDocumentVersion` do Admin tải lên):

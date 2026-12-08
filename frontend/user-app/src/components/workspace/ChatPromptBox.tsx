@@ -1,4 +1,4 @@
-import { ArrowUp, Loader2, Lock, Sparkles, Square } from 'lucide-react'
+import { ArrowUp, Loader2, Lock, Square } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 
 export interface ChatPromptBoxProps {
@@ -8,6 +8,8 @@ export interface ChatPromptBoxProps {
   placeholder: string
   autoFocus?: boolean
   focusTrigger?: unknown
+  /** Điền sẵn nội dung vào ô nhập mỗi khi `id` thay đổi (vd. trích đoạn từ Tổng quan) */
+  prefill?: { id: number; text: string } | null
   onSubmit?: (query: string) => void | Promise<void>
   onCancel?: () => void
 }
@@ -19,12 +21,26 @@ export function ChatPromptBox({
   placeholder,
   autoFocus = false,
   focusTrigger,
+  prefill = null,
   onSubmit,
   onCancel,
 }: ChatPromptBoxProps) {
   const [query, setQuery] = useState('')
   const [submittedNotice, setSubmittedNotice] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const [appliedPrefillId, setAppliedPrefillId] = useState<number | null>(null)
+  if (prefill && prefill.id !== appliedPrefillId) {
+    setAppliedPrefillId(prefill.id)
+    setQuery(prefill.text)
+  }
+
+  useEffect(() => {
+    const el = textareaRef.current
+    if (prefill && el) {
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    }
+  }, [prefill])
 
   const isInputBlocked = disabled || isSubmitting
 
@@ -33,6 +49,14 @@ export function ChatPromptBox({
       textareaRef.current.focus()
     }
   }, [isInputBlocked, autoFocus, focusTrigger])
+
+  // Tự động co giãn chiều cao ô nhập theo nội dung (tối đa 160px)
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`
+  }, [query])
 
   async function submitQuery() {
     if (isInputBlocked) return
@@ -69,20 +93,20 @@ export function ChatPromptBox({
   const canSend = !isInputBlocked && query.trim().length > 0
 
   return (
-    <div className="w-full space-y-2.5">
+    <div className="w-full space-y-2">
       <form
         onSubmit={handleFormSubmit}
-        className={`w-full rounded-3xl border transition-all ${disabled
+        className={`w-full rounded-2xl border transition-all ${disabled
           ? 'bg-surface/85 border-line/90 cursor-not-allowed shadow-2xs'
           : isSubmitting
-            ? 'bg-surface-elevated/90 border-line shadow-2xs'
-            : 'bg-surface-elevated border-line shadow-xs focus-within:border-brand/60 focus-within:shadow-sm'
+            ? 'bg-surface-elevated/95 border-line shadow-sm'
+            : 'bg-surface-elevated border-line/90 shadow-md shadow-brand/5 focus-within:border-brand/45 focus-within:shadow-lg focus-within:shadow-brand/8'
           }`}
       >
-        <div className="px-4 pt-3.5 pb-2.5 flex items-end gap-3">
+        <div className="px-4 py-3 flex items-end gap-3">
           <textarea
             ref={textareaRef}
-            rows={2}
+            rows={1}
             disabled={isInputBlocked}
             value={query}
             onChange={(e) => {
@@ -92,7 +116,7 @@ export function ChatPromptBox({
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             aria-label={placeholder}
-            className={`w-full resize-none bg-transparent text-sm leading-relaxed focus:outline-none ${disabled
+            className={`w-full min-h-[28px] max-h-40 resize-none bg-transparent text-[15px] leading-relaxed py-0.5 focus:outline-none ${disabled
               ? 'text-muted placeholder:text-muted/80 cursor-not-allowed'
               : isSubmitting
                 ? 'text-muted placeholder:text-muted/80 cursor-wait'
@@ -106,7 +130,7 @@ export function ChatPromptBox({
               onClick={onCancel}
               title="Dừng phản hồi"
               aria-label="Dừng phản hồi"
-              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors bg-red-600 hover:bg-red-700 text-white cursor-pointer shadow-2xs"
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors bg-red-600 hover:bg-red-700 text-white cursor-pointer shadow-2xs"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
             </button>
@@ -122,9 +146,9 @@ export function ChatPromptBox({
                     : 'Gửi câu hỏi (Enter)'
               }
               aria-label="Gửi câu hỏi"
-              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${canSend
-                ? 'bg-brand hover:bg-brand-hover text-brand-foreground cursor-pointer'
-                : 'bg-platinum text-muted cursor-not-allowed'
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${canSend
+                ? 'bg-brand hover:bg-brand-hover text-brand-foreground cursor-pointer shadow-2xs'
+                : 'bg-platinum/80 text-muted cursor-not-allowed'
                 }`}
             >
               {disabled ? (
@@ -138,39 +162,37 @@ export function ChatPromptBox({
           )}
         </div>
 
-        <div className="px-4 pb-2.5 flex items-center justify-between gap-2 text-[11px] text-muted">
-          <span className="inline-flex items-center gap-1.5 min-w-0">
-            {disabled ? (
-              <>
-                <Lock className="w-3 h-3 text-muted shrink-0" />
-                <span className="truncate">
-                  Vui lòng chọn một Workspace ở thanh bên trái để bắt đầu trò chuyện...
-                </span>
-              </>
-            ) : isSubmitting ? (
-              <>
-                <Loader2 className="w-3 h-3 animate-spin text-accent shrink-0" />
-                <span className="truncate">
-                  {statusText || 'Đang gửi câu hỏi và khởi tạo phản hồi...'}
-                </span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-3 h-3 text-accent shrink-0" />
-              </>
-            )}
-          </span>
+        {(disabled || isSubmitting) && (
+          <div className="px-4 pb-2.5 pt-0.5 flex items-center justify-between gap-2 text-xs text-muted border-t border-line/40">
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              {disabled ? (
+                <>
+                  <Lock className="w-3 h-3 text-muted shrink-0" />
+                  <span className="truncate">
+                    Vui lòng chọn một Workspace ở thanh bên trái để bắt đầu trò chuyện...
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Loader2 className="w-3 h-3 animate-spin text-accent shrink-0" />
+                  <span className="truncate">
+                    {statusText || 'Đang gửi câu hỏi và khởi tạo phản hồi...'}
+                  </span>
+                </>
+              )}
+            </span>
 
-          {isSubmitting && onCancel && (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="text-[11px] font-medium text-red-600 hover:text-red-700 hover:underline shrink-0 cursor-pointer"
-            >
-              Dừng phản hồi
-            </button>
-          )}
-        </div>
+            {isSubmitting && onCancel && (
+              <button
+                type="button"
+                onClick={onCancel}
+                className="text-xs font-medium text-red-600 hover:text-red-700 hover:underline shrink-0 cursor-pointer"
+              >
+                Dừng phản hồi
+              </button>
+            )}
+          </div>
+        )}
       </form>
 
       {submittedNotice && !disabled && (

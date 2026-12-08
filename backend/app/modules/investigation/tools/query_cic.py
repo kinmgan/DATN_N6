@@ -10,7 +10,6 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ExternalSourceError
 from app.infrastructure.database import session_scope
 from app.infrastructure.external import ExternalGateway, get_external_gateway
 from app.modules.credit.models import Company, CreditApplication
@@ -141,24 +140,15 @@ class QueryCicTool(BaseTool):
                 )
 
             lookup_tax_code = company_tax_code
-            gateway = self._get_gateway()
+            service = ExternalQueryService(session, gateway=self._get_gateway())
 
             try:
-                report = await gateway.cic.get_credit_report(lookup_tax_code)
-            except (ExternalSourceError, Exception) as exc:
-                error_payload = {"error": str(exc), "tax_code": lookup_tax_code}
-                if self.run_id is not None:
-                    try:
-                        await ExternalQueryService(session, gateway=gateway).record_query(
-                            workspace_id=self.workspace_id,
-                            system_code="CIC",
-                            lookup_key=lookup_tax_code,
-                            run_id=self.run_id,
-                            response_result=error_payload,
-                            response_status="FAILED",
-                        )
-                    except Exception:
-                        pass
+                result = await service.get_or_fetch_cic_for_agent(
+                    workspace_id=self.workspace_id,
+                    lookup_tax_code=lookup_tax_code,
+                    run_id=self.run_id,
+                )
+            except Exception as exc:  # noqa: BLE001 - mọi lỗi Gateway/DB đều trả về cho LLM dạng lỗi tool
                 return ToolResult(
                     content={
                         "error": f"Không thể truy vấn hệ thống CIC: {exc}",
@@ -168,25 +158,8 @@ class QueryCicTool(BaseTool):
                     is_error=True,
                 )
 
-            if report is not None:
-                payload: dict[str, Any] = report.model_dump(mode="json")
-            else:
-                payload = {"found": False, "tax_code": lookup_tax_code}
-
-            record_id: uuid.UUID
-            if self.run_id is not None:
-                record = await ExternalQueryService(session, gateway=gateway).record_query(
-                    workspace_id=self.workspace_id,
-                    system_code="CIC",
-                    lookup_key=lookup_tax_code,
-                    run_id=self.run_id,
-                    response_result=payload,
-                    response_status="SUCCESS",
-                )
-                record_id = record.record_id or uuid.uuid4()
-            else:
-                record_id = uuid.uuid4()
-
+            payload = result.payload
+            record_id = result.record_id
             summary_quote = _build_cic_summary_quote(lookup_tax_code, payload)
             sources = [
                 {
@@ -195,7 +168,7 @@ class QueryCicTool(BaseTool):
                     "system_code": "CIC",
                     "lookup_key": lookup_tax_code,
                     "summary_quote": summary_quote,
-                    "response_status": "SUCCESS",
+                    "response_status": result.response_status,
                 }
             ]
 
@@ -205,6 +178,8 @@ class QueryCicTool(BaseTool):
                     "system_code": "CIC",
                     "tax_code": lookup_tax_code,
                     "company_name": company.company_name,
+                    "is_cached": result.is_cached,
+                    "queried_at": result.queried_at.isoformat(),
                     "report": payload,
                 },
                 sources=sources,

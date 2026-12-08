@@ -14,6 +14,7 @@ from app.modules.external_query.dtos.external_query import (
     ExternalQueryRecordDetailOut,
     T24DirectQueryRequest,
     WorkspaceExternalContextOut,
+    WorkspaceLatestExternalQueriesOut,
 )
 from app.modules.external_query.services.external_query_service import ExternalQueryService
 from app.modules.identity.models import User
@@ -30,6 +31,15 @@ async def get_external_query_context(
     return await ExternalQueryService(session).get_workspace_context(ws.workspace_id)
 
 
+@router.get("/latest", response_model=WorkspaceLatestExternalQueriesOut)
+async def get_latest_external_queries(
+    ws: Workspace = Depends(require_workspace_access),
+    session: AsyncSession = Depends(get_session),
+):
+    """Snapshot CIC/T24 mới nhất của hồ sơ (không gọi nguồn ngoài). Khai báo trước `/{record_id}`."""
+    return await ExternalQueryService(session).get_latest_workspace_snapshots(ws.workspace_id)
+
+
 @router.post("/cic", response_model=DirectCicQueryOut)
 async def query_cic_direct(
     body: CicDirectQueryRequest,
@@ -41,6 +51,7 @@ async def query_cic_direct(
         workspace_id=ws.workspace_id,
         user_id=user.user_id,
         requested_tax_code=body.tax_code,
+        force_refresh=body.force_refresh,
     )
 
 
@@ -57,6 +68,7 @@ async def query_t24_direct(
         requested_cif=body.cif_code,
         start_date=body.start_date,
         end_date=body.end_date,
+        force_refresh=body.force_refresh,
     )
 
 

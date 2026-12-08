@@ -30,6 +30,50 @@ export function buildNumberedCitations(
   return Array.from(seen.values())
 }
 
+/** Bảng tra cứu UUID (chunk_id / external_query_record_id chữ thường) -> NumberedCitation */
+export function buildCitationIdMap(
+  numbered: NumberedCitation[],
+): Map<string, NumberedCitation> {
+  const byId = new Map<string, NumberedCitation>()
+  for (const item of numbered) {
+    const rawId =
+      item.citation.source_type === 'EXTERNAL_RECORD'
+        ? item.citation.external_query_record_id
+        : item.citation.chunk_id
+    if (rawId) {
+      byId.set(rawId.toLowerCase(), item)
+    }
+  }
+  return byId
+}
+
+/** Nhãn ngắn gọn để hiển thị chip trích dẫn inline trong câu trả lời */
+export function getInlineCitationParts(citation: EnrichedCitationOut): {
+  title: string
+  pageSuffix: string | null
+} {
+  if (citation.source_type === 'EXTERNAL_RECORD') {
+    return {
+      title: citation.system_code ?? 'EXTERNAL',
+      pageSuffix: null,
+    }
+  }
+  return {
+    title: citation.doc_title ?? 'Tài liệu',
+    pageSuffix: citation.page_number ? `Tr.${citation.page_number}` : null,
+  }
+}
+
+/** Tooltip đầy đủ (tên tài liệu / nguồn ngoài + trích dẫn nguyên văn) khi hover chip inline */
+export function formatCitationTooltip(citation: EnrichedCitationOut): string {
+  const header =
+    citation.source_type === 'EXTERNAL_RECORD'
+      ? `${citation.system_code ?? 'EXTERNAL'}${citation.lookup_key ? ` (${citation.lookup_key})` : ''}`
+      : `${citation.doc_title ?? 'Tài liệu'}${citation.page_number ? ` · Trang ${citation.page_number}` : ''}`
+  const snippet = citation.quote_snippet?.trim()
+  return snippet ? `${header}\n“${snippet}”` : header
+}
+
 export function citationToSidePanelTarget(
   citation: EnrichedCitationOut,
 ): SidePanelTarget | null {

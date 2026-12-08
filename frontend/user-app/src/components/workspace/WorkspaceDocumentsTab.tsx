@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { FileText, Search } from 'lucide-react'
+import {
+  AlertCircle,
+  ArrowUpRight,
+  BookOpen,
+  ChevronRight,
+  FileText,
+  Loader2,
+  Search,
+  X,
+} from 'lucide-react'
 import type {
+  DocumentProcessingStatus,
   DocumentScope,
   WorkspaceDocumentItemOut,
   WorkspaceDocumentListResponse,
@@ -30,7 +40,7 @@ type ScopeFilter = 'all' | 'workspace' | 'knowledge'
 
 const SCOPE_PILLS: Array<{ value: ScopeFilter; label: string }> = [
   { value: 'all', label: 'Tất cả' },
-  { value: 'workspace', label: 'Hồ sơ vay DMS' },
+  { value: 'workspace', label: 'Hồ sơ vay' },
   { value: 'knowledge', label: 'Quy định nội bộ' },
 ]
 
@@ -40,14 +50,58 @@ function scopeLabel(scope: DocumentScope): string {
   return scope === 'WORKSPACE' ? 'Hồ sơ vay' : 'Quy định'
 }
 
+function formatDocumentType(docType?: string | null): string | null {
+  if (!docType) return null
+  const trimmed = docType.trim()
+  if (!trimmed) return null
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
+}
+
 function ScopeBadge({ scope }: { scope: DocumentScope }) {
   const cls =
     scope === 'WORKSPACE'
-      ? 'bg-blue-50 text-blue-700 border-blue-200'
-      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      ? 'bg-blue-50/90 text-blue-700 border-blue-200/80'
+      : 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80'
   return (
     <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${cls}`}>
       {scopeLabel(scope)}
+    </span>
+  )
+}
+
+function StatusBadge({ status }: { status?: DocumentProcessingStatus | null }) {
+  if (!status || status === 'INDEXED') return null
+
+  if (status === 'FAILED') {
+    return (
+      <span
+        title="Hệ thống chưa bóc tách được nội dung tài liệu này"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-200/80 bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700"
+      >
+        <AlertCircle className="h-3 w-3 shrink-0" />
+        Lỗi đọc file
+      </span>
+    )
+  }
+
+  if (status === 'TEXT_EXTRACTED') {
+    return (
+      <span
+        title="Tài liệu đang được chuẩn bị để tra cứu"
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700"
+      >
+        <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+        Đang xử lý
+      </span>
+    )
+  }
+
+  return (
+    <span
+      title="Tài liệu đang chờ hệ thống xử lý"
+      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700"
+    >
+      Chờ xử lý
     </span>
   )
 }
@@ -66,7 +120,7 @@ function highlight(textValue: string, query: string): ReactNode {
   const lower = terms.map((t) => t.toLowerCase())
   return textValue.split(re).map((part, i) =>
     lower.includes(part.toLowerCase()) ? (
-      <mark key={i} className="rounded-xs bg-amber-200 px-0.5 font-semibold text-heading">
+      <mark key={i} className="rounded-xs bg-amber-200/90 px-0.5 font-semibold text-heading">
         {part}
       </mark>
     ) : (
@@ -94,24 +148,51 @@ function DocumentRow({
   onOpen: (doc: WorkspaceDocumentItemOut) => void
 }) {
   const disabled = !doc.content_id
+  const isWorkspace = doc.source_scope === 'WORKSPACE'
+  const metaText = [
+    formatDocumentType(doc.document_type),
+    doc.page_count ? `${doc.page_count} trang` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const hasAlertStatus = Boolean(doc.status && doc.status !== 'INDEXED')
+
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={() => onOpen(doc)}
-      title={disabled ? 'Tài liệu chưa có nội dung để xem' : undefined}
-      className="flex w-full items-start gap-2 rounded-md border border-line bg-surface-elevated px-3 py-2 text-left hover:border-brand disabled:cursor-not-allowed disabled:opacity-60"
+      title={disabled ? 'Tài liệu chưa có nội dung để xem' : doc.doc_title}
+      className="group flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface/80 disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer"
     >
-      <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-heading">{doc.doc_title}</span>
-        <span className="block truncate text-[11px] text-muted">
-          {[doc.document_type, doc.page_count ? `${doc.page_count} trang` : null, doc.status]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
+      <span
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+          isWorkspace
+            ? 'bg-blue-50/90 text-blue-600'
+            : 'bg-emerald-50/90 text-emerald-600'
+        }`}
+      >
+        {isWorkspace ? (
+          <FileText className="h-4 w-4" />
+        ) : (
+          <BookOpen className="h-4 w-4" />
+        )}
       </span>
-      <ScopeBadge scope={doc.source_scope} />
+
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-medium leading-snug text-heading">
+          {doc.doc_title}
+        </span>
+        {metaText && (
+          <span className="mt-0.5 block truncate text-xs text-muted">{metaText}</span>
+        )}
+      </span>
+
+      {hasAlertStatus ? (
+        <StatusBadge status={doc.status} />
+      ) : !disabled ? (
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted/40 transition-all group-hover:translate-x-0.5 group-hover:text-body" />
+      ) : null}
     </button>
   )
 }
@@ -233,6 +314,17 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
   }
 
   const hasQuery = input.trim().length > 0
+  const workspaceCount = catalog?.workspace_documents.length ?? 0
+  const knowledgeCount = catalog?.knowledge_documents.length ?? 0
+  const totalCount = workspaceCount + knowledgeCount
+
+  const scopeCount = (value: ScopeFilter): number | null => {
+    if (!catalog) return null
+    if (value === 'workspace') return workspaceCount
+    if (value === 'knowledge') return knowledgeCount
+    return totalCount
+  }
+
   const showCatalog = (
     list: WorkspaceDocumentItemOut[],
     title: string,
@@ -241,16 +333,19 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
     if (scope !== 'all' && scope !== groupScope) return null
     const filtered = docId ? list.filter((d) => d.doc_id === docId) : list
     return (
-      <section>
-        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">
-          {title} ({filtered.length})
-        </h4>
+      <section className="py-2 first:pt-1">
+        <div className="mb-1 flex items-center justify-between px-3">
+          <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            {title}
+          </h4>
+          <span className="text-[11px] font-medium text-muted">{filtered.length}</span>
+        </div>
         {filtered.length === 0 ? (
-          <p className="rounded-md border border-dashed border-line px-3 py-2 text-xs text-muted">
+          <p className="mx-3 rounded-lg bg-surface/60 px-3 py-4 text-center text-xs text-muted">
             Không có tài liệu.
           </p>
         ) : (
-          <div className="space-y-1.5">
+          <div className="divide-y divide-line/60">
             {filtered.map((d) => (
               <DocumentRow key={`${d.source_scope}-${d.doc_id}`} doc={d} onOpen={openCatalogDoc} />
             ))}
@@ -261,12 +356,12 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="space-y-2 border-b border-line bg-surface-elevated p-3">
+    <div className="flex h-full min-h-0 flex-col bg-surface-elevated">
+      <div className="space-y-2.5 border-b border-line/80 px-3.5 py-3">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted/80" />
           <input
-            type="search"
+            type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -274,69 +369,107 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
             }}
             placeholder="Tìm từ khóa, số liệu trong tài liệu…"
             aria-label="Tìm kiếm tài liệu"
-            className="w-full rounded-md border border-line bg-surface py-2 pl-8 pr-3 text-sm text-body outline-none focus:border-brand"
+            className="w-full rounded-lg border border-line/80 bg-surface/70 py-2 pl-9 pr-8 text-sm text-body placeholder:text-muted/75 outline-none transition-colors focus:border-brand focus:bg-surface-elevated"
           />
-        </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Phạm vi tìm kiếm">
-          {SCOPE_PILLS.map((p) => (
+          {input && (
             <button
-              key={p.value}
               type="button"
-              aria-pressed={scope === p.value}
-              onClick={() => changeScope(p.value)}
-              className={`rounded-full border px-3 py-1 text-xs ${
-                scope === p.value
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-line bg-surface text-body hover:bg-surface-elevated'
-              }`}
+              onClick={() => setInput('')}
+              aria-label="Xóa từ khóa tìm kiếm"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted transition-colors hover:bg-surface hover:text-heading cursor-pointer"
             >
-              {scope === p.value && p.value === 'all' ? '● ' : ''}
-              {p.label}
+              <X className="h-3.5 w-3.5" />
             </button>
-          ))}
+          )}
         </div>
-        <select
-          value={docId}
-          onChange={(e) => setDocId(e.target.value)}
-          aria-label="Lọc theo tài liệu"
-          className="w-full rounded-md border border-line bg-surface px-2 py-1.5 text-xs text-body"
-        >
-          <option value="">Tất cả tài liệu</option>
-          {docOptions.map((d) => (
-            <option key={`${d.source_scope}-${d.doc_id}`} value={d.doc_id}>
-              [{scopeLabel(d.source_scope)}] {d.doc_title}
-            </option>
-          ))}
-        </select>
+
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Phạm vi tìm kiếm">
+          {SCOPE_PILLS.map((p) => {
+            const count = scopeCount(p.value)
+            const active = scope === p.value
+            return (
+              <button
+                key={p.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => changeScope(p.value)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-brand text-white'
+                    : 'bg-surface/80 text-body hover:bg-surface hover:text-heading'
+                }`}
+              >
+                <span>{p.label}</span>
+                {count !== null && (
+                  <span className={`text-[11px] ${active ? 'text-white/75' : 'text-muted'}`}>
+                    {count}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+
+        {(hasQuery || docId) && (
+          <select
+            value={docId}
+            onChange={(e) => setDocId(e.target.value)}
+            aria-label="Lọc theo tài liệu"
+            className="w-full rounded-lg border border-line/80 bg-surface/70 px-2.5 py-1.5 text-xs text-body outline-none transition-colors focus:border-brand focus:bg-surface-elevated"
+          >
+            <option value="">Tất cả tài liệu</option>
+            {docOptions.map((d) => (
+              <option key={`${d.source_scope}-${d.doc_id}`} value={d.doc_id}>
+                [{scopeLabel(d.source_scope)}] {d.doc_title}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
+      <div className="min-h-0 flex-1 overflow-auto">
         {!hasQuery && (
-          <>
-            {catalogLoading && <p className="py-8 text-center text-sm text-muted">Đang tải danh mục…</p>}
+          <div className="py-1.5">
+            {catalogLoading && (
+              <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Đang tải danh mục…</span>
+              </div>
+            )}
             {catalogError && (
-              <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <p
+                role="alert"
+                className="m-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              >
                 {catalogError}
               </p>
             )}
             {catalog && (
               <>
-                {showCatalog(catalog.workspace_documents, 'Tài liệu Hồ sơ vay (DMS)', 'workspace')}
+                {showCatalog(catalog.workspace_documents, 'Hồ sơ vay (DMS)', 'workspace')}
                 {showCatalog(
                   catalog.knowledge_documents,
-                  'Văn bản Quy định & Chính sách nội bộ',
+                  'Quy định & Chính sách nội bộ',
                   'knowledge',
                 )}
               </>
             )}
-          </>
+          </div>
         )}
 
         {hasQuery && (
-          <>
-            {searching && <p className="py-4 text-center text-sm text-muted">Đang tìm…</p>}
+          <div className="space-y-2.5 p-3.5">
+            {searching && (
+              <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Đang tìm kiếm…</span>
+              </div>
+            )}
             {searchError && (
-              <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <p
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              >
                 {searchError}
               </p>
             )}
@@ -346,19 +479,23 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
               </p>
             )}
             {response && !searching && response.results.length === 0 && (
-              <p className="py-8 text-center text-sm text-muted">Không tìm thấy kết quả phù hợp.</p>
+              <p className="py-10 text-center text-sm text-muted">
+                Không tìm thấy kết quả phù hợp.
+              </p>
             )}
             {response?.results.map((hit) => {
               const page = hit.page_number ?? 1
               return (
                 <article
                   key={hit.chunk_id}
-                  className="rounded-md border border-line bg-surface-elevated p-3"
+                  className="rounded-xl border border-line/80 bg-surface/40 p-3.5 transition-colors hover:border-line hover:bg-surface/70"
                 >
-                  <div className="mb-1 flex items-center gap-2">
-                    <p className="min-w-0 flex-1 truncate text-sm font-semibold text-heading">{hit.doc_title}</p>
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-heading">
+                      {hit.doc_title}
+                    </p>
                     <ScopeBadge scope={hit.source_scope} />
-                    <span className="shrink-0 rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] text-body">
+                    <span className="shrink-0 text-[11px] font-medium text-muted">
                       Trang {page}
                     </span>
                   </div>
@@ -368,14 +505,15 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
                   <button
                     type="button"
                     onClick={() => openHit(hit)}
-                    className="mt-2 rounded-md border border-brand px-2 py-1 text-xs font-medium text-brand hover:bg-brand hover:text-white"
+                    className="mt-2.5 inline-flex items-center gap-1 text-xs font-medium text-brand transition-opacity hover:underline cursor-pointer"
                   >
-                    Mở file gốc trang {page}
+                    <span>Mở file gốc trang {page}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
                   </button>
                 </article>
               )
             })}
-          </>
+          </div>
         )}
       </div>
     </div>
