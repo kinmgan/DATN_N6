@@ -274,6 +274,15 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
     () => [...(catalog?.workspace_documents ?? []), ...(catalog?.knowledge_documents ?? [])],
     [catalog],
   )
+  const reviewPagesByContentId = useMemo(() => {
+    const map = new Map<string, Set<number>>()
+    for (const doc of allDocs) {
+      if (doc.content_id && doc.ocr_summary?.review_pages?.length) {
+        map.set(doc.content_id, new Set(doc.ocr_summary.review_pages))
+      }
+    }
+    return map
+  }, [allDocs])
   const docOptions = useMemo(
     () =>
       allDocs.filter((d) => {
@@ -527,12 +536,15 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
             )}
             {response?.results.map((hit) => {
               const page = hit.page_number ?? 1
+              const pageNeedsReview =
+                hit.page_number != null &&
+                (reviewPagesByContentId.get(hit.content_id)?.has(hit.page_number) ?? false)
               return (
                 <article
                   key={hit.chunk_id}
                   className="rounded-xl border border-line/80 bg-surface/40 p-3.5 transition-colors hover:border-line hover:bg-surface/70"
                 >
-                  <div className="mb-1.5 flex items-center gap-2">
+                  <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                     <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-heading">
                       {hit.doc_title}
                     </p>
@@ -540,6 +552,15 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
                     <span className="shrink-0 text-[11px] font-medium text-muted">
                       Trang {page}
                     </span>
+                    {pageNeedsReview && (
+                      <span
+                        title="Trang này có chỉ số OCR cần kiểm tra lại khi đối chiếu"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700"
+                      >
+                        <AlertTriangle className="h-3 w-3 shrink-0" />
+                        Trang cần kiểm tra
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs leading-relaxed text-body">
                     {highlight(snippet(hit.chunk_text, response.query), response.query)}
