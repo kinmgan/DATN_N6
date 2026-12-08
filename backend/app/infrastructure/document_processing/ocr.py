@@ -46,7 +46,7 @@ from app.infrastructure.document_processing.table_parser import (
 
 logger = logging.getLogger(__name__)
 
-RAW_SCHEMA_VERSION = "1.0"
+RAW_SCHEMA_VERSION = "1.1"
 ProgressCallback = Callable[[int, int], None]
 
 _CJK_AND_NOISE_RE = re.compile(
@@ -128,6 +128,37 @@ class OcrPage:
     height: float | None = None
     extraction: str = "text_layer"  # "text_layer" | "ocr" | "plain" | "skipped"
     warnings: list[str] = field(default_factory=list)
+    # Các số liệu OCR dưới đây chỉ có ý nghĩa khi `extraction == "ocr"`.
+    rotation_applied: int = 0  # góc đã tự xoay theo chiều kim đồng hồ: 0 | 90 | 270
+    confidence: float | None = None  # trung bình điểm khối, trọng số theo số ký tự
+    kept_lines: int | None = None
+    dropped_lines: int | None = None  # dòng bị bỏ vì điểm dưới `min_confidence`
+    needs_review: bool = False
+    review_reasons: list[str] = field(default_factory=list)
+
+
+def _weighted_confidence(items: Sequence[tuple[float | None, int]]) -> float | None:
+    """Trung bình điểm theo trọng số số ký tự; bỏ phần tử không có điểm."""
+    scored = [(conf, weight) for conf, weight in items if conf is not None and weight > 0]
+    total = sum(weight for _, weight in scored)
+    if not total:
+        return None
+    return round(sum(conf * weight for conf, weight in scored) / total, 4)
+
+
+def evaluate_page_review(page: OcrPage, *, conf_threshold: float, dropped_ratio: float) -> list[str]:
+    """Lý do một trang "Cần kiểm tra". Bằng đúng ngưỡng thì chưa tính là kém."""
+    reasons: list[str] = []
+    if page.extraction == "ocr" and page.confidence is not None and page.confidence < conf_threshold:
+        reasons.append("LOW_CONFIDENCE")
+    total_lines = (page.kept_lines or 0) + (page.dropped_lines or 0)
+    if total_lines and (page.dropped_lines or 0) / total_lines > dropped_ratio:
+        reasons.append("MANY_DROPPED_LINES")
+    if page.extraction == "skipped":
+        reasons.append("PAGE_SKIPPED")
+    if page.warnings:
+        reasons.append("OCR_WARNING")
+    return reasons
 
 
 @dataclass(slots=True)
@@ -159,6 +190,12 @@ class OcrResult:
                     "height": meta.height,
                     "extraction": meta.extraction,
                     "warnings": list(meta.warnings),
+                    "rotation_applied": meta.rotation_applied,
+                    "confidence": meta.confidence,
+                    "kept_lines": meta.kept_lines,
+                    "dropped_lines": meta.dropped_lines,
+                    "needs_review": meta.needs_review,
+                    "review_reasons": list(meta.review_reasons),
                     "blocks": [_block_to_dict(b) for b in blocks],
                 }
             )
@@ -178,6 +215,16 @@ class OcrResult:
                 "tables": sum(1 for b in self.blocks if b.block_type == "table"),
                 "ocr_pages": sum(1 for p in self.pages if p.extraction == "ocr"),
                 "chars": sum(len(b.text) for b in self.blocks),
+                # Điểm tài liệu chỉ tính trên các trang OCR, trọng số theo số ký tự.
+                "confidence": _weighted_confidence(
+                    [
+                        (p.confidence, sum(len(b.text) for b in by_page.get(p.page_number, [])))
+                        for p in self.pages
+                        if p.extraction == "ocr"
+                    ]
+                ),
+                "rotated_pages": [p.page_number for p in self.pages if p.rotation_applied],
+                "review_pages": [p.page_number for p in self.pages if p.needs_review],
             },
             "pages": out_pages,
         }
@@ -503,6 +550,8 @@ class OcrOptions:
     max_ocr_pages: int = 300
     detect_tables: bool = True
     lang: str = "vi"
+    review_confidence_threshold: float = 0.80
+    review_dropped_ratio: float = 0.10
 
     @classmethod
     def from_settings(cls) -> OcrOptions:
@@ -515,7 +564,16 @@ class OcrOptions:
             max_ocr_pages=s.ocr_max_pages,
             detect_tables=s.ocr_detect_tables,
             lang=s.ocr_lang,
+            review_confidence_threshold=s.ocr_review_confidence_threshold,
+            review_dropped_ratio=s.ocr_review_dropped_ratio,
         )
+
+
+@dataclass(slots=True)
+class _OcrPageStats:
+    rotation: int = 0
+    kept_lines: int = 0
+    dropped_lines: int = 0
 
 
 class _PageBlock:
@@ -614,7 +672,7 @@ class _DocumentExtractor:
         image = PageImage(width=pix.width, height=pix.height, channels=pix.n, samples=bytes(pix.samples))
         return image, rect.width / max(1, pix.width), rect.height / max(1, pix.height)
 
-    def ocr_blocks(self, page: Any, *, native: bool = False) -> list[_PageBlock]:
+    def ocr_blocks(self, page: Any, *, native: bool = False) -> tuple[list[_PageBlock], _OcrPageStats]:
         if self.model is None:
             raise UnsupportedDocumentError("OCR đang tắt (OCR_ENGINE=none) - không đọc được trang ảnh/scan.")
         image, sx, sy = self.render(page, native=native)
@@ -634,11 +692,13 @@ class _DocumentExtractor:
             rot_sx, rot_sy = sx, sy
 
         lines: list[TextLine] = []
+        dropped = 0
         for ln in raw_lines:
             cleaned = _clean_ocr_text(ln.text, self.opts.lang)
             if not cleaned:
                 continue
             if ln.confidence is not None and ln.confidence < self.opts.min_confidence:
+                dropped += 1
                 continue
             lines.append(TextLine(cleaned, clamp_box(scale_box(ln.box, rot_sx, rot_sy), rot_w, rot_h), ln.confidence))
 
@@ -662,7 +722,7 @@ class _DocumentExtractor:
                     for cell in b.table.cells:
                         if cell.box is not None:
                             cell.box = unrotate_box(cell.box, angle_cw, w, h)
-        return blocks
+        return blocks, _OcrPageStats(rotation=angle_cw, kept_lines=len(lines), dropped_lines=dropped)
 
     # ---- document -------------------------------------------------------------
     def extract(
@@ -693,10 +753,16 @@ class _DocumentExtractor:
                     meta.warnings.append(f"Vượt giới hạn {self.opts.max_ocr_pages} trang OCR, bỏ qua OCR.")
                 else:
                     try:
-                        ocr_result = self.ocr_blocks(page, native=force_ocr)
+                        ocr_result, stats = self.ocr_blocks(page, native=force_ocr)
                         ocr_pages += 1
                         if sum(len(b.text) for b in ocr_result) >= n_chars:
                             page_blocks, source = ocr_result, "ocr"
+                            meta.rotation_applied = stats.rotation
+                            meta.kept_lines = stats.kept_lines
+                            meta.dropped_lines = stats.dropped_lines
+                            meta.confidence = _weighted_confidence(
+                                [(b.confidence, len(b.text)) for b in ocr_result]
+                            )
                     except (OcrEngineUnavailableError, OcrCancelledError, asyncio.CancelledError):
                         raise
                     except UnsupportedDocumentError as e:
@@ -708,6 +774,12 @@ class _DocumentExtractor:
                         logger.warning("ocr_page_failed", extra={"page": pno, "reason": reason})
 
             meta.extraction = source if page_blocks else "skipped"
+            meta.review_reasons = evaluate_page_review(
+                meta,
+                conf_threshold=self.opts.review_confidence_threshold,
+                dropped_ratio=self.opts.review_dropped_ratio,
+            )
+            meta.needs_review = bool(meta.review_reasons)
             for idx, b in enumerate(page_blocks):
                 blocks.append(
                     OcrBlock(

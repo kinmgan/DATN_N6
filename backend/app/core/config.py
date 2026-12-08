@@ -169,6 +169,8 @@ class Settings(BaseSettings):
     ocr_render_dpi: int = 200  # DPI khi dựng ảnh trang PDF để OCR (200 DPI tối ưu tốc độ/chất lượng)
     ocr_max_image_side: int = 4000  # giới hạn cạnh ảnh (px) đủ cho trang A4
     ocr_min_confidence: float = 0.50  # bỏ dòng OCR có độ tin cậy thấp hơn
+    ocr_review_confidence_threshold: float = 0.80  # trang OCR điểm thấp hơn -> "Cần kiểm tra"
+    ocr_review_dropped_ratio: float = 0.10  # tỉ lệ dòng bị bỏ cao hơn -> "Cần kiểm tra"
     ocr_min_text_chars_per_page: int = 50  # trang PDF ít chữ hơn ngưỡng -> coi là scan, chạy OCR
     ocr_max_pages: int = 300
     ocr_detect_tables: bool = True
