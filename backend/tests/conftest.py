@@ -101,7 +101,17 @@ async def session(migrated_db):
         names = (
             await c.execute(text("SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename <> 'alembic_version'"))
         ).scalars().all()
-        await c.execute(text("ALTER TABLE external_query_records DISABLE TRIGGER trg_eqr_no_truncate"))
+        no_truncate = (
+            await c.execute(
+                text(
+                    "SELECT c.relname, t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+                    "WHERE NOT t.tgisinternal AND t.tgname LIKE '%no_truncate'"
+                )
+            )
+        ).all()
+        for table, trigger in no_truncate:
+            await c.execute(text(f'ALTER TABLE "{table}" DISABLE TRIGGER "{trigger}"'))
         await c.execute(text("TRUNCATE " + ", ".join(names) + " CASCADE"))
-        await c.execute(text("ALTER TABLE external_query_records ENABLE TRIGGER trg_eqr_no_truncate"))
+        for table, trigger in no_truncate:
+            await c.execute(text(f'ALTER TABLE "{table}" ENABLE TRIGGER "{trigger}"'))
     await owner.dispose()
