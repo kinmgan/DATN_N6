@@ -138,6 +138,7 @@ async def test_ocr_page_api_returns_page_summary_and_enforces_access(
     assert body["available"] and body["media_kind"] == "pdf" and body["schema_version"] == "1.1"
     assert body["page_count"] == 2 and body["page"]["page_number"] == 2 and body["page"]["blocks"]
     assert body["review_confidence_threshold"] == 0.8
+    assert body["ocr_summary"]["review_pages"] == [1, 2]
     assert body["page"]["review_reasons"] == ["LOW_CONFIDENCE"]
     table = next(b for b in body["page"]["blocks"] if b["type"] == "table")
     assert (table["table"]["n_rows"], table["table"]["n_cols"]) == (3, 2)

@@ -958,6 +958,7 @@ class WorkspaceService:
             available=False,
             media_kind=_media_kind(doc_content.mime_type),
             review_confidence_threshold=get_settings().ocr_review_confidence_threshold,
+            ocr_summary=doc_content.ocr_summary,
         )
 
         ingestion = IngestionService(self.session, storage=self._get_storage())

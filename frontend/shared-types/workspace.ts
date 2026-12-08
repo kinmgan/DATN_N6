@@ -157,6 +157,7 @@ export interface WorkspaceDocumentOcrPageResponse {
   available: boolean
   media_kind: OcrMediaKind
   review_confidence_threshold: number
+  ocr_summary: OcrSummaryOut | null
   schema_version: string | null
   page_count: number | null
   page: OcrPageOut | null

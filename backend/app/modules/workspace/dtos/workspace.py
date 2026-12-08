@@ -165,6 +165,7 @@ class WorkspaceDocumentOcrPageResponse(BaseModel):
     available: bool  # False: tài liệu chưa có kết quả trích xuất chi tiết
     media_kind: OcrMediaKindLiteral  # "other" (Word/text) không có trang gốc để xem song song
     review_confidence_threshold: float  # khối có điểm thấp hơn thì giao diện đánh dấu
+    ocr_summary: OcrSummaryOut | None = None  # nhãn từng trang trong danh sách chọn trang
     schema_version: str | None = None
     page_count: int | None = None
     page: OcrPageOut | None = None
