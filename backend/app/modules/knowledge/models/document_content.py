@@ -22,6 +22,7 @@ class DocumentContent(Base):
     __table_args__ = (
         CheckConstraint("file_size_bytes >= 0", name="ck_document_contents_size"),
         CheckConstraint("page_count >= 0", name="ck_document_contents_pages"),
+        CheckConstraint("processing_version >= 0", name="ck_document_contents_processing_version"),
     )
 
     content_id: Mapped[uuid.UUID] = mapped_column(
@@ -42,6 +43,8 @@ class DocumentContent(Base):
         server_default=text("'PENDING'"),
     )
     text_ocr_uri: Mapped[str | None] = mapped_column(Text)  # MinIO, null đến khi trích xuất xong
+    # Số lần xử lý (OCR + chunk + embed) đã hoàn tất; tăng mỗi lần ingest lại, đưa vào fingerprint tổng quan.
+    processing_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
 
     chunks: Mapped[list[DocumentChunk]] = relationship(  # noqa: F821
         back_populates="content", lazy="raise", cascade="all, delete-orphan", passive_deletes=True

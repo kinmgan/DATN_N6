@@ -878,7 +878,7 @@ class WorkspaceService:
     async def _list_chunks_for_content(self, content_id: uuid.UUID) -> list[DocumentChunk]:
         stmt = (
             select(DocumentChunk)
-            .where(DocumentChunk.content_id == content_id)
+            .where(DocumentChunk.content_id == content_id, DocumentChunk.is_current())
             .order_by(
                 DocumentChunk.page_number.asc().nulls_last(),
                 DocumentChunk.paragraph_index.asc().nulls_last(),

@@ -381,6 +381,9 @@ CREATE TABLE public.document_chunks (
     embedding public.vector(1024),
     embedding_model character varying(100),
     embedding_dim integer,
+    processing_version integer DEFAULT 1 NOT NULL,
+    superseded_at timestamp with time zone,
+    CONSTRAINT ck_document_chunks_processing_version CHECK ((processing_version > 0)),
     CONSTRAINT document_chunks_check CHECK (((embedding IS NULL) OR (embedding_dim IS NULL) OR (public.vector_dims(embedding) = embedding_dim))),
     CONSTRAINT document_chunks_embedding_dim_check CHECK ((embedding_dim > 0)),
     CONSTRAINT document_chunks_page_number_check CHECK ((page_number > 0)),
@@ -405,6 +408,8 @@ CREATE TABLE public.document_contents (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     status public.document_processing_status DEFAULT 'PENDING'::public.document_processing_status NOT NULL,
     text_ocr_uri text,
+    processing_version integer DEFAULT 0 NOT NULL,
+    CONSTRAINT ck_document_contents_processing_version CHECK ((processing_version >= 0)),
     CONSTRAINT document_contents_file_size_bytes_check CHECK ((file_size_bytes >= 0)),
     CONSTRAINT document_contents_page_count_check CHECK ((page_count >= 0))
 );
@@ -984,6 +989,13 @@ CREATE INDEX idx_bookmarks_turn ON public.bookmarks USING btree (turn_id);
 --
 
 CREATE INDEX idx_chunks_content ON public.document_chunks USING btree (content_id);
+
+
+--
+-- Name: idx_chunks_current; Type: INDEX; Schema: public; Owner: credit
+--
+
+CREATE INDEX idx_chunks_current ON public.document_chunks USING btree (content_id, page_number, paragraph_index) WHERE (superseded_at IS NULL);
 
 
 --

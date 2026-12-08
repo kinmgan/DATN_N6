@@ -29,13 +29,21 @@ from app.modules.knowledge.repositories.knowledge_repository import (
 logger = logging.getLogger(__name__)
 
 
-def ocr_text_key(content_id: uuid.UUID) -> str:
-    """Bản text thuần (tương thích ngược, lưu ở `document_contents.text_ocr_uri`)."""
-    return f"ocr/{content_id}.txt"
+def ocr_text_key(content_id: uuid.UUID, version: int) -> str:
+    """Bản text thuần của lần xử lý `version` (lưu ở `document_contents.text_ocr_uri`)."""
+    return f"ocr/{content_id}/v{version}.txt"
 
 
-def ocr_raw_key(content_id: uuid.UUID) -> str:
-    """Bản raw text chuẩn hóa có tọa độ / bảng (JSON, xem `OcrResult.to_raw_document`)."""
+def ocr_raw_key(content_id: uuid.UUID, version: int) -> str:
+    """Bản raw text chuẩn hóa có tọa độ / bảng (JSON, xem `OcrResult.to_raw_document`) của lần xử lý `version`.
+
+    Mỗi lần chạy một file riêng, không ghi đè: chunk của lần trước (có thể đang được trích dẫn) vẫn khớp JSON của nó.
+    """
+    return f"ocr/{content_id}/v{version}.json"
+
+
+def legacy_ocr_raw_key(content_id: uuid.UUID) -> str:
+    """Tên file JSON trước migration 0007 (một file cho mọi lần chạy)."""
     return f"ocr/{content_id}.json"
 
 
@@ -43,7 +51,8 @@ class IngestionService:
     """Pipeline OCR -> chuẩn hóa raw text (JSON + tọa độ) -> chunk -> embed -> lưu `document_chunks`.
 
     Dùng chung cho tài liệu tri thức (văn bản pháp lý) và tài liệu hồ sơ doanh nghiệp vì cả hai cùng
-    trỏ tới `document_contents`. Idempotent (chạy lại an toàn).
+    trỏ tới `document_contents`. Chạy lại an toàn: mỗi lần xử lý là một phiên bản (`processing_version`) mới,
+    chunk cũ được đánh dấu `superseded_at` chứ không bị xóa.
     """
 
     def __init__(
@@ -83,6 +92,7 @@ class IngestionService:
             return n
 
         started = time.perf_counter()
+        version = content.processing_version + 1
         data = await self.storage.get_object(content.raw_storage_uri)
 
         # 1. OCR / trích xuất văn bản (CPU-bound -> engine tự chạy trong thread)
@@ -96,13 +106,14 @@ class IngestionService:
         raw_doc = result.to_raw_document()
         raw_doc["content_id"] = str(content_id)
         raw_doc["mime_type"] = content.mime_type
+        raw_doc["processing_version"] = version
         await self.storage.put_object(
-            ocr_raw_key(content_id),
+            ocr_raw_key(content_id, version),
             json.dumps(raw_doc, ensure_ascii=False).encode("utf-8"),
             "application/json; charset=utf-8",
         )
         text_uri = await self.storage.put_object(
-            ocr_text_key(content_id), result.full_text.encode("utf-8"), "text/plain; charset=utf-8"
+            ocr_text_key(content_id, version), result.full_text.encode("utf-8"), "text/plain; charset=utf-8"
         )
         content.page_count = result.page_count
         content.text_ocr_uri = text_uri
@@ -122,16 +133,19 @@ class IngestionService:
                 embedding=v,
                 embedding_model=self.embedder.model_name,
                 embedding_dim=len(v),
+                processing_version=version,
             )
             for p, v in zip(pieces, vectors, strict=True)
         ]
-        await self.chunks.replace_for_content(content_id, rows)
+        await self.chunks.supersede_and_insert(content_id, rows)
+        content.processing_version = version
         content.status = DocumentProcessingStatus.INDEXED
         await self.session.flush()
         logger.info(
             "ingest_done",
             extra={
                 "content_id": str(content_id),
+                "processing_version": version,
                 "engine": result.engine,
                 "pages": result.page_count,
                 "chunks": len(rows),
@@ -141,12 +155,21 @@ class IngestionService:
         )
         return len(rows)
 
-    async def load_raw_document(self, content_id: uuid.UUID) -> dict[str, Any] | None:
-        """Đọc lại raw text chuẩn hóa (phục vụ hiển thị trích dẫn / highlight). None nếu chưa trích xuất."""
-        key = ocr_raw_key(content_id)
-        if not await self.storage.exists(key):
-            return None
-        return json.loads((await self.storage.get_object(key)).decode("utf-8"))
+    async def load_raw_document(self, content_id: uuid.UUID, version: int | None = None) -> dict[str, Any] | None:
+        """Đọc lại raw text chuẩn hóa (phục vụ hiển thị trích dẫn / highlight). None nếu chưa trích xuất.
+
+        `version=None`: bản của lần xử lý hiện hành. Dữ liệu trước migration 0007 nằm ở tên file cũ.
+        """
+        if version is None:
+            content = await self.contents.get_or_raise(content_id)
+            version = content.processing_version
+        keys = [ocr_raw_key(content_id, version)] if version > 0 else []
+        if version <= 1:
+            keys.append(legacy_ocr_raw_key(content_id))
+        for key in keys:
+            if await self.storage.exists(key):
+                return json.loads((await self.storage.get_object(key)).decode("utf-8"))
+        return None
 
     async def mark_failed(self, content_id: uuid.UUID) -> None:
         """Gọi trong session MỚI sau khi ingest lỗi (transaction cũ đã rollback)."""
