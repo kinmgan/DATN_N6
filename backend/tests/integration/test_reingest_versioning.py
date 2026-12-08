@@ -6,6 +6,7 @@ Mục 7.4 của đặc tả OCR Hub: chunk được phiên bản hóa (`supersed
 from __future__ import annotations
 
 import hashlib
+import json
 
 import pytest
 from sqlalchemy import func, select
@@ -15,7 +16,13 @@ from app.modules.investigation.models import Citation, CitationReference, Eviden
 from app.modules.investigation.tools.hybrid_search import keyword_fallback_search
 from app.modules.knowledge.models import DocumentChunk
 from app.modules.knowledge.services.content_service import ContentService
-from app.modules.knowledge.services.ingestion_service import IngestionService, legacy_ocr_raw_key, ocr_raw_key
+from app.modules.knowledge.services.ingestion_service import (
+    IngestionService,
+    legacy_ocr_raw_key,
+    ocr_manifest_key,
+    ocr_page_key,
+    ocr_raw_key,
+)
 from app.modules.knowledge.services.knowledge_service import KnowledgeService
 from app.modules.overview.services.overview_service import compute_workspace_fingerprint
 from app.modules.workspace.models import SourceDocument, Workspace
@@ -121,18 +128,49 @@ async def test_ocr_json_is_kept_per_run(session):
     await svc.ingest(content.content_id)
     await session.commit()
 
-    assert await storage.exists(ocr_raw_key(content.content_id, 1))
-    assert await storage.exists(ocr_raw_key(content.content_id, 2))
-    assert (await svc.load_raw_document(content.content_id))["processing_version"] == 2
-    assert (await svc.load_raw_document(content.content_id, 1))["processing_version"] == 1
+    for version in (1, 2):
+        assert await storage.exists(ocr_manifest_key(content.content_id, version))
+        assert await storage.exists(ocr_page_key(content.content_id, version, 1))
+    assert (await svc.load_ocr_manifest(content.content_id))["processing_version"] == 2
+    assert (await svc.load_ocr_manifest(content.content_id, 1))["processing_version"] == 1
 
 
-async def test_load_raw_document_falls_back_to_legacy_key(session):
+async def test_ingest_writes_page_files_and_summary(session):
+    content, svc, _ = await _ingested_content(session)
+    await session.refresh(content)
+
+    assert content.ocr_summary == {
+        "confidence": None,
+        "page_count": 1,
+        "ocr_pages": 0,
+        "rotated_pages": [],
+        "review_pages": [],
+    }
+    manifest = await svc.load_ocr_manifest(content.content_id)
+    assert manifest["schema_version"] == "1.1" and "blocks" not in manifest["pages"][0]
+    page = await svc.load_ocr_page(content.content_id, 1)
+    assert page["page_number"] == 1 and page["blocks"]
+    assert await svc.load_ocr_page(content.content_id, 2) is None
+    assert await svc.load_ocr_page(content.content_id, 0) is None
+
+
+@pytest.mark.parametrize("key_of", [legacy_ocr_raw_key, lambda cid: ocr_raw_key(cid, 1)])
+async def test_reads_single_file_json_from_older_runs(session, key_of):
     content, svc, storage = await _ingested_content(session)
-    raw = await storage.get_object(ocr_raw_key(content.content_id, 1))
+    old = {
+        "schema_version": "1.0",
+        "page_count": 1,
+        "pages": [{"page_number": 1, "extraction": "ocr", "blocks": [{"text": "cu"}]}],
+    }
     storage.objects.clear()
-    await storage.put_object(legacy_ocr_raw_key(content.content_id), raw, "application/json")
-    assert (await svc.load_raw_document(content.content_id))["content_id"] == str(content.content_id)
+    assert await svc.load_ocr_manifest(content.content_id) is None
+    assert await svc.load_ocr_page(content.content_id, 1) is None
+
+    await storage.put_object(key_of(content.content_id), json.dumps(old).encode(), "application/json")
+    manifest = await svc.load_ocr_manifest(content.content_id)
+    assert manifest["schema_version"] == "1.0" and "blocks" not in manifest["pages"][0]
+    assert (await svc.load_ocr_page(content.content_id, 1))["blocks"] == [{"text": "cu"}]
+    assert await svc.load_ocr_page(content.content_id, 2) is None
 
 
 async def test_first_ingest_keeps_fingerprint_format(session):

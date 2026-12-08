@@ -34,17 +34,64 @@ def ocr_text_key(content_id: uuid.UUID, version: int) -> str:
     return f"ocr/{content_id}/v{version}.txt"
 
 
-def ocr_raw_key(content_id: uuid.UUID, version: int) -> str:
-    """Bản raw text chuẩn hóa có tọa độ / bảng (JSON, xem `OcrResult.to_raw_document`) của lần xử lý `version`.
+def ocr_manifest_key(content_id: uuid.UUID, version: int) -> str:
+    """Mục lục JSON của lần xử lý `version`: mọi thứ trong `OcrResult.to_raw_document` trừ `blocks` của trang.
 
-    Mỗi lần chạy một file riêng, không ghi đè: chunk của lần trước (có thể đang được trích dẫn) vẫn khớp JSON của nó.
+    Mỗi lần chạy một thư mục riêng, không ghi đè: chunk của lần trước (có thể đang được trích dẫn) vẫn khớp JSON.
     """
+    return f"ocr/{content_id}/v{version}/manifest.json"
+
+
+def ocr_page_key(content_id: uuid.UUID, version: int, page: int) -> str:
+    """Một trang đầy đủ kèm khối, bảng và tọa độ của lần xử lý `version`."""
+    return f"ocr/{content_id}/v{version}/pages/{page}.json"
+
+
+def ocr_raw_key(content_id: uuid.UUID, version: int) -> str:
+    """Tên file JSON một-file-mỗi-lần-chạy (trước khi tách theo trang). Chỉ còn dùng để đọc."""
     return f"ocr/{content_id}/v{version}.json"
 
 
 def legacy_ocr_raw_key(content_id: uuid.UUID) -> str:
     """Tên file JSON trước migration 0007 (một file cho mọi lần chạy)."""
     return f"ocr/{content_id}.json"
+
+
+_JSON_CONTENT_TYPE = "application/json; charset=utf-8"
+
+
+def _to_json_bytes(doc: dict[str, Any]) -> bytes:
+    return json.dumps(doc, ensure_ascii=False).encode("utf-8")
+
+
+def _to_manifest(raw_doc: dict[str, Any]) -> dict[str, Any]:
+    pages = [{k: v for k, v in page.items() if k != "blocks"} for page in raw_doc["pages"]]
+    return {**raw_doc, "pages": pages}
+
+
+async def write_ocr_pages(
+    storage: StorageClient, content_id: uuid.UUID, version: int, raw_doc: dict[str, Any]
+) -> None:
+    """Ghi từng trang rồi mới ghi manifest: có manifest nghĩa là đã ghi đủ trang."""
+    for page in raw_doc["pages"]:
+        await storage.put_object(
+            ocr_page_key(content_id, version, page["page_number"]), _to_json_bytes(page), _JSON_CONTENT_TYPE
+        )
+    await storage.put_object(
+        ocr_manifest_key(content_id, version), _to_json_bytes(_to_manifest(raw_doc)), _JSON_CONTENT_TYPE
+    )
+
+
+def build_ocr_summary(raw_doc: dict[str, Any]) -> dict[str, Any]:
+    """Giá trị cột `document_contents.ocr_summary`, tính từ JSON chuẩn hóa."""
+    stats = raw_doc["stats"]
+    return {
+        "confidence": stats["confidence"],
+        "page_count": raw_doc["page_count"],
+        "ocr_pages": stats["ocr_pages"],
+        "rotated_pages": stats["rotated_pages"],
+        "review_pages": stats["review_pages"],
+    }
 
 
 class IngestionService:
@@ -107,15 +154,12 @@ class IngestionService:
         raw_doc["content_id"] = str(content_id)
         raw_doc["mime_type"] = content.mime_type
         raw_doc["processing_version"] = version
-        await self.storage.put_object(
-            ocr_raw_key(content_id, version),
-            json.dumps(raw_doc, ensure_ascii=False).encode("utf-8"),
-            "application/json; charset=utf-8",
-        )
+        await write_ocr_pages(self.storage, content_id, version, raw_doc)
         text_uri = await self.storage.put_object(
             ocr_text_key(content_id, version), result.full_text.encode("utf-8"), "text/plain; charset=utf-8"
         )
         content.page_count = result.page_count
+        content.ocr_summary = build_ocr_summary(raw_doc)
         content.text_ocr_uri = text_uri
         content.status = DocumentProcessingStatus.TEXT_EXTRACTED
         await self.session.flush()
@@ -155,21 +199,55 @@ class IngestionService:
         )
         return len(rows)
 
-    async def load_raw_document(self, content_id: uuid.UUID, version: int | None = None) -> dict[str, Any] | None:
-        """Đọc lại raw text chuẩn hóa (phục vụ hiển thị trích dẫn / highlight). None nếu chưa trích xuất.
+    async def load_ocr_manifest(self, content_id: uuid.UUID, version: int | None = None) -> dict[str, Any] | None:
+        """Mục lục kết quả OCR (không kèm khối). None nếu chưa trích xuất.
 
-        `version=None`: bản của lần xử lý hiện hành. Dữ liệu trước migration 0007 nằm ở tên file cũ.
+        `version=None`: bản của lần xử lý hiện hành.
         """
-        if version is None:
-            content = await self.contents.get_or_raise(content_id)
-            version = content.processing_version
+        version = await self._resolve_version(content_id, version)
+        if version > 0:
+            manifest = await self._read_json(ocr_manifest_key(content_id, version))
+            if manifest is not None:
+                return manifest
+        raw_doc = await self._read_single_file(content_id, version)
+        return _to_manifest(raw_doc) if raw_doc is not None else None
+
+    async def load_ocr_page(
+        self, content_id: uuid.UUID, page: int, version: int | None = None
+    ) -> dict[str, Any] | None:
+        """Một trang kết quả OCR kèm khối. None nếu chưa trích xuất hoặc không có trang đó."""
+        version = await self._resolve_version(content_id, version)
+        if version > 0:
+            manifest = await self._read_json(ocr_manifest_key(content_id, version))
+            if manifest is not None:
+                if not 1 <= page <= manifest["page_count"]:
+                    return None
+                return await self._read_json(ocr_page_key(content_id, version, page))
+        raw_doc = await self._read_single_file(content_id, version)
+        if raw_doc is None:
+            return None
+        return next((p for p in raw_doc["pages"] if p["page_number"] == page), None)
+
+    async def _resolve_version(self, content_id: uuid.UUID, version: int | None) -> int:
+        if version is not None:
+            return version
+        return (await self.contents.get_or_raise(content_id)).processing_version
+
+    async def _read_single_file(self, content_id: uuid.UUID, version: int) -> dict[str, Any] | None:
+        """Dữ liệu ghi trước khi tách theo trang; bản trước migration 0007 nằm ở tên file không có version."""
         keys = [ocr_raw_key(content_id, version)] if version > 0 else []
         if version <= 1:
             keys.append(legacy_ocr_raw_key(content_id))
         for key in keys:
-            if await self.storage.exists(key):
-                return json.loads((await self.storage.get_object(key)).decode("utf-8"))
+            raw_doc = await self._read_json(key)
+            if raw_doc is not None:
+                return raw_doc
         return None
+
+    async def _read_json(self, key: str) -> dict[str, Any] | None:
+        if not await self.storage.exists(key):
+            return None
+        return json.loads((await self.storage.get_object(key)).decode("utf-8"))
 
     async def mark_failed(self, content_id: uuid.UUID) -> None:
         """Gọi trong session MỚI sau khi ingest lỗi (transaction cũ đã rollback)."""

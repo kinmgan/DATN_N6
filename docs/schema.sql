@@ -409,6 +409,7 @@ CREATE TABLE public.document_contents (
     status public.document_processing_status DEFAULT 'PENDING'::public.document_processing_status NOT NULL,
     text_ocr_uri text,
     processing_version integer DEFAULT 0 NOT NULL,
+    ocr_summary jsonb,
     CONSTRAINT ck_document_contents_processing_version CHECK ((processing_version >= 0)),
     CONSTRAINT document_contents_file_size_bytes_check CHECK ((file_size_bytes >= 0)),
     CONSTRAINT document_contents_page_count_check CHECK ((page_count >= 0))
