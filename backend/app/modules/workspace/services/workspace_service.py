@@ -11,6 +11,7 @@ from typing import Any, Literal
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.enums import (
     ApplicationStatus,
     AssignmentStatus,
@@ -44,13 +45,17 @@ from app.modules.knowledge.models import (
     KnowledgeDocumentVersion,
 )
 from app.modules.knowledge.repositories.knowledge_repository import ChunkHit
+from app.modules.knowledge.services.ingestion_service import IngestionService
 from app.modules.knowledge.services.knowledge_service import KnowledgeService
 from app.modules.workspace.dtos.workspace import (
     DocumentScopeLiteral,
+    OcrMediaKindLiteral,
+    OcrPageOut,
     WorkspaceChunkItemOut,
     WorkspaceDocumentChunksOut,
     WorkspaceDocumentItemOut,
     WorkspaceDocumentListResponse,
+    WorkspaceDocumentOcrPageResponse,
     WorkspaceDocumentSearchHitOut,
     WorkspaceDocumentSearchResponse,
 )
@@ -77,6 +82,13 @@ def _normalize_chunk_bounding_boxes(raw_boxes: Any) -> list[dict[str, Any]] | No
     if isinstance(raw_boxes, dict):
         return [raw_boxes]
     return None
+
+
+def _media_kind(mime_type: str | None) -> OcrMediaKindLiteral:
+    mime = (mime_type or "").split(";", 1)[0].strip().lower()
+    if mime == "application/pdf":
+        return "pdf"
+    return "image" if mime.startswith("image/") else "other"
 
 
 def _build_safe_ascii_filename(title: str | None, content_id: uuid.UUID, mime_type: str | None) -> str:
@@ -577,6 +589,7 @@ class WorkspaceService:
                 file_size_bytes=doc_content.file_size_bytes,
                 page_count=doc_content.page_count,
                 status=doc_content.status,
+                ocr_summary=doc_content.ocr_summary,
                 version_number=None,
                 effective_date=None,
                 synced_at=src_doc.synced_at,
@@ -637,6 +650,7 @@ class WorkspaceService:
                 file_size_bytes=doc_content.file_size_bytes,
                 page_count=doc_content.page_count,
                 status=doc_content.status,
+                ocr_summary=doc_content.ocr_summary,
                 version_number=ver.version_number,
                 effective_date=ver.effective_date.isoformat() if ver.effective_date else None,
                 synced_at=ver.updated_at,
@@ -681,6 +695,7 @@ class WorkspaceService:
                     file_size_bytes=content.file_size_bytes if content is not None else None,
                     page_count=content.page_count if content is not None else None,
                     status=content.status if content is not None else None,
+                    ocr_summary=content.ocr_summary if content is not None else None,
                     version_number=None,
                     effective_date=None,
                     synced_at=src_doc.synced_at,
@@ -740,6 +755,7 @@ class WorkspaceService:
                     file_size_bytes=content.file_size_bytes if content is not None else None,
                     page_count=content.page_count if content is not None else None,
                     status=content.status if content is not None else None,
+                    ocr_summary=content.ocr_summary if content is not None else None,
                     version_number=ver.version_number,
                     effective_date=ver.effective_date.isoformat() if ver.effective_date else None,
                     synced_at=ver.updated_at,
@@ -927,6 +943,39 @@ class WorkspaceService:
             has_physical_file=True,
             chunks=chunk_items,
         )
+
+    async def get_workspace_document_ocr_page(
+        self,
+        workspace: Workspace,
+        content_id: uuid.UUID,
+        *,
+        page: int,
+    ) -> WorkspaceDocumentOcrPageResponse:
+        """Một trang kết quả OCR của lần xử lý hiện hành (OCR Hub - xem song song)."""
+        doc_content, _ = await self.verify_accessible_document(workspace.workspace_id, content_id)
+        response = WorkspaceDocumentOcrPageResponse(
+            content_id=content_id,
+            available=False,
+            media_kind=_media_kind(doc_content.mime_type),
+            review_confidence_threshold=get_settings().ocr_review_confidence_threshold,
+        )
+
+        ingestion = IngestionService(self.session, storage=self._get_storage())
+        version = doc_content.processing_version
+        manifest = await ingestion.load_ocr_manifest(content_id, version)
+        if manifest is None:
+            return response
+        if page > manifest["page_count"]:
+            raise NotFoundError(f"Tài liệu không có trang {page}.")
+        page_data = await ingestion.load_ocr_page(content_id, page, version)
+        if page_data is None:
+            return response
+
+        response.available = True
+        response.schema_version = manifest.get("schema_version")
+        response.page_count = manifest["page_count"]
+        response.page = OcrPageOut.model_validate(page_data)
+        return response
 
     async def _load_or_synthesize_raw_file_bytes(
         self,

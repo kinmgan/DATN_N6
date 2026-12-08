@@ -115,7 +115,13 @@ class IngestionService:
         self.chunks = DocumentChunkRepository(session)
         self.storage = storage or get_storage()
         self._ocr = ocr
-        self.embedder = embedder or get_embedder()
+        self._embedder = embedder
+
+    @property
+    def embedder(self) -> Embedder:
+        if self._embedder is None:  # tạo lười: chỉ đọc JSON OCR thì không cần embedder
+            self._embedder = get_embedder()
+        return self._embedder
 
     @property
     def ocr(self) -> OcrEngine:

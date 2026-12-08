@@ -10,6 +10,7 @@ from app.api.schemas import ORMModel
 from app.core.enums import AssignmentStatus, DocumentProcessingStatus, WorkspaceStatus
 
 DocumentScopeLiteral = Literal["WORKSPACE", "KNOWLEDGE"]
+OcrMediaKindLiteral = Literal["pdf", "image", "other"]
 
 
 class WorkspaceOut(ORMModel):
@@ -41,6 +42,16 @@ class SourceDocumentOut(ORMModel):
     synced_at: datetime
 
 
+class OcrSummaryOut(BaseModel):
+    """Tóm tắt chất lượng OCR của cả tài liệu (cột `document_contents.ocr_summary`)."""
+
+    confidence: float | None = None  # None: không có trang OCR nào
+    page_count: int
+    ocr_pages: int
+    rotated_pages: list[int] = Field(default_factory=list)
+    review_pages: list[int] = Field(default_factory=list)
+
+
 class WorkspaceDocumentItemOut(ORMModel):
     doc_id: uuid.UUID
     content_id: uuid.UUID | None = None
@@ -54,6 +65,7 @@ class WorkspaceDocumentItemOut(ORMModel):
     version_number: int | None = None
     effective_date: str | None = None
     synced_at: datetime | None = None
+    ocr_summary: OcrSummaryOut | None = None  # None: chưa có dữ liệu chất lượng, không phải "đạt"
 
 
 class WorkspaceDocumentListResponse(BaseModel):
@@ -103,3 +115,56 @@ class WorkspaceDocumentChunksOut(BaseModel):
     has_physical_file: bool = True
     chunks: list[WorkspaceChunkItemOut] = Field(default_factory=list)
 
+
+class OcrTableCellOut(BaseModel):
+    row: int
+    col: int
+    row_span: int = 1
+    col_span: int = 1
+    text: str
+    bbox: dict[str, float] | None = None
+
+
+class OcrTableOut(BaseModel):
+    n_rows: int
+    n_cols: int
+    source: str
+    cells: list[OcrTableCellOut] = Field(default_factory=list)
+
+
+class OcrBlockOut(BaseModel):
+    block_id: str
+    type: str  # "text" | "table"
+    paragraph_index: int
+    source: str
+    text: str  # với bảng: Markdown của bảng
+    confidence: float | None = None
+    bbox_norm: list[float] | None = None  # [x0, y0, x1, y1] trong khoảng 0..1 theo trang gốc
+    table: OcrTableOut | None = None
+
+
+class OcrPageOut(BaseModel):
+    """Một trang kết quả OCR. Các trường chất lượng là None với dữ liệu trước schema 1.1."""
+
+    page_number: int
+    width: float | None = None
+    height: float | None = None
+    extraction: str  # "text_layer" | "ocr" | "plain" | "word" | "skipped"
+    warnings: list[str] = Field(default_factory=list)
+    rotation_applied: int | None = None
+    confidence: float | None = None
+    kept_lines: int | None = None
+    dropped_lines: int | None = None
+    needs_review: bool | None = None
+    review_reasons: list[str] | None = None
+    blocks: list[OcrBlockOut] = Field(default_factory=list)
+
+
+class WorkspaceDocumentOcrPageResponse(BaseModel):
+    content_id: uuid.UUID
+    available: bool  # False: tài liệu chưa có kết quả trích xuất chi tiết
+    media_kind: OcrMediaKindLiteral  # "other" (Word/text) không có trang gốc để xem song song
+    review_confidence_threshold: float  # khối có điểm thấp hơn thì giao diện đánh dấu
+    schema_version: str | None = None
+    page_count: int | None = None
+    page: OcrPageOut | None = None
