@@ -73,6 +73,42 @@ class ParsedEvidence:
     citations: list[ParsedCitation] = field(default_factory=list)
 
 
+@dataclass(frozen=True, slots=True)
+class FieldSpec:
+    """Một ô cần trích xuất trong lượt sinh section (không phụ thuộc module `appraisal`).
+
+    `layout`: "SINGLE" (một giá trị), "PERIOD" (theo kỳ), "LIST" (theo dòng `row`).
+    """
+
+    code: str
+    name: str
+    layout: str
+    data_type: str
+    hint: str | None = None
+    options: tuple[str, ...] = ()
+
+
+@dataclass(slots=True)
+class ParsedFieldValue:
+    """Một ô do agent trả về sau khi parse. `evidence` là None nếu không có trích dẫn hợp lệ."""
+
+    code: str
+    period: str | None
+    row: int | None
+    raw_value: str
+    evidence: ParsedEvidence | None = None
+    raw_snippets: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class AgentBudget:
+    """Ngân sách riêng cho một lượt (mặc định lấy từ cấu hình chat nếu không truyền)."""
+
+    max_steps: int
+    max_tool_calls: int
+    timeout_s: float
+
+
 @dataclass
 class AgentState:
     run_id: uuid.UUID
@@ -88,6 +124,10 @@ class AgentState:
     external_records: dict[str, ExternalRecordMemoryItem] = field(default_factory=dict)
     calculations: list[CalculationMemoryItem] = field(default_factory=list)
     parsed_evidences: list[ParsedEvidence] = field(default_factory=list)
+    # Chỉ dùng khi sinh section (None = chat thường, không thay đổi hành vi)
+    allowed_fields: list[FieldSpec] | None = None
+    parsed_fields: list[ParsedFieldValue] = field(default_factory=list)
+    fields_invalid: bool = False
     termination: TerminationReason | None = None
     final_answer: str = ""
     verification: dict[str, Any] | None = None  # Kết quả bước VERIFYING (chỉ quan sát)

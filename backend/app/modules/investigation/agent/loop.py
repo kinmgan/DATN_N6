@@ -546,11 +546,12 @@ class AgentLoop:
                 res.content,
                 state.working_memory,
                 external_records=state.external_records,
+                allowed_fields=state.allowed_fields,
             )
 
-            # Nếu đã có gọi tool, còn ngân sách bước, nhưng LLM trả lệch JSON -> nhắc chuẩn hóa 1 nhịp
+            # Nếu đã có gọi tool, còn ngân sách bước, nhưng LLM trả lệch JSON (hoặc thiếu/hỏng `fields`) -> nhắc chuẩn hóa 1 nhịp
             if (
-                not parsed.is_valid_json
+                (not parsed.is_valid_json or parsed.fields_invalid)
                 and state.tool_calls_count > 0
                 and state.check_limits() is None
                 and self._context_has_room(state, tool_specs, estimate_tokens(res.content or ""))
@@ -567,6 +568,8 @@ class AgentLoop:
 
             state.final_answer = parsed.final_answer
             state.parsed_evidences = parsed.evidences
+            state.parsed_fields = parsed.fields
+            state.fields_invalid = parsed.fields_invalid
 
             verify_event = _run_verification(state)
             if verify_event is not None:
@@ -679,8 +682,10 @@ class AgentLoop:
             repair_text,
             state.working_memory,
             external_records=state.external_records,
+            allowed_fields=state.allowed_fields,
         )
-        if repaired.is_valid_json or not initial_parsed.final_answer:
+        # Khi không có `allowed_fields` thì fields_invalid luôn False: hành vi chat giữ nguyên
+        if (repaired.is_valid_json and not repaired.fields_invalid) or not initial_parsed.final_answer:
             return repaired
         return initial_parsed
 
@@ -728,9 +733,12 @@ class AgentLoop:
             synth_res.content,
             state.working_memory,
             external_records=state.external_records,
+            allowed_fields=state.allowed_fields,
         )
         state.final_answer = parsed.final_answer
         state.parsed_evidences = parsed.evidences
+        state.parsed_fields = parsed.fields
+        state.fields_invalid = parsed.fields_invalid
         state.termination = limit_reason
 
         verify_event = _run_verification(state)

@@ -304,3 +304,47 @@ def build_intent_gate_messages(
     gate_messages = [dict(msg) for msg in base_messages]
     gate_messages.append({"role": "user", "content": INTENT_GATE_SUFFIX_PROMPT})
     return gate_messages
+
+
+_LAYOUT_DESCRIPTIONS = {
+    "SINGLE": "một giá trị duy nhất (không có kỳ, không có dòng): để `period` và `row` là null",
+    "PERIOD": "theo kỳ: `period` bắt buộc, dạng `YYYY` (năm), `YYYY-6T` (6 tháng đầu năm) hoặc `YYYY-QN` (quý N); `row` là null",
+    "LIST": "danh sách: `row` bắt buộc (số thứ tự dòng của danh sách gốc, bắt đầu từ 0), `period` có thể là null",
+}
+
+
+def build_field_output_instruction(fields: Sequence[Any]) -> str:
+    """Đoạn chỉ dẫn yêu cầu agent trả thêm mảng `fields` (từng ô) trong JSON kết luận.
+
+    `fields` là các `FieldSpec` (có `code`, `name`, `layout`, `data_type`, `hint`, `options`).
+    Chỉ được nối vào khi sinh section; chat thường không gọi hàm này.
+    """
+    lines: list[str] = [
+        "[CHỈ DẪN TRÍCH XUẤT TỪNG Ô - TRANG THẨM ĐỊNH]",
+        "Ngoài `final_answer`, hãy điền thêm mảng `fields` trong cùng JSON Object: mỗi phần tử là MỘT ô giá trị được tìm thấy trong hồ sơ.",
+        "Chỉ được dùng `code` có trong danh sách dưới đây. Ô không tìm thấy trong hồ sơ thì BỎ QUA, không bịa giá trị.",
+        "",
+        "Danh sách ô:",
+    ]
+    for spec in fields:
+        layout = str(spec.layout)
+        desc = _LAYOUT_DESCRIPTIONS.get(layout, layout)
+        line = f"- code=`{spec.code}` | {spec.name} | kiểu: {spec.data_type} | {desc}"
+        if spec.options:
+            line += " | lựa chọn: " + ", ".join(str(o) for o in spec.options)
+        lines.append(line)
+        if spec.hint:
+            lines.append(f"  Gợi ý: {spec.hint}")
+
+    lines += [
+        "",
+        "Quy tắc:",
+        "- `value`: chép đúng con số trong tài liệu, viết liền, không dấu nhóm nghìn, dấu thập phân là dấu chấm (ví dụ `1234.5`). Không tự quy đổi đơn vị, giữ theo đơn vị của tài liệu.",
+        "- `row` là chỉ số dòng của danh sách (không dùng số thứ tự dòng in trong BCTC hay bảng biểu gốc).",
+        "- Mỗi ô phải có ít nhất 1 `citations` trỏ tới chunk hoặc record đã tìm thấy; `quote_snippet` là đoạn trích NGUYÊN VĂN chứa giá trị đó.",
+        "- Mỗi ô một phần tử; không gộp nhiều kỳ vào một ô.",
+        "",
+        "Định dạng phần tử của `fields`:",
+        '{"code": "...", "period": "2025" | null, "row": 0 | null, "value": "...", "citations": [{"chunk_id": "UUID hoặc null", "record_id": "UUID hoặc null", "quote_snippet": "..."}]}',
+    ]
+    return "\n".join(lines)

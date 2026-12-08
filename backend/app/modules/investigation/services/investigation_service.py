@@ -4,7 +4,7 @@ import asyncio
 import inspect
 import logging
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import aclosing
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -32,12 +32,19 @@ from app.modules.investigation.agent.interrupted import build_interrupted_summar
 from app.modules.investigation.agent.loop import AgentLLMError, AgentLoop
 from app.modules.investigation.agent.prompts import (
     SYSTEM_PROMPT,
+    build_field_output_instruction,
     build_shared_prefix_messages,
     build_system_prompt_with_workspace,
     format_workspace_context_header,
 )
 from app.modules.investigation.agent.run_lock import RunLock, acquire_run_lock
-from app.modules.investigation.agent.state import AgentState, ParsedEvidence
+from app.modules.investigation.agent.state import (
+    AgentBudget,
+    AgentState,
+    FieldSpec,
+    ParsedEvidence,
+    ParsedFieldValue,
+)
 from app.modules.investigation.dtos.investigation import (
     EnrichedCitationOut,
     EnrichedEvidenceOut,
@@ -66,6 +73,13 @@ from app.modules.workspace.models import SourceDocument, Workspace
 CANCELED_ANSWER_SUFFIX = "*(Đã dừng phản hồi theo yêu cầu)*"
 
 logger = logging.getLogger(__name__)
+
+# Gọi trong cùng transaction với việc lưu evidence của lượt:
+# (session, run_id, fields, fields_invalid, {chỉ số trong fields -> evidence_id đã lưu})
+OnRunFinished = Callable[
+    [AsyncSession, uuid.UUID, list[ParsedFieldValue], bool, dict[int, uuid.UUID]],
+    Awaitable[None],
+]
 
 
 def _safe_completed_at(run: InvestigationRun) -> datetime:
@@ -136,6 +150,17 @@ def _emit_verification_scores(state: AgentState) -> None:
         telemetry.score(trace_id, "verification_wrong_source_numbers", float(len(report.get("wrong_source_numbers", []))))
     except Exception:  # pragma: no cover
         pass
+
+
+def _append_to_last_user_message(messages: list[dict[str, Any]], text: str) -> None:
+    """Nối `text` vào message `user` cuối cùng (câu hỏi của lượt). Không có thì thêm message `user` mới."""
+    for idx in range(len(messages) - 1, -1, -1):
+        msg = messages[idx]
+        if msg.get("role") == "user" and isinstance(msg.get("content"), str):
+            # Thay bằng dict mới: `messages` có thể dùng chung dict với `base_messages` của lượt
+            messages[idx] = {**msg, "content": f"{msg['content']}\n\n{text}"}
+            return
+    messages.append({"role": "user", "content": text})
 
 
 def _inject_workspace_header_into_messages(
@@ -584,6 +609,55 @@ class InvestigationService:
             await turn_repo.update(turn, investigation_run_id=run.run_id)
             return run.run_id
 
+    @staticmethod
+    async def _persist_evidence(
+        session: AsyncSession,
+        run_id: uuid.UUID,
+        ev_item: ParsedEvidence,
+    ) -> uuid.UUID | None:
+        """Lưu một `Evidence` và các `Citation` / `CitationReference` hợp lệ. Trả về `evidence_id` hoặc None nếu bỏ qua."""
+        if not ev_item.citations:
+            return None
+        evidence_repo = EvidenceRepository(session)
+        citation_repo = CitationRepository(session)
+        citation_ref_repo = CitationReferenceRepository(session)
+
+        evidence = Evidence(
+            evidence_id=uuid.uuid4(),
+            run_id=run_id,
+            extracted_content=ev_item.extracted_content,
+            reasoning_notes=ev_item.reasoning_notes,
+            confidence_score=ev_item.confidence_score,
+        )
+        evidence = await evidence_repo.add(evidence, flush=True)
+        ev_id = evidence.evidence_id or uuid.uuid4()
+
+        for cit_item in ev_item.citations:
+            # Đảm bảo tuân thủ CHECK (num_nonnulls(document_chunk_id, external_query_record_id) = 1)
+            has_chunk = cit_item.chunk_id is not None
+            has_ext = cit_item.external_query_record_id is not None
+            if has_chunk == has_ext:
+                continue
+
+            citation = Citation(
+                citation_id=uuid.uuid4(),
+                evidence_id=ev_id,
+                quote_snippet=cit_item.quote_snippet,
+            )
+            citation = await citation_repo.add(citation, flush=True)
+            cit_id = citation.citation_id or uuid.uuid4()
+
+            citation_ref = CitationReference(
+                source_id=uuid.uuid4(),
+                citation_id=cit_id,
+                document_chunk_id=cit_item.chunk_id if has_chunk else None,
+                external_query_record_id=(
+                    cit_item.external_query_record_id if has_ext else None
+                ),
+            )
+            await citation_ref_repo.add(citation_ref, flush=True)
+        return ev_id
+
     async def complete_run_and_turn(
         self,
         *,
@@ -593,9 +667,15 @@ class InvestigationService:
         termination: TerminationReason,
         steps: int,
         evidences: Sequence[ParsedEvidence] | None = None,
+        fields: Sequence[ParsedFieldValue] | None = None,
+        fields_invalid: bool = False,
+        on_run_finished: OnRunFinished | None = None,
     ) -> InteractionTurn:
         """Chốt `InvestigationRun(COMPLETED)`, lưu bằng chứng (`Evidence` -> `Citation` -> `CitationReference`)
         và đồng bộ `InteractionTurn(COMPLETED)` trong 1 transaction.
+
+        `fields` (chỉ khi sinh section): evidence của từng ô được lưu SAU evidence nhận xét, rồi gọi
+        `on_run_finished` trong cùng transaction với map chỉ số ô -> `evidence_id`.
         """
         async with session_scope() as session:
             run_repo = InvestigationRunRepository(session)
@@ -611,47 +691,21 @@ class InvestigationService:
             )
 
             if evidences:
-                evidence_repo = EvidenceRepository(session)
-                citation_repo = CitationRepository(session)
-                citation_ref_repo = CitationReferenceRepository(session)
-
                 for ev_item in evidences:
-                    if not ev_item.citations:
-                        continue
-                    evidence = Evidence(
-                        evidence_id=uuid.uuid4(),
-                        run_id=run_id,
-                        extracted_content=ev_item.extracted_content,
-                        reasoning_notes=ev_item.reasoning_notes,
-                        confidence_score=ev_item.confidence_score,
-                    )
-                    evidence = await evidence_repo.add(evidence, flush=True)
-                    ev_id = evidence.evidence_id or uuid.uuid4()
+                    await self._persist_evidence(session, run_id, ev_item)
 
-                    for cit_item in ev_item.citations:
-                        # Đảm bảo tuân thủ CHECK (num_nonnulls(document_chunk_id, external_query_record_id) = 1)
-                        has_chunk = cit_item.chunk_id is not None
-                        has_ext = cit_item.external_query_record_id is not None
-                        if has_chunk == has_ext:
-                            continue
+            field_evidence_ids: dict[int, uuid.UUID] = {}
+            for idx, fv in enumerate(fields or []):
+                if fv.evidence is None:
+                    continue
+                ev_id = await self._persist_evidence(session, run_id, fv.evidence)
+                if ev_id is not None:
+                    field_evidence_ids[idx] = ev_id
 
-                        citation = Citation(
-                            citation_id=uuid.uuid4(),
-                            evidence_id=ev_id,
-                            quote_snippet=cit_item.quote_snippet,
-                        )
-                        citation = await citation_repo.add(citation, flush=True)
-                        cit_id = citation.citation_id or uuid.uuid4()
-
-                        citation_ref = CitationReference(
-                            source_id=uuid.uuid4(),
-                            citation_id=cit_id,
-                            document_chunk_id=cit_item.chunk_id if has_chunk else None,
-                            external_query_record_id=(
-                                cit_item.external_query_record_id if has_ext else None
-                            ),
-                        )
-                        await citation_ref_repo.add(citation_ref, flush=True)
+            if on_run_finished is not None and fields is not None:
+                await on_run_finished(
+                    session, run_id, list(fields), fields_invalid, field_evidence_ids
+                )
 
             turn = await turn_repo.get_or_raise(turn_id)
             if turn.status != TurnStatus.CANCELED:
@@ -746,8 +800,17 @@ class InvestigationService:
         trace: Any = None,
         thread_id: uuid.UUID | None = None,
         user_id: uuid.UUID | None = None,
+        output_fields: Sequence[FieldSpec] | None = None,
+        agent_budget: AgentBudget | None = None,
+        on_run_finished: OnRunFinished | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
-        """Điều phối Bước 0 của `InvestigationRun` cho một `InteractionTurn` đã phân loại `INVESTIGATE`."""
+        """Điều phối Bước 0 của `InvestigationRun` cho một `InteractionTurn` đã phân loại `INVESTIGATE`.
+
+        Tham số tùy chọn (mặc định = hành vi chat thường):
+        - `output_fields`: yêu cầu agent trả thêm `fields` theo danh sách ô (sinh section).
+        - `agent_budget`: ngân sách riêng của lượt; `None` = dùng cấu hình `agent_*`.
+        - `on_run_finished`: callback chạy cùng transaction lúc lưu evidence (xem `OnRunFinished`).
+        """
         s = get_settings()
         run_id = await self.start_run_for_turn(turn_id)
         yield {
@@ -773,18 +836,28 @@ class InvestigationService:
         )
 
         workspace_header = await self.load_workspace_context_header(workspace_id)
+        budget = agent_budget or AgentBudget(
+            max_steps=s.agent_max_steps,
+            max_tool_calls=s.agent_max_tool_calls,
+            timeout_s=s.agent_timeout_seconds,
+        )
         state = AgentState.new(
             run_id,
             workspace_id,
             query,
-            max_steps=s.agent_max_steps,
-            timeout_s=s.agent_timeout_seconds,
-            max_tool_calls=s.agent_max_tool_calls,
+            max_steps=budget.max_steps,
+            timeout_s=budget.timeout_s,
+            max_tool_calls=budget.max_tool_calls,
             base_messages=base_messages,
             trace_id=str(trace.id) if getattr(trace, "id", None) else None,
             parent_observation_id=str(span.id) if getattr(span, "id", None) else None,
         )
         _inject_workspace_header_into_messages(state.messages, workspace_header, query)
+        if output_fields is not None:
+            state.allowed_fields = list(output_fields)
+            _append_to_last_user_message(
+                state.messages, build_field_output_instruction(state.allowed_fields)
+            )
         async with aclosing(self._drive_run(
             state,
             turn_id=turn_id,
@@ -792,6 +865,7 @@ class InvestigationService:
             span=span,
             steps_log=[],
             lock=await acquire_run_lock(run_id),
+            on_run_finished=on_run_finished,
         )) as events:
             async for ev in events:
                 yield ev
@@ -862,6 +936,7 @@ class InvestigationService:
         span: Any,
         steps_log: list[dict[str, Any]],
         lock: RunLock | None,
+        on_run_finished: OnRunFinished | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Chạy vòng lặp agent rồi chốt / huỷ / báo lỗi. Nhả `lock` sau khi đã ghi trạng thái."""
         run_id, workspace_id = state.run_id, state.workspace_id
@@ -888,6 +963,9 @@ class InvestigationService:
                 termination=termination,
                 steps=state.step,
                 evidences=state.parsed_evidences,
+                fields=state.parsed_fields if state.allowed_fields is not None else None,
+                fields_invalid=state.fields_invalid,
+                on_run_finished=on_run_finished,
             )
             # Chỉ xoá khi đã chốt xong; lượt CANCELED / FAILED giữ checkpoint tới hết TTL
             await delete_checkpoint(run_id)

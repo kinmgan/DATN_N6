@@ -53,11 +53,13 @@ from app.modules.investigation.agent.prompts import (
     build_shared_prefix_messages,
 )
 from app.modules.investigation.agent.run_lock import acquire_run_lock
+from app.modules.investigation.agent.state import AgentBudget, FieldSpec
 from app.modules.investigation.repositories.investigation_repository import (
     InvestigationRunRepository,
 )
 from app.modules.investigation.services.investigation_service import (
     InvestigationService,
+    OnRunFinished,
 )
 
 logger = logging.getLogger(__name__)
@@ -462,6 +464,9 @@ class ConversationService:
         use_history: bool = True,
         trace_metadata: dict[str, Any] | None = None,
         on_turn_created: Callable[[AsyncSession, uuid.UUID], Awaitable[None]] | None = None,
+        output_fields: list[FieldSpec] | None = None,
+        agent_budget: AgentBudget | None = None,
+        on_run_finished: OnRunFinished | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Điều phối vòng đời `InteractionTurn` qua SSE:
         Chặng 1: Tạo `InteractionTurn(PROCESSING)` & Langfuse Trace (`trace_id = str(turn_id)`).
@@ -476,6 +481,8 @@ class ConversationService:
         - `use_history=False`: không nạp lịch sử hội thoại vào prompt.
         - `trace_metadata`: metadata bổ sung cho Langfuse trace (ví dụ `origin`, `section_id`).
         - `on_turn_created(session, turn_id)`: chạy trong cùng transaction với lúc tạo turn.
+        - `output_fields`, `agent_budget`, `on_run_finished`: chỉ có tác dụng ở nhánh INVESTIGATE, chuyển
+          thẳng xuống `InvestigationService.execute_step0_for_turn` (sinh section thẩm định).
         """
         query_text = (query or "").strip()
         if not query_text:
@@ -677,6 +684,9 @@ class ConversationService:
                 query=query_text,
                 base_messages=base_messages,
                 trace=trace,
+                output_fields=output_fields,
+                agent_budget=agent_budget,
+                on_run_finished=on_run_finished,
             )) as events:
                 async for ev in events:
                     yield ev
