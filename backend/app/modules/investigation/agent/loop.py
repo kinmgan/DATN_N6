@@ -34,6 +34,13 @@ from app.core.config import get_settings
 from app.core.enums import TerminationReason
 from app.infrastructure.llm_gateway import ChatResult, LLMGateway
 from app.infrastructure.observability import get_telemetry
+from app.modules.investigation.agent.context_budget import (
+    MIN_TOOL_ROUND_TOKENS,
+    build_llm_view,
+    estimate_context_tokens,
+    estimate_tokens,
+    fit_search_view,
+)
 from app.modules.investigation.agent.parser import (
     ParsedAgentOutput,
     parse_agent_final_output,
@@ -285,6 +292,64 @@ def _end_tool_span(span: Any, tool_res: ToolResult) -> None:
         logger.warning("langfuse_tool_span_end_failed", exc_info=True)
 
 
+def _context_limits() -> tuple[int, int] | None:
+    """`(trần mềm, trần cứng)` theo token cho phần prompt; `None` khi tắt chặn context."""
+    s = get_settings()
+    if s.llm_context_window <= 0:
+        return None
+    hard = s.llm_context_window - s.llm_max_tokens
+    return hard - s.agent_context_reserve_tokens, hard
+
+
+def _record_usage(state: AgentState, res: ChatResult, sent_messages: int) -> None:
+    prompt_tokens = res.usage.prompt_tokens
+    state.last_prompt_tokens = prompt_tokens
+    state.measured_messages = sent_messages
+    state.peak_prompt_tokens = max(state.peak_prompt_tokens, prompt_tokens)
+
+
+def _prepare_tool_message(
+    state: AgentState,
+    tool_name: str,
+    tool_res: ToolResult,
+    tool_specs: list[dict[str, Any]],
+) -> str:
+    """Nạp bằng chứng và dựng nội dung `role="tool"` (đã gọn, khử trùng, vừa trần context).
+
+    Chỉ đoạn trích LLM thực sự nhìn thấy mới vào `working_memory`.
+    """
+    if tool_res.is_error:
+        return wrap_untrusted_tool_content(tool_name, tool_res.content, is_error=True)
+
+    view = build_llm_view(tool_name, tool_res.content, state.working_memory.keys())
+    dropped: set[str] = set()
+    limits = _context_limits()
+    if limits is not None:
+        used = estimate_context_tokens(state, tool_specs)
+        view, dropped = fit_search_view(
+            tool_name,
+            view,
+            measure=lambda v: estimate_tokens(wrap_untrusted_tool_content(tool_name, v)),
+            soft_tokens=limits[0] - used,
+            hard_tokens=limits[1] - used,
+        )
+    if dropped:
+        state.context_trimmed_chunks += len(dropped)
+        logger.warning(
+            "agent_context_results_trimmed",
+            extra={"run_id": str(state.run_id), "tool": tool_name, "dropped": len(dropped)},
+        )
+
+    sources = [
+        src
+        for src in tool_res.sources
+        if not (isinstance(src, dict) and str(src.get("chunk_id")) in dropped)
+    ]
+    if sources:
+        _ingest_tool_sources(state, sources)
+    return wrap_untrusted_tool_content(tool_name, view)
+
+
 class AgentLLMError(Exception):
     """Gọi LLM thất bại hoặc quá hạn trong vòng lặp agent (đã hết retry của SDK)."""
 
@@ -343,6 +408,18 @@ class AgentLoop:
 
         while True:
             limit_reason = state.check_limits()
+            context_full = (
+                limit_reason is None
+                and state.tool_calls_count > 0
+                and not self._context_has_room(state, tool_specs, MIN_TOOL_ROUND_TOKENS)
+            )
+            if context_full:
+                # Không có TerminationReason riêng (enum ở DB): coi như hết ngân sách điều tra
+                limit_reason = TerminationReason.MAX_STEPS_EXCEEDED
+                logger.warning(
+                    "agent_context_limit_reached",
+                    extra={"run_id": str(state.run_id), "step": state.step},
+                )
             if limit_reason is not None:
                 # Chạm trần sau khi đã thực hiện ít nhất 1 bước -> Force Final Synthesis
                 async for ev in self._force_final_synthesis(
@@ -365,11 +442,13 @@ class AgentLoop:
                 state,
                 name=f"agent_step_{current_step}",
             )
+            sent_messages = len(state.messages)
             res = await self._chat(
                 state.messages,
                 tools=tool_specs,
                 **llm_kwargs,
             )
+            _record_usage(state, res, sent_messages)
             if state.ttft_ms is None:
                 state.ttft_ms = round((time.perf_counter() - t_run_start) * 1000.0, 2)
 
@@ -431,9 +510,6 @@ class AgentLoop:
                     tool_res = await self._execute_single_tool(tc.name, tc_args)
                     state.tool_calls_count += 1
 
-                    if not tool_res.is_error and tool_res.sources:
-                        _ingest_tool_sources(state, tool_res.sources)
-
                     _end_tool_span(tool_span, tool_res)
 
                     if (
@@ -454,10 +530,8 @@ class AgentLoop:
                             "role": "tool",
                             "tool_call_id": tc.id,
                             "name": tc.name,
-                            "content": wrap_untrusted_tool_content(
-                                tc.name,
-                                tool_res.content,
-                                is_error=tool_res.is_error,
+                            "content": _prepare_tool_message(
+                                state, tc.name, tool_res, tool_specs
                             ),
                         }
                     )
@@ -479,6 +553,7 @@ class AgentLoop:
                 not parsed.is_valid_json
                 and state.tool_calls_count > 0
                 and state.check_limits() is None
+                and self._context_has_room(state, tool_specs, estimate_tokens(res.content or ""))
             ):
                 parsed = await self._attempt_json_repair(
                     state,
@@ -507,6 +582,15 @@ class AgentLoop:
             if state.final_answer:
                 yield {"type": "token", "delta": state.final_answer}
             return
+
+    @staticmethod
+    def _context_has_room(
+        state: AgentState, tool_specs: list[dict[str, Any]], extra_tokens: int
+    ) -> bool:
+        limits = _context_limits()
+        if limits is None:
+            return True
+        return estimate_context_tokens(state, tool_specs) + extra_tokens <= limits[0]
 
     async def _execute_single_tool(
         self,
@@ -625,11 +709,13 @@ class AgentLoop:
             state,
             name=f"agent_force_final_step_{state.step}",
         )
+        sent_messages = len(state.messages)
         synth_res = await self._chat(
             state.messages,
             tools=None,
             **synth_kwargs,
         )
+        _record_usage(state, synth_res, sent_messages)
         if state.ttft_ms is None:
             state.ttft_ms = round((time.perf_counter() - t_run_start) * 1000.0, 2)
 

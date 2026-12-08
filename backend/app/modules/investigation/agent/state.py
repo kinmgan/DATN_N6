@@ -92,6 +92,11 @@ class AgentState:
     final_answer: str = ""
     verification: dict[str, Any] | None = None  # Kết quả bước VERIFYING (chỉ quan sát)
     ttft_ms: float | None = None
+    # Theo dõi context (không lưu checkpoint: nạp lại thì ước lượng từ số ký tự)
+    last_prompt_tokens: int = 0  # usage.prompt_tokens của lần gọi gần nhất
+    measured_messages: int = 0  # số message đã nằm trong lần gọi đó
+    peak_prompt_tokens: int = 0
+    context_trimmed_chunks: int = 0
     trace_id: str | None = None
     parent_observation_id: str | None = None
 

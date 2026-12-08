@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.2
     llm_top_p: float = 0.9
     llm_max_tokens: int = 2048
+    # Context window của mô hình (khớp --max-model-len của vLLM; Qwen3-14B gốc là 32768). 0 = không chặn
+    llm_context_window: int = 65536
     llm_enable_thinking: bool | None = None  # Qwen3/vLLM: chỉ gửi chat_template_kwargs khi khác None
 
     # ---- Embedding (OpenAI-compatible; đầu ra PHẢI 1024 chiều khớp vector(1024))
@@ -143,6 +145,8 @@ class Settings(BaseSettings):
     agent_max_steps: int = 6  # Tối đa 6 vòng suy luận LLM
     agent_max_tool_calls: int = 7  # Ngân sách tối đa 7 lần gọi tool trong 1 Run
     agent_timeout_seconds: float = 120.0
+    # Phần context chừa thêm (ngoài llm_max_tokens) vì số token chỉ là ước lượng
+    agent_context_reserve_tokens: int = 2048
     # Trần cho MỘT lần gọi LLM trong loop (gồm cả retry của SDK); `agent_timeout_seconds` chỉ xét giữa các bước
     agent_llm_step_timeout_seconds: float = 90.0
     # AI-03: checkpoint trạng thái agent trên Redis để chạy tiếp; 0 = tắt

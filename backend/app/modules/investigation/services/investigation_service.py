@@ -902,6 +902,8 @@ class InvestigationService:
                     "working_memory_chunks": len(state.working_memory),
                     "external_records_count": len(state.external_records),
                     "calculations_count": len(state.calculations),
+                    "context_peak_tokens": state.peak_prompt_tokens,
+                    "context_trimmed_chunks": state.context_trimmed_chunks,
                     **_verification_metadata(state),
                 },
             )
@@ -920,6 +922,8 @@ class InvestigationService:
                     "working_memory_chunks": len(state.working_memory),
                     "external_records_count": len(state.external_records),
                     "calculations_count": len(state.calculations),
+                    "context_peak_tokens": state.peak_prompt_tokens,
+                    "context_trimmed_chunks": state.context_trimmed_chunks,
                     **_verification_metadata(state),
                 },
             )
