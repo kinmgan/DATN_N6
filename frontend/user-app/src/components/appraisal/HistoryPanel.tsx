@@ -1,0 +1,61 @@
+import type { AppraisalHistoryEvent } from '@shared/index'
+import { useQuery } from '@tanstack/react-query'
+import { Loader2, X } from 'lucide-react'
+import { appraisalService } from '@/services/appraisal.service'
+import { formatDateTime, nodeText } from './appraisalUtils'
+
+const ACTION_TEXT: Record<string, string> = {
+  CREATE: 'Tạo khối',
+  EDIT: 'Sửa nội dung',
+  MOVE: 'Di chuyển',
+  HIDE: 'Ẩn khối',
+  UNHIDE: 'Hiện khối',
+  RESOLVE_CONFLICT: 'Giải quyết xung đột',
+  REMOVE_FROM_PAGE: 'Gỡ khỏi trang',
+  GENERATE: 'Sinh mục',
+  REGENERATE: 'Sinh lại mục',
+  GENERATION_FAILED: 'Sinh mục lỗi',
+  DISABLE: 'Vô hiệu hóa field',
+  ENABLE: 'Bật lại field',
+}
+
+interface HistoryPanelProps {
+  workspaceId: string
+  pageId: string
+  onClose: () => void
+}
+
+export function HistoryPanel({ workspaceId, pageId, onClose }: HistoryPanelProps) {
+  const query = useQuery({
+    queryKey: ['appraisal-history', workspaceId, pageId],
+    queryFn: () => appraisalService.listHistory(workspaceId, { page_id: pageId, limit: 100 }),
+  })
+  const events: AppraisalHistoryEvent[] = query.data ?? []
+
+  return (
+    <aside className="w-80 shrink-0 border-l border-line bg-surface-elevated overflow-y-auto appraisal-noprint">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-line sticky top-0 bg-surface-elevated">
+        <h2 className="text-sm font-semibold text-heading">Lịch sử chỉnh sửa</h2>
+        <button type="button" onClick={onClose} aria-label="Đóng" className="text-muted hover:text-heading cursor-pointer">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+      {query.isLoading && <Loader2 className="w-4 h-4 animate-spin mx-auto mt-6 text-accent" />}
+      {query.isError && <p className="p-4 text-xs text-red-600">Không tải được lịch sử.</p>}
+      {query.data && events.length === 0 && <p className="p-4 text-xs text-muted">Chưa có chỉnh sửa nào.</p>}
+      <ul className="divide-y divide-line/60">
+        {events.map((e) => (
+          <li key={e.event_id} className="px-4 py-2.5 space-y-0.5 text-xs">
+            <p className="font-medium text-heading">
+              {ACTION_TEXT[e.action] ?? e.action}
+              <span className="font-normal text-muted"> · {e.actor_type === 'USER' ? (e.user_name ?? 'Chuyên viên') : e.actor_type === 'AI' ? 'AI' : 'Hệ thống'}</span>
+            </p>
+            <p className="text-muted">{formatDateTime(e.created_at)}</p>
+            {e.content && nodeText(e.content) && <p className="text-body line-clamp-3">{nodeText(e.content)}</p>}
+            {e.comment && <p className="text-body italic">“{e.comment}”</p>}
+          </li>
+        ))}
+      </ul>
+    </aside>
+  )
+}

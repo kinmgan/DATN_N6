@@ -1,0 +1,394 @@
+{
+  "spec": {
+    "section": "Kết quả kinh doanh theo năm",
+    "workspace_id": "273b911a-d786-4ed9-b490-c6d3c2038256",
+    "company": "Công ty Cổ phần Đông Hải Bến Tre (DHC)",
+    "periods": [
+      "2024",
+      "2025"
+    ],
+    "note": "Đáp án từ fact_sheet golden set DHC: số HỢP NHẤT (BCTN 2025 tr.20, BCTC HN 2025 tr.10).",
+    "fields": [
+      {
+        "code": "doanh_thu_thuan",
+        "name": "Doanh thu thuần về bán hàng và cung cấp dịch vụ",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, mã số 10",
+        "truth": {
+          "2024": 3596507144729,
+          "2025": 3631039418696
+        }
+      },
+      {
+        "code": "chi_phi_lai_vay",
+        "name": "Chi phí lãi vay",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, dòng 'Trong đó: Chi phí lãi vay' (mã số 23)",
+        "truth": {
+          "2024": 22885715787,
+          "2025": 33529232355
+        }
+      },
+      {
+        "code": "loi_nhuan_truoc_thue",
+        "name": "Tổng lợi nhuận kế toán trước thuế",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, mã số 50",
+        "truth": {
+          "2024": 279222800993,
+          "2025": 457330182589
+        }
+      },
+      {
+        "code": "loi_nhuan_sau_thue",
+        "name": "Lợi nhuận sau thuế thu nhập doanh nghiệp",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, mã số 60",
+        "truth": {
+          "2024": 242196652212,
+          "2025": 393088335567
+        }
+      }
+    ],
+    "instruction": "Chỉ dùng báo cáo tài chính năm đã kiểm toán (hợp nhất) hoặc báo cáo thường niên; không dùng báo cáo giữa niên độ."
+  },
+  "prompt": "Hãy điều tra phần \"Kết quả kinh doanh theo năm\" trong hồ sơ của Công ty Cổ phần Đông Hải Bến Tre (DHC).\nLấy đúng các chỉ tiêu dưới đây cho từng kỳ có trong báo cáo tài chính của hồ sơ, trong các kỳ: 2024, 2025.\nChỉ dùng báo cáo tài chính năm đã kiểm toán (hợp nhất) hoặc báo cáo thường niên; không dùng báo cáo giữa niên độ.\n\n- doanh_thu_thuan: Doanh thu thuần về bán hàng và cung cấp dịch vụ (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, mã số 10.\n- chi_phi_lai_vay: Chi phí lãi vay (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, dòng 'Trong đó: Chi phí lãi vay' (mã số 23).\n- loi_nhuan_truoc_thue: Tổng lợi nhuận kế toán trước thuế (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, mã số 50.\n- loi_nhuan_sau_thue: Lợi nhuận sau thuế thu nhập doanh nghiệp (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, mã số 60.\n\nYêu cầu trình bày:\n- Viết 2-3 câu nhận xét xu hướng.\n- Cuối câu trả lời thêm MỘT bảng Markdown đúng 4 cột: | code | period | value | source |.\n- Mỗi dòng là một chỉ tiêu ở một kỳ. Cột code dùng đúng mã ở trên.\n- Cột period chỉ dùng một trong: 2024, 2025 (2025-6T nghĩa là 6 tháng đầu năm 2025).\n- Cột value ghi đầy đủ chữ số, đơn vị đồng, dấu chấm phân cách nghìn (ví dụ 3.631.039.418.696). Không tìm thấy thì ghi null, không ước lượng.\n- Cột source ghi ký hiệu trích dẫn [n] của nguồn chứa đúng con số đó.",
+  "runs": [
+    {
+      "run_idx": 0,
+      "total_ms": 115796.23,
+      "thread_id": "097ea0e6-72f7-4551-984a-3ca9e25b3ae1",
+      "turn_id": "954c61a7-bfc0-4d43-8757-efeab3de6d95",
+      "status": "COMPLETED",
+      "termination_reason": "GOAL_REACHED",
+      "iteration_steps": 4,
+      "final_answer": "Phân tích xu hướng kết quả kinh doanh của DHC cho thấy:\n1. Doanh thu thuần tăng 1% (từ 3.596.507.144.729 VND năm 2024 lên 3.631.039.418.696 VND năm 2025), phản ánh sự phục hồi nhẹ sau giai đoạn khó khăn.\n2. Chi phí lãi vay tăng mạnh 46% (từ 22.885.715.787 VND lên 33.529.232.355 VND), cho thấy áp lực nợ tăng trong năm 2025.\n3. Lợi nhuận trước thuế tăng 64% nhờ hiệu quả hoạt động kinh doanh cải thiện (từ 279.222.800.993 VND lên 457.330.182.589 VND).\n4. Lợi nhuận sau thuế tăng 62.3% (từ 242.196.652.212 VND lên 393.088.335.567 VND), cho thấy hiệu quả sử dụng vốn tốt hơn.\n\n| code | period | value | source |\n| --- | --- | --- | --- |\n| doanh_thu_thuan | 2024 | 3.596.507.144.729 | [2] |\n| doanh_thu_thuan | 2025 | 3.631.039.418.696 | [1] |\n| chi_phi_lai_vay | 2024 | 22.885.715.787 | [2] |\n| chi_phi_lai_vay | 2025 | 33.529.232.355 | [1] |\n| loi_nhuan_truoc_thue | 2024 | 279.222.800.993 | [2] |\n| loi_nhuan_truoc_thue | 2025 | 457.330.182.589 | [1] |\n| loi_nhuan_sau_thue | 2024 | 242.196.652.212 | [2] |\n| loi_nhuan_sau_thue | 2025 | 393.088.335.567 | [1] |",
+      "sources": {
+        "1": {
+          "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+          "page": 10,
+          "quotes": [
+            "| 10 | 3. Doanh thu thuần về bán hàng | 24.1 | 3.631.039.418.696 | 3.596.507.144.729 |"
+          ]
+        },
+        "2": {
+          "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+          "page": 35,
+          "quotes": [
+            "| Chi phí lãi vay | 33.529.232.355 | 22.885.715.787 |"
+          ]
+        },
+        "3": {
+          "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+          "page": 10,
+          "quotes": [
+            "| 50 | 15. Tổng lợi nhuận kế toán trước thuế |  | 457.330.182.589 | 279.222.800.993 |"
+          ]
+        }
+      },
+      "table_rows": 8,
+      "unparsed_rows": 0,
+      "grading": {
+        "cells": [
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2024",
+            "truth": 3596507144729,
+            "got": "3.596.507.144.729",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025",
+            "truth": 3631039418696,
+            "got": "3.631.039.418.696",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": true
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2024",
+            "truth": 22885715787,
+            "got": "22.885.715.787",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": true
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025",
+            "truth": 33529232355,
+            "got": "33.529.232.355",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2024",
+            "truth": 279222800993,
+            "got": "279.222.800.993",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2025",
+            "truth": 457330182589,
+            "got": "457.330.182.589",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2024",
+            "truth": 242196652212,
+            "got": "242.196.652.212",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2025",
+            "truth": 393088335567,
+            "got": "393.088.335.567",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          }
+        ],
+        "extras_not_scored": [],
+        "unknown_codes": []
+      }
+    },
+    {
+      "run_idx": 1,
+      "total_ms": 113052.5,
+      "thread_id": "631858fd-cfc4-4308-9738-b51e9beb741e",
+      "turn_id": "50c85137-9b45-40e3-87d7-dc3880eb9fda",
+      "status": "COMPLETED",
+      "termination_reason": "GOAL_REACHED",
+      "iteration_steps": 4,
+      "final_answer": "```json\n{\n  \"final_answer\": \"Công ty Cổ phần Đông Hải Bến Tre (DHC) ghi nhận xu hướng tăng trưởng tích cực trong kết quả kinh doanh qua hai năm 2024 và 2025:\\n\\n1. **Doanh thu thuần** tăng 0,96% từ 3.596.507.144.729 (2024) lên 3.631.039.418.696 (2025) [1].\\n2. **Chi phí lãi vay** tăng mạnh 46,51% do mở rộng vay vốn cho dự án, từ 22.885.715.787 (2024) lên 33.529.232.355 (2025) [2].\\n3. **Lợi nhuận trước thuế** tăng 63,77% nhờ hiệu quả kinh doanh, từ 279.222.800.993 (2024) lên 457.330.182.589 (2025) [3].\\n4. **Lợi nhuận sau thuế** tăng 62,30% đạt 393.088.335.567 (2025) so với 242.196.652.212 (2024) [4].\\n\\nBảng tổng hợp chỉ tiêu tài chính:\\n\\n| code | period | value | source |\\n| --- | --- | --- | --- |\\n| doanh_thu_thuan | 2024 | 3.596.507.144.729 | [1] |\\n| doanh_thu_thuan | 2025 | 3.631.039.418.696 | [1] |\\n| chi_phi_lai_vay | 2024 | 22.885.715.787 | [2] |\\n| chi_phi_lai_vay | 2025 | 33.529.232.355 | [2] |\\n| loi_nhuan_truoc_thue | 2024 | 279.222.800.993 | [3] |\\n| loi_nhuan_truoc_thue | 2025 | 457.330.182.589 | [3] |\\n| loi_nhuan_sau_thue | 2024 | 242.196.652.212 | [4] |\\n| loi_nhuan_sau_thue | 2025 | 393.088.335.567 | [4] |\",\n  \"insufficient_evidence\": false,\n  \"evidences\": [\n    {\n      \"extracted_content\": \"Doanh thu thuần 2024: 3.596.507.144.729, 2025: 3.631.039.418.696\",\n      \"reasoning_notes\": \"Trích trực tiếp từ Bảng cân đối kế toán hợp nhất kiểm toán 2025 và 2024, mã số 10 - Doanh thu thuần về bán hàng\",\n      \"confidence_score\": 0.95,\n      \"citations\": [\n        {\n          \"chunk_id\": \"19322caa-9ab9-4015-8c52-60b4f1865783\",\n          \"quote_snippet\": \"| 10 | 3. Doanh thu thuần về bán hàng | 24.1 | 3.631.039.418.696 | 3.596.507.144.729 |\"\n        },\n        {\n          \"chunk_id\": \"a6fb375a-b020-42f8-9aeb-b468cd1a1502\",\n          \"quote_snippet\": \"| 1 | Doanh thu thuần | 3.596.507.144.729 | 3.258.908.541.602 | 337.598.603.127 | 10.36 |\"\n        }\n      ]\n    },\n    {\n      \"extracted_content\": \"Chi phí lãi vay 2024: 22.885.715.787, 2025: 33.529.232.355\",\n      \"reasoning_notes\": \"Lấy từ dòng 'Trong đó: Chi phí lãi vay' trong Báo cáo kết quả hoạt động kinh doanh hợp nhất\",\n      \"confidence_score\": 0.92,\n      \"citations\": [\n        {\n          \"chunk_id\": \"02460ec0-7a30-4d88-80be-46f785ea7863\",\n          \"quote_snippet\": \"| 23 | - Trong đó: Chi phí lãi vay |  | (33.529.232.355) | (22.885.715.787) |\"\n        },\n        {\n          \"chunk_id\": \"e1026f31-d98a-4525-854b-677849dbceb4\",\n          \"quote_snippet\": \"| Chi phí lãi vay | 1.041.221.439 | 1.258.352.507 |\"\n        }\n      ]\n    },\n    {",
+      "sources": {
+        "1": {
+          "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+          "page": 10,
+          "quotes": [
+            "| Mã số | CHỈ TIÊU | Thuyết minh | Năm nay | Năm trước |\n| --- | --- | --- | --- | --- |\n| 01 | 1. Doanh thu bán hàng | 24.1 | 3.633.053.711.641 | 3.597.426.318.483 |\n| 02 | 2. Các khoản giảm trừ doanh thu | 24.1 | (2.014.292.945) | (919.173.754) |\n| 10 | 3. Doanh thu thuần về bán hàng | 24.1 | 3.631.039.418.696 | 3.596.507.144.729 |\n| 11 | 4. Giá vốn hàng bán | 25 | (3.043.637.017.374) | (3.170.476.832.202) |\n| 20 | 5. Lợi nhuận gộp về bán hàng |  | 587.402.401.322 | 426.030.312.527 |\n| 21 | 6. Doanh thu hoạt động tài chính | 24.2 | 64.297.215.734 | 34.469.814.218 |\n| 22 | 7. Chi phí tài chính | 26 | (38.640.008.373) | (38.593.394.632) |\n| 23 | - Trong đó: Chi phí lãi vay |  | (33.529.232.355) | (22.885.715.787) |\n| 24 | 8. Phần lãi trong công ty liên kết | 15 | 536.242.400 | 1.636.745.215 |\n| 25 | 9. Chi phí bán hàng | 27 | (123.029.454.669) | (112.803.009.661) |\n| 26 | 10. Chi phí quản lý doanh nghiệp | 27 | (40.501.206.156) | (39.651.125.697) |\n| 30 | 11. Lợi nhuận từ hoạt động kinh doanh |  | 450.065.190.258 | 271.089.341.970 |\n| 31 | 12. Thu nhập khác | 28 | 7.280.558.780 | 8.274.184.800 |\n| 32 | 13. Chi phí khác |  | (15.566.449) | (140.725.777) |"
+          ]
+        },
+        "2": {
+          "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2025 - DHC",
+          "page": 11,
+          "quotes": [
+            "| Mã số | CHỈ TIÊU | Thuyết minh | Năm nay | Năm trước |\n| --- | --- | --- | --- | --- |\n|  | **I. LƯU CHUYỂN TIỀN TỪ HOẠT ĐỘNG KINH DOANH** |  |  |  |\n| **01** | **Lợi nhuận kế toán trước thuế** |  | **457.330.182.589** | **279.222.800.993** |\n|  | *Điều chỉnh cho các khoản:* |  |  |  |\n| 02 | Khấu hao và hao mòn | 12, 13 | 111.113.831.311 | 105.032.042.879 |\n| 03 | Dự phòng | 6 | 2.396.364.204 | 1.261.084.739 |\n| 04 | (Lãi) lỗ chênh lệch tỷ giá hối đoái do đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ |  | (135.461.568) | 1.546.836.746 |\n| 05 | Lãi từ hoạt động đầu tư |  | (56.949.265.327) | (20.103.276.128) |\n| 06 | Chi phí lãi vay | 26 | 33.529.232.355 | 22.885.715.787 |\n| **08** | **Lợi nhuận từ hoạt động kinh doanh trước thay đổi vốn lưu động** |  | **547.284.883.564** | **389.845.205.016** |\n| 09 | Giảm các khoản phải thu |  | 2.221.443.575 | 204.548.456.023 |\n| 10 | Giảm hàng tồn kho |  | 32.702.376.574 | 24.376.234.328 |\n| 11 | (Giảm) tăng các khoản phải trả |  | (38.416.523.526) | 107.109.956.161 |\n| 12 | Giảm (tăng) chi phí trả trước |  | 12.493.927.242 | (3.372.379.811) |\n| 14 | Tiền lãi vay đã trả |  | (33.629.352.071) | (23.102.846.855) |"
+          ]
+        },
+        "3": {
+          "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+          "page": 40,
+          "quotes": [
+            "| STT | Chỉ tiêu | Năm 2024 | Năm 2023 | So sánh - Giá trị | So sánh - Tỷ lệ (%) |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Doanh thu thuần | 3.596.507.144.729 | 3.258.908.541.602 | 337.598.603.127 | 10.36 |\n| 2 | Giá vốn hàng bán | 3.170.476.832.202 | 2.755.379.718.199 | 415.097.114.003 | 15.06 |\n| 3 | Doanh thu hoạt động tài chính | 34.469.814.218 | 29.113.353.819 | 5.356.460.399 | 18.40 |\n| 4 | Chi phí tài chính | 38.593.394.632 | 38.098.931.655 | 494.462.977 | 1.30 |\n|  | *Trong đó: Chi phí lãi vay* | *22.885.715.787* | *33.205.155.630* | *(10.319.439.843)* | *(31.08)* |\n| 5 | Phần lãi trong công ty liên kết | 1.636.745.215 | 1.894.842.717 | (258.097.502) | (13.62) |\n| 6 | Chi phí bán hàng | 112.803.009.661 | 108.078.537.833 | 4.724.471.828 | 4.37 |\n| 7 | Chi phí quản lý doanh nghiệp | 39.651.125.697 | 37.809.201.984 | 1.841.923.713 | 4.87 |\n| 8 | Thu nhập khác | 8.274.184.800 | 7.856.443.647 | 417.741.153 | 5.32 |\n| 9 | Chi phí khác | 140.725.777 | 308.737.825 | (168.012.048) | (54.42) |\n| 10 | Chi phí thuế TNDN hiện hành | 37.951.251.211 | 47.428.673.145 | (9.477.421.934) | (19.98) |"
+          ]
+        },
+        "4": {
+          "doc_title": "Báo cáo tài chính hợp nhất kiểm toán 2024 - DHC",
+          "page": 27,
+          "quotes": [
+            "| Khoản mục | Số cuối năm | Số đầu năm |\n| --- | --- | --- |\n| Chi phí hoạt động | 8.167.038.517 | 11.652.715.390 |\n| Chi phí lãi vay | 1.041.221.439 | 1.258.352.507 |\n| Khác | 504.962.863 | 388.452.450 |\n| **TỔNG CỘNG** | **9.713.222.819** | **13.299.520.347** |"
+          ]
+        }
+      },
+      "table_rows": 0,
+      "unparsed_rows": 0,
+      "grading": {
+        "cells": [
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2024",
+            "truth": 3596507144729,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025",
+            "truth": 3631039418696,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2024",
+            "truth": 22885715787,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025",
+            "truth": 33529232355,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2024",
+            "truth": 279222800993,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2025",
+            "truth": 457330182589,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2024",
+            "truth": 242196652212,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2025",
+            "truth": 393088335567,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          }
+        ],
+        "extras_not_scored": [],
+        "unknown_codes": []
+      }
+    },
+    {
+      "run_idx": 2,
+      "total_ms": 55466.05,
+      "error": "{\"type\": \"error\", \"message\": \"Mô hình AI tạm gián đoạn, vui lòng thử lại\"}",
+      "thread_id": "c72168be-cd64-4c68-93d5-72e410743ac5",
+      "turn_id": null,
+      "status": null,
+      "termination_reason": null,
+      "iteration_steps": null,
+      "final_answer": "",
+      "sources": {},
+      "table_rows": 0,
+      "unparsed_rows": 0,
+      "grading": {
+        "cells": [
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2024",
+            "truth": 3596507144729,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025",
+            "truth": 3631039418696,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2024",
+            "truth": 22885715787,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025",
+            "truth": 33529232355,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2024",
+            "truth": 279222800993,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2025",
+            "truth": 457330182589,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2024",
+            "truth": 242196652212,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2025",
+            "truth": 393088335567,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          }
+        ],
+        "extras_not_scored": [],
+        "unknown_codes": []
+      }
+    }
+  ],
+  "summary": {
+    "total_cells": 24,
+    "counts": {
+      "đúng": 8,
+      "thiếu": 16
+    },
+    "correct_rate": 0.333,
+    "answered_with_citation": 8,
+    "source_checked": 8,
+    "source_contains_value": 2
+  }
+}

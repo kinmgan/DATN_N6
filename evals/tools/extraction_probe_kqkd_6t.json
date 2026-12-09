@@ -1,0 +1,43 @@
+{
+  "section": "Kết quả kinh doanh giữa niên độ",
+  "workspace_id": "273b911a-d786-4ed9-b490-c6d3c2038256",
+  "company": "Công ty Cổ phần Đông Hải Bến Tre (DHC)",
+  "periods": [
+    "2025-6T",
+    "2026-6T"
+  ],
+  "note": "Đáp án từ fact_sheet golden set DHC: số RIÊNG công ty mẹ, BCTC 6T/2026 soát xét tr.9, tr.33.",
+  "fields": [
+    {
+      "code": "doanh_thu_thuan",
+      "name": "Doanh thu thuần về bán hàng và cung cấp dịch vụ",
+      "data_type": "tiền (đồng)",
+      "hint": "Báo cáo kết quả hoạt động kinh doanh, mã số 10",
+      "truth": {
+        "2025-6T": 1571376727977,
+        "2026-6T": 1833780142228
+      }
+    },
+    {
+      "code": "loi_nhuan_gop",
+      "name": "Lợi nhuận gộp về bán hàng và cung cấp dịch vụ",
+      "data_type": "tiền (đồng)",
+      "hint": "Báo cáo kết quả hoạt động kinh doanh, mã số 20",
+      "truth": {
+        "2025-6T": 219980482093,
+        "2026-6T": 445217984947
+      }
+    },
+    {
+      "code": "chi_phi_lai_vay",
+      "name": "Chi phí lãi vay",
+      "data_type": "tiền (đồng)",
+      "hint": "Báo cáo kết quả hoạt động kinh doanh, dòng 'Trong đó: Chi phí lãi vay' (mã số 23)",
+      "truth": {
+        "2025-6T": 14819292571,
+        "2026-6T": 26993410299
+      }
+    }
+  ],
+  "instruction": "Chỉ dùng báo cáo tài chính giữa niên độ 6 tháng (đã soát xét); kỳ này và kỳ cùng kỳ năm trước thường nằm trên cùng một bảng."
+}

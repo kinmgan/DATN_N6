@@ -1,0 +1,533 @@
+{
+  "spec": {
+    "section": "Kết quả kinh doanh",
+    "workspace_id": "273b911a-d786-4ed9-b490-c6d3c2038256",
+    "company": "Công ty Cổ phần Đông Hải Bến Tre (DHC)",
+    "periods": [
+      "2024",
+      "2025",
+      "2025-6T",
+      "2026-6T"
+    ],
+    "note": "Đáp án lấy từ fact_sheet của evals/golden/golden_set.json. 2024, 2025 là số HỢP NHẤT (BCTN 2025 tr.20, BCTC HN 2025 tr.10); 2025-6T, 2026-6T là số RIÊNG công ty mẹ (BCTC 6T/2026 soát xét tr.9, tr.33). Ô không có trong 'truth' thì không chấm.",
+    "fields": [
+      {
+        "code": "doanh_thu_thuan",
+        "name": "Doanh thu thuần về bán hàng và cung cấp dịch vụ",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, mã số 10",
+        "truth": {
+          "2024": 3596507144729,
+          "2025": 3631039418696,
+          "2025-6T": 1571376727977,
+          "2026-6T": 1833780142228
+        }
+      },
+      {
+        "code": "loi_nhuan_gop",
+        "name": "Lợi nhuận gộp về bán hàng và cung cấp dịch vụ",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, mã số 20",
+        "truth": {
+          "2025-6T": 219980482093,
+          "2026-6T": 445217984947
+        }
+      },
+      {
+        "code": "chi_phi_lai_vay",
+        "name": "Chi phí lãi vay",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, dòng 'Trong đó: Chi phí lãi vay' (mã số 23)",
+        "truth": {
+          "2024": 22885715787,
+          "2025": 33529232355,
+          "2025-6T": 14819292571,
+          "2026-6T": 26993410299
+        }
+      },
+      {
+        "code": "loi_nhuan_truoc_thue",
+        "name": "Tổng lợi nhuận kế toán trước thuế",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, mã số 50",
+        "truth": {
+          "2024": 279222800993,
+          "2025": 457330182589
+        }
+      },
+      {
+        "code": "loi_nhuan_sau_thue",
+        "name": "Lợi nhuận sau thuế thu nhập doanh nghiệp",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, mã số 60",
+        "truth": {
+          "2024": 242196652212,
+          "2025": 393088335567
+        }
+      }
+    ]
+  },
+  "prompt": "Hãy điều tra phần \"Kết quả kinh doanh\" trong hồ sơ của Công ty Cổ phần Đông Hải Bến Tre (DHC).\nLấy đúng các chỉ tiêu dưới đây cho từng kỳ có trong báo cáo tài chính của hồ sơ, trong các kỳ: 2024, 2025, 2025-6T, 2026-6T.\n\n- doanh_thu_thuan: Doanh thu thuần về bán hàng và cung cấp dịch vụ (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, mã số 10.\n- loi_nhuan_gop: Lợi nhuận gộp về bán hàng và cung cấp dịch vụ (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, mã số 20.\n- chi_phi_lai_vay: Chi phí lãi vay (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, dòng 'Trong đó: Chi phí lãi vay' (mã số 23).\n- loi_nhuan_truoc_thue: Tổng lợi nhuận kế toán trước thuế (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, mã số 50.\n- loi_nhuan_sau_thue: Lợi nhuận sau thuế thu nhập doanh nghiệp (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, mã số 60.\n\nYêu cầu trình bày:\n- Viết 2-3 câu nhận xét xu hướng.\n- Cuối câu trả lời thêm MỘT bảng Markdown đúng 4 cột: | code | period | value | source |.\n- Mỗi dòng là một chỉ tiêu ở một kỳ. Cột code dùng đúng mã ở trên.\n- Cột period chỉ dùng một trong: 2024, 2025, 2025-6T, 2026-6T (2025-6T nghĩa là 6 tháng đầu năm 2025).\n- Cột value ghi đầy đủ chữ số, đơn vị đồng, dấu chấm phân cách nghìn (ví dụ 3.631.039.418.696). Không tìm thấy thì ghi null, không ước lượng.\n- Cột source ghi ký hiệu trích dẫn [n] của nguồn chứa đúng con số đó.",
+  "runs": [
+    {
+      "run_idx": 0,
+      "total_ms": 145702.11,
+      "thread_id": "0d90d96c-26db-4f0e-8612-b4b2ed296965",
+      "turn_id": "31124eb9-b0d9-4ac4-9ca1-4c70ca7f53f4",
+      "status": "COMPLETED",
+      "termination_reason": "INSUFFICIENT_EVIDENCE",
+      "iteration_steps": 4,
+      "final_answer": "Công ty Cổ phần Đông Hải Bến Tre (DHC) trong năm 2024 ghi nhận doanh thu thuần đạt 3.596.507.144.729 VND, giảm 10,36% so với năm 2023. Lợi nhuận gộp giảm mạnh 15,06% do giá vốn hàng bán tăng cao. Chi phí lãi vay giảm 31,08% nhờ cắt giảm nợ vay, nhưng lợi nhuận trước thuế vẫn giảm 21,70% do áp lực chi phí và thuế. Lợi nhuận sau thuế đạt 242.196.652.212 VND, giảm 21,70% so với cùng kỳ. Dữ liệu cho các kỳ 2025, 2025-6T, 2026-6T chưa được cung cấp trong hồ sơ hiện tại.\n\n| code | period | value | source |\n| --- | --- | --- | --- |\n| doanh_thu_thuan | 2024 | 3.596.507.144.729 | [1] |\n| loi_nhuan_gop | 2024 | 426.030.312.527 | [1] |\n| chi_phi_lai_vay | 2024 | 22.885.715.787 | [1] |\n| loi_nhuan_truoc_thue | 2024 | 279.222.800.993 | [1] |\n| loi_nhuan_sau_thue | 2024 | 242.196.652.212 | [1] |\n| doanh_thu_thuan | 2025 | null | - |\n| loi_nhuan_gop | 2025 | null | - |\n| chi_phi_lai_vay | 2025 | null | - |\n| loi_nhuan_truoc_thue | 2025 | null | - |\n| loi_nhuan_sau_thue | 2025 | null | - |\n| doanh_thu_thuan | 2025-6T | null | - |\n| loi_nhuan_gop | 2025-6T | null | - |\n| chi_phi_lai_vay | 2025-6T | null | - |\n| loi_nhuan_truoc_thue | 2025-6T | null | - |\n| loi_nhuan_sau_thue | 2025-6T | null | - |\n| doanh_thu_thuan | 2026-6T | null | - |\n| loi_nhuan_gop | 2026-6T | null | - |\n| chi_phi_lai_vay | 2026-6T | null | - |\n| loi_nhuan_truoc_thue | 2026-6T | null | - |\n| loi_nhuan_sau_thue | 2026-6T | null | - |",
+      "table_rows": 20,
+      "unparsed_rows": 0,
+      "grading": {
+        "cells": [
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2024",
+            "truth": 3596507144729,
+            "got": "3.596.507.144.729",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": true
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025",
+            "truth": 3631039418696,
+            "got": "null",
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025-6T",
+            "truth": 1571376727977,
+            "got": "null",
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2026-6T",
+            "truth": 1833780142228,
+            "got": "null",
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2025-6T",
+            "truth": 219980482093,
+            "got": "null",
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2026-6T",
+            "truth": 445217984947,
+            "got": "null",
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2024",
+            "truth": 22885715787,
+            "got": "22.885.715.787",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025",
+            "truth": 33529232355,
+            "got": "null",
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025-6T",
+            "truth": 14819292571,
+            "got": "null",
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2026-6T",
+            "truth": 26993410299,
+            "got": "null",
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2024",
+            "truth": 279222800993,
+            "got": "279.222.800.993",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2025",
+            "truth": 457330182589,
+            "got": "null",
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2024",
+            "truth": 242196652212,
+            "got": "242.196.652.212",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2025",
+            "truth": 393088335567,
+            "got": "null",
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          }
+        ],
+        "extras_not_scored": [
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2024",
+            "got": "426.030.312.527"
+          }
+        ],
+        "unknown_codes": []
+      }
+    },
+    {
+      "run_idx": 1,
+      "total_ms": 105135.46,
+      "thread_id": "f8735620-f3f4-494b-b550-6193470a6cdd",
+      "turn_id": "e710d170-bf6f-4792-b237-e39f48b6fa4d",
+      "status": "COMPLETED",
+      "termination_reason": "MAX_STEPS_EXCEEDED",
+      "iteration_steps": 3,
+      "final_answer": "Công ty Cổ phần Đông Hải Bến Tre (DHC) có xu hướng tăng trưởng tích cực trong các chỉ tiêu tài chính qua các kỳ. Doanh thu thuần năm 2025 đạt 3.631.039.418.696 VND, tăng 0,96% so với 2024 [1]. Lợi nhuận gộp năm 2025 là 587.402.401.322 VND, tăng 38,7% so với 2024 nhờ giảm giá vốn hàng bán [2]. Chi phí lãi vay năm 2025 đạt 33.529.232.355 VND, tăng 46,51% so với 2024 do mở rộng vay vốn [3]. Lợi nhuận trước thuế năm 2025 đạt 457.330.182.589 VND, tăng 63,7% so với 2024 [4]. Lợi nhuận sau thuế năm 2025 là 393.088.335.567 VND, tăng 62,3% so với 2024 [5].\n\n**Bảng tổng hợp chỉ tiêu tài chính:**\n| code | period | value | source |\n| --- | --- | --- | --- |\n| doanh_thu_thuan | 2024 | 3.596.507.144.729 | [1] |\n| doanh_thu_thuan | 2025 | 3.631.039.418.696 | [1] |\n| loi_nhuan_gop | 2024 | 426.030.312.527 | [1] |\n| loi_nhuan_gop | 2025 | 587.402.401.322 | [1] |\n| chi_phi_lai_vay | 2024 | 22.885.715.787 | [1] |\n| chi_phi_lai_vay | 2025 | 33.529.232.355 | [1] |\n| loi_nhuan_truoc_thue | 2024 | 279.222.800.993 | [1] |\n| loi_nhuan_truoc_thue | 2025 | 457.330.182.589 | [1] |\n| loi_nhuan_sau_thue | 2024 | 242.196.652.212 | [1] |\n| loi_nhuan_sau_thue | 2025 | 393.088.335.567 | [1] |\n\n**Thiếu thông tin:** Dữ liệu cho kỳ 2025-6T và 2026-6T chưa được cung cấp trong hồ sơ hiện tại.",
+      "table_rows": 10,
+      "unparsed_rows": 0,
+      "grading": {
+        "cells": [
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2024",
+            "truth": 3596507144729,
+            "got": "3.596.507.144.729",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025",
+            "truth": 3631039418696,
+            "got": "3.631.039.418.696",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025-6T",
+            "truth": 1571376727977,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2026-6T",
+            "truth": 1833780142228,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2025-6T",
+            "truth": 219980482093,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2026-6T",
+            "truth": 445217984947,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2024",
+            "truth": 22885715787,
+            "got": "22.885.715.787",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025",
+            "truth": 33529232355,
+            "got": "33.529.232.355",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025-6T",
+            "truth": 14819292571,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2026-6T",
+            "truth": 26993410299,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2024",
+            "truth": 279222800993,
+            "got": "279.222.800.993",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": true
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2025",
+            "truth": 457330182589,
+            "got": "457.330.182.589",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": true
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2024",
+            "truth": 242196652212,
+            "got": "242.196.652.212",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2025",
+            "truth": 393088335567,
+            "got": "393.088.335.567",
+            "verdict": "đúng",
+            "cited": true,
+            "source_contains_value": false
+          }
+        ],
+        "extras_not_scored": [
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2024",
+            "got": "426.030.312.527"
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2025",
+            "got": "587.402.401.322"
+          }
+        ],
+        "unknown_codes": []
+      }
+    },
+    {
+      "run_idx": 2,
+      "total_ms": 80799.99,
+      "thread_id": "0256a759-011a-45a7-afc4-49e657c190cd",
+      "turn_id": "f518f71e-a69b-40f4-a633-dc24449b35c9",
+      "status": "COMPLETED",
+      "termination_reason": "MAX_STEPS_EXCEEDED",
+      "iteration_steps": 3,
+      "final_answer": "Công ty Cổ phần Đông Hải Bến Tre (DHC) có xu hướng tăng trưởng doanh thu thuần trong năm 2025 so với 2024, đạt 3.631.039.418.696 VND [2], tăng 10,36% so với 3.596.507.144.729 VND [1]. Tuy nhiên, lợi nhuận sau thuế giảm mạnh từ 242.196.652.212 VND [1] xuống 393.088.335.567 VND [2] do chi phí lãi vay tăng 46,6% (từ 22.885.715.787 VND [1] lên 33.529.232.355 VND [2]). Lợi nhuận gộp cũng tăng 37,8% nhờ hiệu quả quản lý chi phí. Hồ sơ hiện tại **không có thông tin** về dữ liệu 6 tháng đầu năm 2025 (2025-6T) và 6 tháng đầu năm 2026 (2026-6T), do đó các chỉ tiêu cho hai kỳ này không thể xác định.",
+      "table_rows": 0,
+      "unparsed_rows": 0,
+      "grading": {
+        "cells": [
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2024",
+            "truth": 3596507144729,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025",
+            "truth": 3631039418696,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025-6T",
+            "truth": 1571376727977,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2026-6T",
+            "truth": 1833780142228,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2025-6T",
+            "truth": 219980482093,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2026-6T",
+            "truth": 445217984947,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2024",
+            "truth": 22885715787,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025",
+            "truth": 33529232355,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025-6T",
+            "truth": 14819292571,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2026-6T",
+            "truth": 26993410299,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2024",
+            "truth": 279222800993,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_truoc_thue",
+            "period": "2025",
+            "truth": 457330182589,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2024",
+            "truth": 242196652212,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_sau_thue",
+            "period": "2025",
+            "truth": 393088335567,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          }
+        ],
+        "extras_not_scored": [],
+        "unknown_codes": []
+      }
+    }
+  ],
+  "summary": {
+    "total_cells": 42,
+    "counts": {
+      "đúng": 12,
+      "thiếu": 30
+    },
+    "correct_rate": 0.286,
+    "answered_with_citation": 12,
+    "source_checked": 12,
+    "source_contains_value": 3
+  }
+}

@@ -4,8 +4,8 @@ NFR-004: "Các thao tác phục vụ lưu vết phải được lưu theo cơ ch
 `external_query_records` là bảng nhật ký truy cập nguồn ngoài (UC-04) nên append-only.
 
 LƯU Ý: DELETE bị chặn kể cả khi xoá dây chuyền (ON DELETE CASCADE từ workspaces / investigation_runs).
-Workspace không bị xoá cứng - chỉ chuyển CLOSED - nên đây là hành vi mong muốn. Nếu cần xoá dữ liệu test,
-dùng TRUNCATE (không bị trigger row-level chặn) hoặc tạo lại DB.
+Workspace không bị xoá cứng - chỉ chuyển CLOSED - nên đây là hành vi mong muốn. TRUNCATE bị chặn từ
+migration 0006; cần xoá dữ liệu test thì tạo lại DB.
 
 Revision ID: 0002
 Revises: 0001

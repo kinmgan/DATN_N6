@@ -66,12 +66,14 @@ from app.infrastructure.document_processing.layout import (  # noqa: E402
 from app.infrastructure.document_processing.ocr import (  # noqa: E402
     OcrCancelledError,
     OcrOptions,
+    OcrPage,
     PdfEngine,
     _clean_ocr_text,
     _is_ca_signature_text,
     _is_companion_seal_box,
     _is_narrow_seal_block,
     _is_predominantly_vertical,
+    evaluate_page_review,
 )
 from app.infrastructure.document_processing.table_parser import (  # noqa: E402
     TableCell,
@@ -516,3 +518,77 @@ async def test_ocr_blocks_rotated_page_extracts_content_and_unrotates_bbox():
     assert res.blocks[0].bbox["y1"] == pytest.approx(742.0, abs=1.0)
 
 
+# ---- OCR Hub phase 1: số liệu theo trang và nhãn "Cần kiểm tra" ------------------------------
+class _FakeOrientedModel(_FakeOcrModel):
+    """Model giả báo sẵn góc đã xoay."""
+
+    def __init__(self, lines: list[TextLine], angle: int):
+        super().__init__(lines)
+        self._angle = angle
+
+    def recognize_with_orientation(self, image):
+        return self.recognize(image), self._angle
+
+
+async def _ocr_scan(model, **opts):
+    engine = PdfEngine(model=model, opts=OcrOptions(dpi=72, detect_tables=False, **opts))
+    return await engine.extract(_pdf_bytes(""), "application/pdf")
+
+
+@pytest.mark.parametrize("angle", [0, 90, 270])
+async def test_page_records_applied_rotation(angle):
+    model = _FakeOrientedModel([TextLine("Bảng cân đối kế toán", (100, 100, 400, 120), 0.95)], angle)
+    result = await _ocr_scan(model)
+    raw = result.to_raw_document()
+    assert raw["schema_version"] == "1.1"
+    assert raw["pages"][0]["rotation_applied"] == angle
+    assert raw["stats"]["rotated_pages"] == ([1] if angle else [])
+
+
+async def test_page_counts_dropped_lines_and_weights_confidence():
+    long_text, short_text = "a" * 90, "b" * 10
+    model = _FakeOcrModel(
+        [
+            TextLine(long_text, (50, 50, 500, 62), 0.9),
+            TextLine(short_text, (50, 400, 200, 412), 0.6),  # đủ xa để thành khối riêng
+            TextLine("dòng quá mờ", (50, 600, 200, 612), 0.2),
+            TextLine("中国", (50, 700, 200, 712), 0.1),  # rỗng sau khi làm sạch: không tính
+        ]
+    )
+    result = await _ocr_scan(model)
+    page = result.pages[0]
+    assert len(result.blocks) == 2
+    assert (page.kept_lines, page.dropped_lines) == (2, 1)
+    assert page.confidence == pytest.approx(0.87)
+    assert page.review_reasons == ["MANY_DROPPED_LINES"] and page.needs_review
+    stats = result.to_raw_document()["stats"]
+    assert stats["confidence"] == pytest.approx(0.87)
+    assert stats["review_pages"] == [1]
+
+
+async def test_text_layer_page_has_no_ocr_metrics_even_when_ocr_ran_and_lost():
+    # Text layer ngắn hơn ngưỡng nên có chạy OCR, nhưng OCR ra ít chữ hơn -> giữ text layer
+    model = _FakeOrientedModel([TextLine("ab", (100, 100, 120, 112), 0.55)], 90)
+    engine = PdfEngine(model=model, opts=OcrOptions(min_text_chars_per_page=50, detect_tables=False))
+    result = await engine.extract(_pdf_bytes("Doanh thu 410 ty dong"), "application/pdf")
+    page = result.pages[0]
+    assert model.calls == 1 and page.extraction == "text_layer"
+    assert (page.confidence, page.kept_lines, page.dropped_lines, page.rotation_applied) == (None, None, None, 0)
+    assert not page.needs_review
+    assert result.to_raw_document()["stats"]["confidence"] is None
+
+
+@pytest.mark.parametrize(
+    ("page", "expected"),
+    [
+        (OcrPage(1, extraction="ocr", confidence=0.79), ["LOW_CONFIDENCE"]),
+        (OcrPage(1, extraction="ocr", confidence=0.80), []),  # đúng bằng ngưỡng
+        (OcrPage(1, extraction="ocr", kept_lines=8, dropped_lines=2), ["MANY_DROPPED_LINES"]),
+        (OcrPage(1, extraction="ocr", kept_lines=9, dropped_lines=1), []),  # đúng bằng ngưỡng
+        (OcrPage(1, extraction="skipped"), ["PAGE_SKIPPED"]),
+        (OcrPage(1, warnings=["Vượt giới hạn trang OCR"]), ["OCR_WARNING"]),
+        (OcrPage(1), []),
+    ],
+)
+def test_evaluate_page_review(page, expected):
+    assert evaluate_page_review(page, conf_threshold=0.80, dropped_ratio=0.10) == expected

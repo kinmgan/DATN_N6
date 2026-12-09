@@ -18,6 +18,7 @@ from app.modules.conversation.repositories.conversation_repository import (
     InteractionTurnRepository,
 )
 from app.modules.conversation.services.conversation_service import ConversationService
+from app.modules.investigation.agent.interrupted import LLM_INTERRUPTED_NOTICE
 from app.modules.investigation.agent.loop import AgentLoop
 from app.modules.investigation.agent.prompts import (
     INTENT_GATE_SUFFIX_PROMPT,
@@ -490,6 +491,8 @@ async def test_investigate_step0_cancel_and_fail_synchronization(
     failed_run = runs_db[failed_run_id]
 
     assert turn_for_fail.status == TurnStatus.FAILED
+    assert LLM_INTERRUPTED_NOTICE in (turn_for_fail.final_answer or "")
+    assert fail_events[-1]["message"] == "Mô hình AI tạm gián đoạn, vui lòng thử lại"
     assert failed_run.status == RunStatus.FAILED
     assert failed_run.termination_reason == TerminationReason.SYSTEM_CRASH
     assert failed_run.completed_at is not None

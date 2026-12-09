@@ -17,7 +17,6 @@ import type {
   AuditLogFilter,
   AuditLogListResponse,
   AuditSummary,
-  FeedbackSummary,
 } from '@shared/index'
 
 // ---------------------------------------------------------------------------
@@ -133,14 +132,5 @@ export const auditService = {
     }
 
     return response.blob()
-  },
-
-  /**
-   * Thống kê chất lượng phản hồi AI từ đánh giá của chuyên viên (Admin Dashboard).
-   * Endpoint: GET /audit/feedback-summary
-   */
-  async getFeedbackSummary(): Promise<FeedbackSummary> {
-    const { data } = await apiClient.get<FeedbackSummary>('/audit/feedback-summary')
-    return data
   },
 }

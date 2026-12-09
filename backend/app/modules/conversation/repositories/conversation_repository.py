@@ -4,26 +4,29 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.enums import FeedbackReason, RatingEnum, TurnStatus
 from app.infrastructure.base_repository import BaseRepository
+from app.modules.appraisal.models.records import AppraisalGeneration
 from app.modules.conversation.models import Bookmark, ConversationThread, Feedback, InteractionTurn
-from app.modules.overview.models import WorkspaceOverviewSection
 
 
 class ConversationThreadRepository(BaseRepository[ConversationThread]):
     model = ConversationThread
 
     async def list_by_workspace(self, workspace_id: uuid.UUID, *, offset: int = 0, limit: int = 50):
-        # Thread ẩn của Overview (có turn nằm trong workspace_overview_sections) không hiện trong danh sách.
-        overview_turn = (
+        # Thread sinh nền (turn nằm trong appraisal_generations) không hiện trong danh sách.
+        appraisal_turn = (
             select(InteractionTurn.turn_id)
-            .join(WorkspaceOverviewSection, WorkspaceOverviewSection.turn_id == InteractionTurn.turn_id)
+            .join(AppraisalGeneration, AppraisalGeneration.turn_id == InteractionTurn.turn_id)
             .where(InteractionTurn.thread_id == ConversationThread.thread_id)
         )
         return await self.list(
-            where=[ConversationThread.workspace_id == workspace_id, ~overview_turn.exists()],
+            where=[
+                ConversationThread.workspace_id == workspace_id,
+                ~appraisal_turn.exists(),
+            ],
             order_by=[ConversationThread.updated_at.desc()],
             offset=offset,
             limit=limit,
@@ -79,6 +82,32 @@ class InteractionTurnRepository(BaseRepository[InteractionTurn]):
             limit=limit,
         )
         return list(reversed(rows))
+
+    async def get_latest_turn_id(self, thread_id: uuid.UUID) -> uuid.UUID | None:
+        return await self.session.scalar(
+            select(InteractionTurn.turn_id)
+            .where(InteractionTurn.thread_id == thread_id)
+            .order_by(InteractionTurn.created_at.desc())
+            .limit(1)
+        )
+
+    async def is_appraisal_thread(self, thread_id: uuid.UUID) -> bool:
+        stmt = (
+            select(AppraisalGeneration.turn_id)
+            .join(InteractionTurn, AppraisalGeneration.turn_id == InteractionTurn.turn_id)
+            .where(InteractionTurn.thread_id == thread_id)
+            .limit(1)
+        )
+        return await self.session.scalar(stmt) is not None
+
+    async def claim_for_resume(self, turn_id: uuid.UUID, expected: TurnStatus) -> bool:
+        """Chuyển lượt về `PROCESSING` nguyên tử; `False` nếu trạng thái đã bị người khác đổi."""
+        result = await self.session.execute(
+            update(InteractionTurn)
+            .where(InteractionTurn.turn_id == turn_id, InteractionTurn.status == expected)
+            .values(status=TurnStatus.PROCESSING, final_answer=None)
+        )
+        return result.rowcount == 1
 
 
 class BookmarkRepository(BaseRepository[Bookmark]):

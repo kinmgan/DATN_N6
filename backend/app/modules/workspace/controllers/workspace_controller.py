@@ -12,6 +12,7 @@ from app.modules.identity.models import User
 from app.modules.workspace.dtos.workspace import (
     WorkspaceDocumentChunksOut,
     WorkspaceDocumentListResponse,
+    WorkspaceDocumentOcrPageResponse,
     WorkspaceDocumentSearchResponse,
     WorkspaceOut,
 )
@@ -64,6 +65,16 @@ async def get_workspace_document_chunks(
     session: AsyncSession = Depends(get_session),
 ):
     return await WorkspaceService(session).get_workspace_document_chunks(ws, content_id)
+
+
+@router.get("/{workspace_id}/documents/{content_id}/ocr", response_model=WorkspaceDocumentOcrPageResponse)
+async def get_workspace_document_ocr_page(
+    content_id: uuid.UUID,
+    page: int = Query(default=1, ge=1),
+    ws: Workspace = Depends(require_workspace_access),
+    session: AsyncSession = Depends(get_session),
+):
+    return await WorkspaceService(session).get_workspace_document_ocr_page(ws, content_id, page=page)
 
 
 @router.get("/{workspace_id}/documents/{content_id}/file")

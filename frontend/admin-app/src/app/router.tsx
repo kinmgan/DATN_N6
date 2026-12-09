@@ -2,12 +2,13 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { GuestRoute, ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { AdminLayout } from '@/components/layout/AdminLayout'
 import ApplicationsManagementPage from '@/pages/applications'
+import AppraisalTemplateDetailPage from '@/pages/appraisal-templates/detail'
+import AppraisalTemplatesPage from '@/pages/appraisal-templates'
 import AuditLogsPage from '@/pages/audit'
 import AdminDashboardPage from '@/pages/dashboard'
 import KnowledgeOpsPage from '@/pages/knowledge'
 import AdminLoginPage from '@/pages/login'
-import OverviewTemplatesPage from '@/pages/overview-templates'
-import OverviewTemplateDetailPage from '@/pages/overview-templates/detail'
+import PerformancePage from '@/pages/performance'
 import UsersManagementPage from '@/pages/users'
 
 /**
@@ -48,21 +49,22 @@ export function AppRouter() {
             } 
           />
           <Route
-            path="/overview-templates"
+            path="/appraisal-templates"
             element={
               <AdminLayout>
-                <OverviewTemplatesPage />
+                <AppraisalTemplatesPage />
               </AdminLayout>
             }
           />
           <Route
-            path="/overview-templates/:templateId"
+            path="/appraisal-templates/:templateId"
             element={
               <AdminLayout>
-                <OverviewTemplateDetailPage />
+                <AppraisalTemplateDetailPage />
               </AdminLayout>
             }
           />
+          <Route path="/performance" element={<PerformancePage />} />
           <Route path="/audit" element={<AuditLogsPage />} />
         </Route>
       </Routes>

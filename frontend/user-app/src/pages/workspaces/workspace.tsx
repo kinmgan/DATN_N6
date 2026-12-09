@@ -9,10 +9,10 @@ import {
   ArrowUpRight,
   Bookmark,
   Check,
+  ClipboardList,
   FileText,
   FolderOpen,
   Landmark,
-  LayoutDashboard,
   Loader2,
   MessageSquare,
   Pencil,
@@ -381,11 +381,11 @@ export default function WorkspaceDetailPage() {
               </span>
             )}
             <Link
-              to={`/workspaces/${encodeURIComponent(workspaceId)}/overview`}
+              to={`/workspaces/${encodeURIComponent(workspaceId)}/appraisal`}
               className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-elevated px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface transition-colors"
             >
-              <LayoutDashboard className="w-3.5 h-3.5" />
-              Tổng quan
+              <ClipboardList className="w-3.5 h-3.5" />
+              Thẩm định
             </Link>
           </div>
         </header>
@@ -803,7 +803,7 @@ export default function WorkspaceDetailPage() {
         </div>
       </div>
 
-      {/* Modal sửa ghi chú đánh dấu ngay tại màn hình Workspace Overview */}
+      {/* Modal sửa ghi chú đánh dấu ngay tại màn hình Workspace */}
       <BookmarkModal
         isOpen={editingBookmarkTarget !== null}
         target={editingBookmarkTarget}

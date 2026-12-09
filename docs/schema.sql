@@ -381,6 +381,9 @@ CREATE TABLE public.document_chunks (
     embedding public.vector(1024),
     embedding_model character varying(100),
     embedding_dim integer,
+    processing_version integer DEFAULT 1 NOT NULL,
+    superseded_at timestamp with time zone,
+    CONSTRAINT ck_document_chunks_processing_version CHECK ((processing_version > 0)),
     CONSTRAINT document_chunks_check CHECK (((embedding IS NULL) OR (embedding_dim IS NULL) OR (public.vector_dims(embedding) = embedding_dim))),
     CONSTRAINT document_chunks_embedding_dim_check CHECK ((embedding_dim > 0)),
     CONSTRAINT document_chunks_page_number_check CHECK ((page_number > 0)),
@@ -405,6 +408,9 @@ CREATE TABLE public.document_contents (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     status public.document_processing_status DEFAULT 'PENDING'::public.document_processing_status NOT NULL,
     text_ocr_uri text,
+    processing_version integer DEFAULT 0 NOT NULL,
+    ocr_summary jsonb,
+    CONSTRAINT ck_document_contents_processing_version CHECK ((processing_version >= 0)),
     CONSTRAINT document_contents_file_size_bytes_check CHECK ((file_size_bytes >= 0)),
     CONSTRAINT document_contents_page_count_check CHECK ((page_count >= 0))
 );
@@ -605,7 +611,12 @@ CREATE TABLE public.users (
     password_hash character varying(255) NOT NULL,
     role public.user_role NOT NULL,
     is_active boolean DEFAULT true NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    auth_provider character varying(20) DEFAULT 'LOCAL'::character varying NOT NULL,
+    external_tenant_id character varying(64),
+    external_object_id character varying(64),
+    CONSTRAINT ck_users_auth_provider CHECK (((auth_provider)::text = ANY ((ARRAY['LOCAL'::character varying, 'MICROSOFT'::character varying])::text[]))),
+    CONSTRAINT ck_users_external_identity CHECK (((external_tenant_id IS NULL) = (external_object_id IS NULL)))
 );
 
 
@@ -944,6 +955,13 @@ ALTER TABLE ONLY public.users
 
 
 --
+-- Name: uq_users_external_identity; Type: INDEX; Schema: public; Owner: credit
+--
+
+CREATE UNIQUE INDEX uq_users_external_identity ON public.users USING btree (external_tenant_id, external_object_id) WHERE (external_object_id IS NOT NULL);
+
+
+--
 -- TOC entry 3652 (class 2606 OID 16905)
 -- Name: workspace_assignments workspace_assignments_pkey; Type: CONSTRAINT; Schema: public; Owner: credit
 --
@@ -984,6 +1002,13 @@ CREATE INDEX idx_bookmarks_turn ON public.bookmarks USING btree (turn_id);
 --
 
 CREATE INDEX idx_chunks_content ON public.document_chunks USING btree (content_id);
+
+
+--
+-- Name: idx_chunks_current; Type: INDEX; Schema: public; Owner: credit
+--
+
+CREATE INDEX idx_chunks_current ON public.document_chunks USING btree (content_id, page_number, paragraph_index) WHERE (superseded_at IS NULL);
 
 
 --
@@ -1440,10 +1465,12 @@ ALTER TABLE ONLY public.workspaces
 
 
 --
--- Migration 0005: Trang Tổng quan hồ sơ (overview_templates, overview_template_sections, workspace_overview_sections)
+-- Migration 0009: Trang thẩm định theo khối (9 bảng appraisal_*)
+-- Bảng 1-4: cấu trúc template, sửa tại chỗ, xóa mềm (deleted_at). Bảng 5: hồ sơ dùng template nào.
+-- Bảng 6-9: CHỈ THÊM DÒNG (trigger chặn UPDATE, DELETE, TRUNCATE).
 --
 
-CREATE TABLE public.overview_templates (
+CREATE TABLE public.appraisal_templates (
     template_id uuid DEFAULT gen_random_uuid() NOT NULL,
     name character varying(200) NOT NULL,
     description text,
@@ -1451,54 +1478,198 @@ CREATE TABLE public.overview_templates (
     created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT overview_templates_pkey PRIMARY KEY (template_id),
-    CONSTRAINT overview_templates_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(user_id)
+    deleted_at timestamp with time zone,
+    CONSTRAINT appraisal_templates_pkey PRIMARY KEY (template_id),
+    CONSTRAINT appraisal_templates_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(user_id),
+    CONSTRAINT ck_appraisal_templates_active_not_deleted CHECK ((NOT (is_active AND (deleted_at IS NOT NULL))))
 );
 
--- Chỉ một template active tại một thời điểm
-CREATE UNIQUE INDEX uq_overview_templates_active ON public.overview_templates USING btree (is_active) WHERE is_active;
+-- Chỉ một template kích hoạt tại một thời điểm
+CREATE UNIQUE INDEX uq_appraisal_templates_active ON public.appraisal_templates USING btree (is_active) WHERE is_active;
 
-CREATE TABLE public.overview_template_sections (
-    section_id uuid DEFAULT gen_random_uuid() NOT NULL,
+CREATE TABLE public.appraisal_pages (
+    page_id uuid DEFAULT gen_random_uuid() NOT NULL,
     template_id uuid NOT NULL,
-    "position" integer NOT NULL,
     title character varying(200) NOT NULL,
-    prompt text NOT NULL,
-    width character varying(10) DEFAULT 'FULL'::character varying NOT NULL,
-    style character varying(20) DEFAULT 'DEFAULT'::character varying NOT NULL,
-    icon character varying(50),
-    is_active boolean DEFAULT true NOT NULL,
+    "position" integer NOT NULL,
+    show_condition character varying(30),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT overview_template_sections_pkey PRIMARY KEY (section_id),
-    CONSTRAINT overview_template_sections_template_id_fkey FOREIGN KEY (template_id) REFERENCES public.overview_templates(template_id) ON DELETE CASCADE,
-    CONSTRAINT ck_ots_position CHECK (("position" >= 0)),
-    CONSTRAINT ck_ots_width CHECK (((width)::text = ANY (ARRAY['FULL'::text, 'HALF'::text]))),
-    CONSTRAINT ck_ots_style CHECK (((style)::text = ANY (ARRAY['DEFAULT'::text, 'HIGHLIGHT'::text, 'WARNING'::text])))
+    deleted_at timestamp with time zone,
+    CONSTRAINT appraisal_pages_pkey PRIMARY KEY (page_id),
+    CONSTRAINT appraisal_pages_template_id_fkey FOREIGN KEY (template_id) REFERENCES public.appraisal_templates(template_id) ON DELETE CASCADE,
+    CONSTRAINT ck_appraisal_pages_position CHECK (("position" >= 0)),
+    CONSTRAINT ck_appraisal_pages_show_condition CHECK (((show_condition IS NULL) OR ((show_condition)::text = 'HAS_COLLATERAL'::text)))
 );
 
-CREATE INDEX idx_ots_template ON public.overview_template_sections USING btree (template_id, "position");
+CREATE INDEX idx_appraisal_pages_template ON public.appraisal_pages USING btree (template_id, "position");
 
--- Kết quả theo hồ sơ: 1 dòng = 1 InteractionTurn; dòng mới nhất là bản hiện hành, dòng cũ là lịch sử.
--- section_id không cascade (section đã có kết quả chỉ được ẩn).
-CREATE TABLE public.workspace_overview_sections (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
+CREATE TABLE public.appraisal_sections (
+    section_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    page_id uuid NOT NULL,
+    title character varying(200) NOT NULL,
+    layout character varying(10) NOT NULL,
+    instruction text,
+    "position" integer NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT appraisal_sections_pkey PRIMARY KEY (section_id),
+    CONSTRAINT appraisal_sections_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.appraisal_pages(page_id) ON DELETE CASCADE,
+    CONSTRAINT ck_appraisal_sections_position CHECK (("position" >= 0)),
+    CONSTRAINT ck_appraisal_sections_layout CHECK (((layout)::text = ANY (ARRAY['SINGLE'::text, 'PERIOD'::text, 'LIST'::text])))
+);
+
+CREATE INDEX idx_appraisal_sections_page ON public.appraisal_sections USING btree (page_id, "position");
+
+-- source_key chỉ cho SYSTEM, formula_key chỉ cho FORMULA, options chỉ cho CHOICE.
+-- Mỗi section đúng một field COMMENTARY (đoạn nhận xét của lượt điều tra), do service tạo.
+CREATE TABLE public.appraisal_fields (
+    field_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    section_id uuid NOT NULL,
+    code character varying(100) NOT NULL,
+    name character varying(200) NOT NULL,
+    source_type character varying(20) NOT NULL,
+    data_type character varying(20) NOT NULL,
+    options jsonb,
+    hint text,
+    source_key character varying(100),
+    formula_key character varying(100),
+    "position" integer NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    CONSTRAINT appraisal_fields_pkey PRIMARY KEY (field_id),
+    CONSTRAINT appraisal_fields_section_id_fkey FOREIGN KEY (section_id) REFERENCES public.appraisal_sections(section_id) ON DELETE CASCADE,
+    CONSTRAINT ck_appraisal_fields_position CHECK (("position" >= 0)),
+    CONSTRAINT ck_appraisal_fields_source_type CHECK (((source_type)::text = ANY (ARRAY['SYSTEM'::text, 'EXTRACT'::text, 'FORMULA'::text, 'COMMENTARY'::text]))),
+    CONSTRAINT ck_appraisal_fields_data_type CHECK (((data_type)::text = ANY (ARRAY['MONEY'::text, 'PERCENT'::text, 'NUMBER'::text, 'TEXT'::text, 'DATE'::text, 'BOOLEAN'::text, 'CHOICE'::text]))),
+    CONSTRAINT ck_appraisal_fields_code CHECK (((code)::text ~ '^[a-z][a-z0-9_]*$'::text)),
+    CONSTRAINT ck_appraisal_fields_source_key CHECK ((((source_type)::text = 'SYSTEM'::text) = (source_key IS NOT NULL))),
+    CONSTRAINT ck_appraisal_fields_formula_key CHECK ((((source_type)::text = 'FORMULA'::text) = (formula_key IS NOT NULL))),
+    CONSTRAINT ck_appraisal_fields_options CHECK ((((data_type)::text = 'CHOICE'::text) = (options IS NOT NULL)))
+);
+
+CREATE INDEX idx_appraisal_fields_section ON public.appraisal_fields USING btree (section_id, "position");
+CREATE UNIQUE INDEX uq_appraisal_fields_section_code ON public.appraisal_fields USING btree (section_id, code) WHERE (deleted_at IS NULL);
+CREATE UNIQUE INDEX uq_appraisal_fields_section_commentary ON public.appraisal_fields USING btree (section_id) WHERE ((source_type)::text = 'COMMENTARY'::text);
+
+CREATE TABLE public.appraisal_workspace_templates (
+    workspace_id uuid NOT NULL,
+    template_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT appraisal_workspace_templates_pkey PRIMARY KEY (workspace_id),
+    CONSTRAINT appraisal_workspace_templates_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(workspace_id),
+    CONSTRAINT appraisal_workspace_templates_template_id_fkey FOREIGN KEY (template_id) REFERENCES public.appraisal_templates(template_id)
+);
+
+-- Một lần sinh một section. Không có cột trạng thái: suy ra lúc đọc từ turn/run.
+CREATE TABLE public.appraisal_generations (
+    generation_id uuid DEFAULT gen_random_uuid() NOT NULL,
     workspace_id uuid NOT NULL,
     section_id uuid NOT NULL,
-    turn_id uuid NOT NULL,
+    turn_id uuid,
+    requested_by uuid,
+    hint text,
+    fields_used jsonb NOT NULL,
     source_fingerprint character varying(64),
+    system_flags jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT workspace_overview_sections_pkey PRIMARY KEY (id),
-    CONSTRAINT workspace_overview_sections_turn_id_key UNIQUE (turn_id),
-    CONSTRAINT workspace_overview_sections_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(workspace_id) ON DELETE CASCADE,
-    CONSTRAINT workspace_overview_sections_section_id_fkey FOREIGN KEY (section_id) REFERENCES public.overview_template_sections(section_id),
-    CONSTRAINT workspace_overview_sections_turn_id_fkey FOREIGN KEY (turn_id) REFERENCES public.interaction_turns(turn_id) ON DELETE CASCADE
+    CONSTRAINT appraisal_generations_pkey PRIMARY KEY (generation_id),
+    CONSTRAINT appraisal_generations_turn_id_key UNIQUE (turn_id),
+    CONSTRAINT appraisal_generations_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(workspace_id),
+    CONSTRAINT appraisal_generations_section_id_fkey FOREIGN KEY (section_id) REFERENCES public.appraisal_sections(section_id),
+    CONSTRAINT appraisal_generations_turn_id_fkey FOREIGN KEY (turn_id) REFERENCES public.interaction_turns(turn_id),
+    CONSTRAINT appraisal_generations_requested_by_fkey FOREIGN KEY (requested_by) REFERENCES public.users(user_id)
 );
 
-CREATE INDEX idx_wos_ws_section ON public.workspace_overview_sections USING btree (workspace_id, section_id, created_at DESC);
+CREATE INDEX idx_appraisal_generations_ws_section ON public.appraisal_generations USING btree (workspace_id, section_id, created_at DESC);
 
-CREATE TRIGGER trg_overview_templates_updated_at BEFORE UPDATE ON public.overview_templates FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
-CREATE TRIGGER trg_overview_template_sections_updated_at BEFORE UPDATE ON public.overview_template_sections FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+-- Một ô giá trị. evidence_id: evidence của chính ô do AI điền (mỗi ô = một evidence của run).
+CREATE TABLE public.appraisal_field_values (
+    value_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    generation_id uuid NOT NULL,
+    field_id uuid NOT NULL,
+    period character varying(10),
+    row_index integer,
+    value_text text,
+    value_number numeric,
+    evidence_id uuid,
+    flags jsonb DEFAULT '[]'::jsonb NOT NULL,
+    CONSTRAINT appraisal_field_values_pkey PRIMARY KEY (value_id),
+    CONSTRAINT appraisal_field_values_generation_id_fkey FOREIGN KEY (generation_id) REFERENCES public.appraisal_generations(generation_id),
+    CONSTRAINT appraisal_field_values_field_id_fkey FOREIGN KEY (field_id) REFERENCES public.appraisal_fields(field_id),
+    CONSTRAINT appraisal_field_values_evidence_id_fkey FOREIGN KEY (evidence_id) REFERENCES public.evidences(evidence_id),
+    CONSTRAINT ck_appraisal_field_values_period CHECK (((period IS NULL) OR ((period)::text ~ '^[0-9]{4}(-6T|-Q[1-4])?$'::text))),
+    CONSTRAINT ck_appraisal_field_values_row_index CHECK (((row_index IS NULL) OR (row_index >= 0)))
+);
+
+CREATE INDEX idx_appraisal_field_values_generation ON public.appraisal_field_values USING btree (generation_id);
+
+-- Một lần lưu một trang: doc là tài liệu TipTap (kể cả thuộc tính hidden, conflict của node).
+CREATE TABLE public.appraisal_page_versions (
+    version_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    page_id uuid NOT NULL,
+    version_no integer NOT NULL,
+    doc jsonb NOT NULL,
+    base_version_no integer,
+    saved_by uuid,
+    saved_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT appraisal_page_versions_pkey PRIMARY KEY (version_id),
+    CONSTRAINT appraisal_page_versions_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(workspace_id),
+    CONSTRAINT appraisal_page_versions_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.appraisal_pages(page_id),
+    CONSTRAINT appraisal_page_versions_saved_by_fkey FOREIGN KEY (saved_by) REFERENCES public.users(user_id),
+    CONSTRAINT ck_appraisal_page_versions_version_no CHECK ((version_no >= 1))
+);
+
+CREATE UNIQUE INDEX uq_appraisal_page_versions_no ON public.appraisal_page_versions USING btree (workspace_id, page_id, version_no);
+
+-- Nhật ký thao tác trên khối (sinh, vô hiệu hóa, sửa, ẩn, xử lý xung đột...).
+CREATE TABLE public.appraisal_block_events (
+    event_id uuid DEFAULT gen_random_uuid() NOT NULL,
+    workspace_id uuid NOT NULL,
+    page_id uuid NOT NULL,
+    block_id character varying(64) NOT NULL,
+    field_id uuid,
+    actor_type character varying(10) NOT NULL,
+    user_id uuid,
+    action character varying(30) NOT NULL,
+    generation_id uuid,
+    page_version_id uuid,
+    content jsonb,
+    reasons public.feedback_reason_enum[],
+    comment text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT appraisal_block_events_pkey PRIMARY KEY (event_id),
+    CONSTRAINT appraisal_block_events_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.workspaces(workspace_id),
+    CONSTRAINT appraisal_block_events_page_id_fkey FOREIGN KEY (page_id) REFERENCES public.appraisal_pages(page_id),
+    CONSTRAINT appraisal_block_events_field_id_fkey FOREIGN KEY (field_id) REFERENCES public.appraisal_fields(field_id),
+    CONSTRAINT appraisal_block_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(user_id),
+    CONSTRAINT appraisal_block_events_generation_id_fkey FOREIGN KEY (generation_id) REFERENCES public.appraisal_generations(generation_id),
+    CONSTRAINT appraisal_block_events_page_version_id_fkey FOREIGN KEY (page_version_id) REFERENCES public.appraisal_page_versions(version_id),
+    CONSTRAINT ck_appraisal_block_events_actor_type CHECK (((actor_type)::text = ANY (ARRAY['AI'::text, 'SYSTEM'::text, 'USER'::text]))),
+    CONSTRAINT ck_appraisal_block_events_action CHECK (((action)::text = ANY (ARRAY['GENERATE'::text, 'REGENERATE'::text, 'GENERATION_FAILED'::text, 'DISABLE'::text, 'ENABLE'::text, 'CREATE'::text, 'EDIT'::text, 'MOVE'::text, 'HIDE'::text, 'UNHIDE'::text, 'REMOVE_FROM_PAGE'::text, 'RESOLVE_CONFLICT'::text]))),
+    CONSTRAINT ck_appraisal_block_events_user_actor CHECK ((((actor_type)::text <> 'USER'::text) OR (user_id IS NOT NULL)))
+);
+
+CREATE INDEX idx_appraisal_block_events_page ON public.appraisal_block_events USING btree (workspace_id, page_id, created_at DESC);
+CREATE INDEX idx_appraisal_block_events_field ON public.appraisal_block_events USING btree (workspace_id, field_id, created_at DESC) WHERE (field_id IS NOT NULL);
+CREATE INDEX idx_appraisal_block_events_generation ON public.appraisal_block_events USING btree (generation_id) WHERE (generation_id IS NOT NULL);
+
+CREATE TRIGGER trg_appraisal_templates_updated_at BEFORE UPDATE ON public.appraisal_templates FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+CREATE TRIGGER trg_appraisal_pages_updated_at BEFORE UPDATE ON public.appraisal_pages FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+CREATE TRIGGER trg_appraisal_sections_updated_at BEFORE UPDATE ON public.appraisal_sections FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+CREATE TRIGGER trg_appraisal_fields_updated_at BEFORE UPDATE ON public.appraisal_fields FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+CREATE TRIGGER trg_appraisal_generations_append_only BEFORE DELETE OR UPDATE ON public.appraisal_generations FOR EACH ROW EXECUTE FUNCTION public.forbid_modification();
+CREATE TRIGGER trg_appraisal_generations_no_truncate BEFORE TRUNCATE ON public.appraisal_generations FOR EACH STATEMENT EXECUTE FUNCTION public.forbid_modification();
+CREATE TRIGGER trg_appraisal_field_values_append_only BEFORE DELETE OR UPDATE ON public.appraisal_field_values FOR EACH ROW EXECUTE FUNCTION public.forbid_modification();
+CREATE TRIGGER trg_appraisal_field_values_no_truncate BEFORE TRUNCATE ON public.appraisal_field_values FOR EACH STATEMENT EXECUTE FUNCTION public.forbid_modification();
+CREATE TRIGGER trg_appraisal_page_versions_append_only BEFORE DELETE OR UPDATE ON public.appraisal_page_versions FOR EACH ROW EXECUTE FUNCTION public.forbid_modification();
+CREATE TRIGGER trg_appraisal_page_versions_no_truncate BEFORE TRUNCATE ON public.appraisal_page_versions FOR EACH STATEMENT EXECUTE FUNCTION public.forbid_modification();
+CREATE TRIGGER trg_appraisal_block_events_append_only BEFORE DELETE OR UPDATE ON public.appraisal_block_events FOR EACH ROW EXECUTE FUNCTION public.forbid_modification();
+CREATE TRIGGER trg_appraisal_block_events_no_truncate BEFORE TRUNCATE ON public.appraisal_block_events FOR EACH STATEMENT EXECUTE FUNCTION public.forbid_modification();
 
 
 -- Completed on 2026-11-22 09:11:44

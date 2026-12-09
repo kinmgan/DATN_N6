@@ -19,6 +19,10 @@ class LoginRequest(BaseModel):
         return v.strip() if isinstance(v, str) else v
 
 
+class MicrosoftSsoRequest(BaseModel):
+    id_token: str = Field(min_length=20, max_length=8192)
+
+
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(min_length=1)
     new_password: str = Field(min_length=6, max_length=72)

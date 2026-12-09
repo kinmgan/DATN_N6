@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
+from typing import Any
 
 import anyio
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_workspace_access
@@ -102,6 +104,23 @@ async def stream_thread_turn(
     gen = ConversationService().stream_turn(
         ws.workspace_id, thread_id, user.user_id, body.query
     )
+    return await _stream_events(gen)
+
+
+@router.post("/threads/{thread_id}/turns/{turn_id}/resume/stream")
+async def resume_thread_turn(
+    thread_id: uuid.UUID,
+    turn_id: uuid.UUID,
+    ws: Workspace = Depends(require_workspace_access),
+    user: User = Depends(get_current_user),
+):
+    """Chạy tiếp lượt điều tra bị dừng / lỗi / treo (409 nếu không đủ điều kiện)."""
+    gen = ConversationService().resume_turn(ws.workspace_id, thread_id, turn_id, user.user_id)
+    return await _stream_events(gen)
+
+
+async def _stream_events(gen: AsyncGenerator[dict[str, Any], None]) -> StreamingResponse:
+    """Lấy sự kiện đầu trước khi trả response để lỗi kiểm tra thành đúng mã HTTP."""
     first_event = await anext(gen)
 
     async def events() -> AsyncIterator[str]:
@@ -124,7 +143,7 @@ async def cancel_thread_turn(
     user: User = Depends(get_current_user),
 ):
     return await ConversationService().cancel_turn(
-        ws.workspace_id, thread_id, turn_id
+        ws.workspace_id, thread_id, turn_id, user_id=user.user_id
     )
 
 

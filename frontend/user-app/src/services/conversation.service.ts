@@ -34,6 +34,87 @@ function parseSseBlock(block: string): TurnSseEvent | null {
   }
 }
 
+/** POST một endpoint SSE của lượt hỏi và phát từng sự kiện. */
+async function postTurnStream(
+  path: string,
+  payload: TurnCreate | undefined,
+  callbacks: { onEvent: (ev: TurnSseEvent) => void },
+  signal?: AbortSignal,
+): Promise<void> {
+  const token = localStorage.getItem(ACCESS_TOKEN_KEY)
+  const headers: Record<string, string> = {
+    Accept: 'text/event-stream',
+    'Content-Type': 'application/json',
+  }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  const response = await fetch(path, {
+    method: 'POST',
+    headers,
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+    signal,
+  })
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      localStorage.removeItem(ACCESS_TOKEN_KEY)
+    }
+    let errorMessage = `Không thể kết nối luồng phản hồi (HTTP ${response.status})`
+    try {
+      const errorBody = (await response.json()) as {
+        error?: { message?: string }
+        detail?: string
+      }
+      if (errorBody?.error?.message) {
+        errorMessage = errorBody.error.message
+      } else if (typeof errorBody?.detail === 'string') {
+        errorMessage = errorBody.detail
+      }
+    } catch {
+      // Giữ nguyên thông báo mặc định nếu response không phải JSON
+    }
+    throw new Error(errorMessage)
+  }
+
+  if (!response.body) {
+    throw new Error('Trình duyệt không hỗ trợ luồng dữ liệu (ReadableStream)')
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder('utf-8')
+  let buffer = ''
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+      const blocks = buffer.split('\n\n')
+      buffer = blocks.pop() ?? ''
+
+      for (const block of blocks) {
+        const parsed = parseSseBlock(block)
+        if (parsed) {
+          callbacks.onEvent(parsed)
+        }
+      }
+    }
+
+    buffer += decoder.decode().replace(/\r\n/g, '\n')
+    if (buffer.trim()) {
+      const parsed = parseSseBlock(buffer)
+      if (parsed) {
+        callbacks.onEvent(parsed)
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
+}
+
 export const conversationService = {
   async createThread(
     workspaceId: string,
@@ -87,81 +168,27 @@ export const conversationService = {
     callbacks: { onEvent: (ev: TurnSseEvent) => void },
     signal?: AbortSignal,
   ): Promise<void> {
-    const token = localStorage.getItem(ACCESS_TOKEN_KEY)
-    const headers: Record<string, string> = {
-      Accept: 'text/event-stream',
-      'Content-Type': 'application/json',
-    }
-    if (token) {
-      headers.Authorization = `Bearer ${token}`
-    }
-
-    const response = await fetch(
+    await postTurnStream(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}/turns/stream`,
-      {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-        signal,
-      },
+      payload,
+      callbacks,
+      signal,
     )
+  },
 
-    if (!response.ok) {
-      if (response.status === 401) {
-        localStorage.removeItem(ACCESS_TOKEN_KEY)
-      }
-      let errorMessage = `Không thể kết nối luồng phản hồi (HTTP ${response.status})`
-      try {
-        const errorBody = (await response.json()) as {
-          error?: { message?: string }
-          detail?: string
-        }
-        if (errorBody?.error?.message) {
-          errorMessage = errorBody.error.message
-        } else if (typeof errorBody?.detail === 'string') {
-          errorMessage = errorBody.detail
-        }
-      } catch {
-        // Giữ nguyên thông báo mặc định nếu response không phải JSON
-      }
-      throw new Error(errorMessage)
-    }
-
-    if (!response.body) {
-      throw new Error('Trình duyệt không hỗ trợ luồng dữ liệu (ReadableStream)')
-    }
-
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder('utf-8')
-    let buffer = ''
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-
-        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
-        const blocks = buffer.split('\n\n')
-        buffer = blocks.pop() ?? ''
-
-        for (const block of blocks) {
-          const parsed = parseSseBlock(block)
-          if (parsed) {
-            callbacks.onEvent(parsed)
-          }
-        }
-      }
-
-      buffer += decoder.decode().replace(/\r\n/g, '\n')
-      if (buffer.trim()) {
-        const parsed = parseSseBlock(buffer)
-        if (parsed) {
-          callbacks.onEvent(parsed)
-        }
-      }
-    } finally {
-      reader.releaseLock()
-    }
+  async resumeTurn(
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+    callbacks: { onEvent: (ev: TurnSseEvent) => void },
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await postTurnStream(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/resume/stream`,
+      undefined,
+      callbacks,
+      signal,
+    )
   },
 
   async cancelTurn(

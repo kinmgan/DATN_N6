@@ -51,6 +51,15 @@ async def require_workspace_access(
     return await WorkspaceService(session).assert_access(user, workspace_id)
 
 
+async def require_workspace_read_access(
+    workspace_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Workspace:
+    """Như `require_workspace_access` nhưng cho phép hồ sơ đã đóng (API đọc của trang thẩm định)."""
+    return await WorkspaceService(session).assert_access(user, workspace_id, allow_closed=True)
+
+
 async def require_workspace_access_or_admin(
     workspace_id: uuid.UUID,
     user: User = Depends(get_current_user),

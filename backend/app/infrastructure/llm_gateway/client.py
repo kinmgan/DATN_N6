@@ -9,15 +9,31 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Sequence
 from functools import lru_cache
 from typing import Any, Protocol
 
 from app.core.config import get_settings
-from app.infrastructure.llm_gateway.types import ChatChunk, ChatResult, ToolCall, Usage
+from app.infrastructure.llm_gateway.types import CallTiming, ChatChunk, ChatResult, ToolCall, Usage
 from app.infrastructure.observability import get_telemetry
 
 logger = logging.getLogger(__name__)
+
+# Tham số riêng của drop-in `langfuse.openai`: wrapper tự tách ra trước khi gọi SDK, còn client
+# `openai` thường sẽ ném TypeError (hoặc gửi `metadata` lên nhà cung cấp) nếu nhận chúng.
+_LANGFUSE_ONLY_PARAMS: frozenset[str] = frozenset(
+    {
+        "name",
+        "metadata",
+        "trace_id",
+        "parent_observation_id",
+        "session_id",
+        "user_id",
+        "tags",
+        "langfuse_prompt",
+    }
+)
 
 
 class LLMGateway(Protocol):
@@ -33,26 +49,35 @@ class LLMGateway(Protocol):
         self, messages: Sequence[dict[str, Any]], **params: Any
     ) -> AsyncIterator[ChatChunk]: ...
 
+    # `chat()`/`stream()` của gateway thật nhận thêm `timing_sink: list[CallTiming]` để đo mốc thời gian;
+    # gateway giả (test) bỏ qua tham số này.
+
     async def ping(self) -> bool: ...
 
 
-def _make_openai_client(base_url: str, api_key: str, timeout: float):
+def _make_openai_client(base_url: str, api_key: str, timeout: float) -> tuple[Any, bool]:
+    """Trả về `(client, is_langfuse)`; `is_langfuse` cho biết client có hiểu tham số Langfuse."""
+    is_langfuse = False
     if get_telemetry().enabled:
         try:
             from langfuse.openai import AsyncOpenAI  # type: ignore
-        except Exception:  # pragma: no cover
+
+            is_langfuse = True
+        except Exception:
+            logger.warning("langfuse_openai_import_failed", exc_info=True)
             from openai import AsyncOpenAI
     else:
         from openai import AsyncOpenAI
     # max_retries cao hơn mặc định (2): OpenRouter thỉnh thoảng trả 429 theo đợt, backoff của SDK tôn trọng Retry-After
-    return AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=timeout, max_retries=6)
+    client = AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=timeout, max_retries=6)
+    return client, is_langfuse
 
 
 class OpenAICompatLLMGateway:
     def __init__(self) -> None:
         s = get_settings()
         self._s = s
-        self._client = _make_openai_client(
+        self._client, self._is_langfuse = _make_openai_client(
             s.llm_base_url, s.llm_api_key or "EMPTY", s.llm_timeout_seconds
         )
 
@@ -89,7 +114,11 @@ class OpenAICompatLLMGateway:
         if extra_body:
             out["extra_body"] = extra_body
 
-        out.update(params)  # name=..., metadata=... (langfuse), logprobs=..., top_logprobs=... và tham số khác
+        if not self._is_langfuse:
+            for key in _LANGFUSE_ONLY_PARAMS:
+                params.pop(key, None)
+
+        out.update(params)  # logprobs, top_logprobs, tham số khác (+ trace_id, name... khi bật Langfuse)
         return out
 
     @staticmethod
@@ -147,16 +176,38 @@ class OpenAICompatLLMGateway:
             )
         return {"content": parsed_content}
 
+    @staticmethod
+    def _delta_reasoning(delta: Any) -> str:
+        """Delta suy luận (thinking): vLLM dùng `reasoning_content`, OpenRouter dùng `reasoning`."""
+        for name in ("reasoning_content", "reasoning"):
+            value = getattr(delta, name, None)
+            if isinstance(value, str) and value:
+                return value
+        extra = getattr(delta, "model_extra", None) or {}
+        for name in ("reasoning_content", "reasoning"):
+            value = extra.get(name)
+            if isinstance(value, str) and value:
+                return value
+        return ""
+
+    def _use_timing(self, timing_sink: list[CallTiming] | None) -> bool:
+        return timing_sink is not None and self._s.llm_timing_enabled
+
     async def chat(
         self,
         messages: Sequence[dict[str, Any]],
         *,
         tools: Sequence[dict[str, Any]] | None = None,
+        timing_sink: list[CallTiming] | None = None,
         **params: Any,
     ) -> ChatResult:
+        """Gọi LLM, trả kết quả đầy đủ. Có `timing_sink` (và `llm_timing_enabled`) thì chạy stream bên trong
+        để đo mốc thời gian rồi gom lại; kết quả trả về giữ nguyên như đường không stream."""
         kwargs = self._params(params)
         if tools:
             kwargs["tools"] = list(tools)
+        if self._use_timing(timing_sink):
+            return await self._chat_streamed(messages, kwargs, timing_sink)  # type: ignore[arg-type]
         resp = await self._client.chat.completions.create(messages=list(messages), **kwargs)
         choice = resp.choices[0]
         calls = []
@@ -180,16 +231,111 @@ class OpenAICompatLLMGateway:
             logprobs=self._extract_logprobs(choice),
         )
 
-    async def stream(
-        self, messages: Sequence[dict[str, Any]], **params: Any
-    ) -> AsyncIterator[ChatChunk]:
-        kwargs = self._params(params)
+    async def _chat_streamed(
+        self,
+        messages: Sequence[dict[str, Any]],
+        kwargs: dict[str, Any],
+        timing_sink: list[CallTiming],
+    ) -> ChatResult:
+        """`chat()` chạy bằng stream: gom content, tool_calls (theo `index`), usage; ghi `CallTiming`."""
+        kwargs = dict(kwargs)
+        kwargs["stream_options"] = {"include_usage": True}
+        timing = CallTiming(started=time.perf_counter())
+        timing_sink.append(timing)
         resp = await self._client.chat.completions.create(messages=list(messages), stream=True, **kwargs)
+
+        parts: list[str] = []
+        fragments: dict[int, dict[str, str]] = {}
+        finish_reason: str | None = None
+        usage: Any = None
+        model: str | None = None
         async for part in resp:
+            now = time.perf_counter()
+            if getattr(part, "usage", None):
+                usage = part.usage
+            model = getattr(part, "model", None) or model
             if not part.choices:
                 continue
-            c = part.choices[0]
-            yield ChatChunk(delta=c.delta.content or "", finish_reason=c.finish_reason)
+            choice = part.choices[0]
+            delta = choice.delta
+            text = delta.content or ""
+            reasoning = self._delta_reasoning(delta)
+            tool_deltas = delta.tool_calls or []
+            if (text or reasoning or tool_deltas) and timing.first_token is None:
+                timing.first_token = now
+            if text:
+                if timing.first_text is None:
+                    timing.first_text = now
+                timing.last_text = now
+                parts.append(text)
+            for tc in tool_deltas:
+                frag = fragments.setdefault(tc.index or 0, {"id": "", "name": "", "arguments": ""})
+                if tc.id:
+                    frag["id"] = tc.id
+                fn = getattr(tc, "function", None)
+                if fn is not None:
+                    frag["name"] += fn.name or ""
+                    frag["arguments"] += fn.arguments or ""
+            if choice.finish_reason:
+                finish_reason = choice.finish_reason
+        timing.ended = time.perf_counter()
+
+        calls = []
+        for index in sorted(fragments):
+            frag = fragments[index]
+            try:
+                args = json.loads(frag["arguments"] or "{}")
+            except json.JSONDecodeError:
+                args = {"_raw": frag["arguments"]}
+            calls.append(ToolCall(id=frag["id"] or f"call_{index}", name=frag["name"], arguments=args))
+        return ChatResult(
+            content="".join(parts),
+            tool_calls=calls,
+            finish_reason=finish_reason,
+            usage=Usage(
+                prompt_tokens=getattr(usage, "prompt_tokens", 0) or 0,
+                completion_tokens=getattr(usage, "completion_tokens", 0) or 0,
+                cached_tokens=self._extract_cached_tokens(usage),
+            ),
+            model=model,
+        )
+
+    async def stream(
+        self,
+        messages: Sequence[dict[str, Any]],
+        *,
+        timing_sink: list[CallTiming] | None = None,
+        **params: Any,
+    ) -> AsyncIterator[ChatChunk]:
+        """Stream từng mảnh. Delta suy luận được phát với `kind="reasoning"` và `delta=""` (không lộ nội dung
+        thinking cho người gọi; người dùng `if chunk.delta:` vẫn chạy như cũ)."""
+        kwargs = self._params(params)
+        timing = CallTiming(started=time.perf_counter()) if self._use_timing(timing_sink) else None
+        if timing is not None:
+            timing_sink.append(timing)  # type: ignore[union-attr]
+        resp = await self._client.chat.completions.create(messages=list(messages), stream=True, **kwargs)
+        try:
+            async for part in resp:
+                if not part.choices:
+                    continue
+                c = part.choices[0]
+                text = c.delta.content or ""
+                is_reasoning = bool(not text and self._delta_reasoning(c.delta))
+                if timing is not None:
+                    now = time.perf_counter()
+                    if (text or is_reasoning) and timing.first_token is None:
+                        timing.first_token = now
+                    if text:
+                        if timing.first_text is None:
+                            timing.first_text = now
+                        timing.last_text = now
+                if is_reasoning:
+                    yield ChatChunk(delta="", finish_reason=c.finish_reason, kind="reasoning")
+                else:
+                    yield ChatChunk(delta=text, finish_reason=c.finish_reason)
+        finally:
+            if timing is not None:
+                timing.ended = time.perf_counter()
 
     async def ping(self) -> bool:
         await self._client.models.list()

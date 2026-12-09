@@ -480,6 +480,7 @@ async def keyword_fallback_search(
         select(DocumentChunk)
         .where(
             DocumentChunk.content_id.in_(content_ids),
+            DocumentChunk.is_current(),
             or_(*exact_clauses),
         )
         .order_by(DocumentChunk.page_number.asc().nulls_last(), DocumentChunk.paragraph_index.asc().nulls_last())
@@ -513,6 +514,7 @@ async def keyword_fallback_search(
     excluded = set(exclude_chunk_ids) | {ch.chunk_id for ch in exact_matches}
     kw_stmt = select(DocumentChunk).where(
         DocumentChunk.content_id.in_(content_ids),
+        DocumentChunk.is_current(),
         or_(*[DocumentChunk.chunk_text.ilike(f"%{term}%") for term in search_terms]),
     )
     if excluded:
@@ -715,6 +717,7 @@ async def expand_neighbor_chunks(
             .where(
                 DocumentChunk.content_id == ch.content_id,
                 DocumentChunk.chunk_id != ch.chunk_id,
+                DocumentChunk.is_current(),
                 or_(
                     (DocumentChunk.page_number == ch.page_number)
                     & (DocumentChunk.paragraph_index >= ch.paragraph_index),

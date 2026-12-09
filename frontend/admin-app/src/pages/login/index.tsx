@@ -2,6 +2,7 @@ import { AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { getErrorMessage } from '@/lib/api-client'
+import { acquireMicrosoftIdToken, isMicrosoftSsoConfigured } from '@/lib/msal'
 import { useAuthStore } from '@/stores/auth.store'
 
 const ADMIN_LOGIN_BANNER_URL =
@@ -10,12 +11,13 @@ const ADMIN_LOGIN_BANNER_URL =
 export default function AdminLoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { login, isLoading } = useAuthStore()
+  const { login, loginWithMicrosoft, isLoading } = useAuthStore()
 
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [ssoPending, setSsoPending] = useState(false)
 
   const redirectTo =
     (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '/dashboard'
@@ -35,6 +37,22 @@ export default function AdminLoginPage() {
       navigate(redirectTo, { replace: true })
     } catch (error) {
       setErrorMessage(getErrorMessage(error, 'Đăng nhập thất bại, vui lòng thử lại'))
+    }
+  }
+
+  async function handleMicrosoftLogin() {
+    setErrorMessage(null)
+    setSsoPending(true)
+    try {
+      const idToken = await acquireMicrosoftIdToken()
+      await loginWithMicrosoft(idToken)
+      navigate(redirectTo, { replace: true })
+    } catch (error) {
+      // Người dùng tự đóng popup: không coi là lỗi.
+      if ((error as { errorCode?: string }).errorCode === 'user_cancelled') return
+      setErrorMessage(getErrorMessage(error, 'Đăng nhập Microsoft thất bại, vui lòng thử lại'))
+    } finally {
+      setSsoPending(false)
     }
   }
 
@@ -136,6 +154,34 @@ export default function AdminLoginPage() {
               <span className="text-sm text-brand hover:underline">Quên mật khẩu?</span>
             </div>
           </form>
+
+          {isMicrosoftSsoConfigured && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 text-xs text-muted">
+                <span className="h-px flex-1 bg-line" />
+                <span>hoặc</span>
+                <span className="h-px flex-1 bg-line" />
+              </div>
+              <button
+                type="button"
+                onClick={handleMicrosoftLogin}
+                disabled={isLoading || ssoPending}
+                className="w-full inline-flex items-center justify-center gap-3 px-8 py-3 rounded-sm text-sm font-medium border border-line text-heading hover:bg-surface transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {ssoPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <svg className="w-4 h-4" viewBox="0 0 21 21" aria-hidden="true">
+                    <rect x="1" y="1" width="9" height="9" fill="#f25022" />
+                    <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
+                    <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
+                    <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
+                  </svg>
+                )}
+                <span>{ssoPending ? 'Đang chờ Microsoft...' : 'Đăng nhập bằng Microsoft'}</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

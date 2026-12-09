@@ -88,6 +88,7 @@ class TurnOut(ORMModel):
     run_status: RunStatus | None = None
     termination_reason: TerminationReason | None = None
     iteration_steps: int | None = None
+    can_resume: bool = False
     evidences: list[EnrichedEvidenceOut] = Field(default_factory=list)
     bookmark: BookmarkOut | None = None
     feedback: FeedbackOut | None = None

@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import ExternalQuotaExceededError
 from app.infrastructure.database import session_scope
 from app.infrastructure.external import ExternalGateway, get_external_gateway
 from app.modules.credit.models import Company, CreditApplication
@@ -178,6 +179,18 @@ class QueryT24Tool(BaseTool):
                     run_id=self.run_id,
                     start_date=start_dt,
                     end_date=end_dt,
+                )
+            except ExternalQuotaExceededError as exc:
+                return ToolResult(
+                    content={
+                        "error": exc.message,
+                        "system_code": "T24",
+                        "instruction": (
+                            "Không gọi lại công cụ này trong phiên. Nêu rõ với chuyên viên là nguồn T24 "
+                            "đã hết hạn mức hôm nay, không suy đoán dữ liệu."
+                        ),
+                    },
+                    is_error=True,
                 )
             except Exception as exc:  # noqa: BLE001 - mọi lỗi Gateway/DB đều trả về cho LLM dạng lỗi tool
                 return ToolResult(

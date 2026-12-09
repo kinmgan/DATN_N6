@@ -105,7 +105,7 @@ async def test_external_query_exactly_one_actor_and_append_only(session):
     session.add(rec)
     await session.flush()
 
-    with pytest.raises(DBAPIError, match="append-only"):
+    with pytest.raises(DBAPIError, match="append-only|permission denied"):
         await session.execute(sa.update(ExternalQueryRecord).values(lookup_key="hacked"))
     await session.rollback()
 

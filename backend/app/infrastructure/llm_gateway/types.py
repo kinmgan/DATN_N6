@@ -21,6 +21,25 @@ class Usage:
 
 
 @dataclass(slots=True)
+class CallTiming:
+    """Mốc thời gian (`time.perf_counter()`, giây) của MỘT lần gọi LLM ở chế độ stream.
+
+    Người gọi truyền `timing_sink=<list>` vào `chat()`/`stream()`: gateway thêm đối tượng này vào list NGAY khi
+    bắt đầu gọi rồi cập nhật dần, nên lần gọi bị lỗi/hủy giữa chừng vẫn để lại mốc đã đo được.
+
+    - `first_token`: delta đầu tiên bất kỳ loại nào (reasoning, content hoặc tool_call).
+    - `first_text` / `last_text`: delta content đầu / cuối (None nếu lần gọi không sinh chữ, vd chỉ gọi tool).
+    - `ended`: lúc stream kết thúc.
+    """
+
+    started: float
+    first_token: float | None = None
+    first_text: float | None = None
+    last_text: float | None = None
+    ended: float | None = None
+
+
+@dataclass(slots=True)
 class ChatResult:
     content: str
     tool_calls: list[ToolCall] = field(default_factory=list)
@@ -36,3 +55,4 @@ class ChatChunk:
 
     delta: str = ""
     finish_reason: str | None = None
+    kind: Literal["content", "reasoning"] = "content"  # delta suy luận (thinking) tách khỏi chữ trả lời

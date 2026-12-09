@@ -12,7 +12,6 @@ import {
 } from '@/components/conversation/FeedbackModal'
 import { ThreadHeader } from '@/components/conversation/ThreadHeader'
 import { TurnMessageList } from '@/components/conversation/TurnMessageList'
-import { OverviewSidePanel } from '@/components/overview/OverviewSidePanel'
 import { citationToSidePanelTarget } from '@/components/investigation/citationUtils'
 import { ChatPromptBox } from '@/components/workspace/ChatPromptBox'
 import {
@@ -53,6 +52,7 @@ export default function ThreadDetailPage() {
     loadThread,
     renameThread,
     sendMessage,
+    resumeTurn,
     cancelActiveTurn,
     saveTurnBookmark,
     removeTurnBookmark,
@@ -72,16 +72,12 @@ export default function ThreadDetailPage() {
     isOpen: boolean
     target: SidePanelTarget | null
   }>({ isOpen: false, target: null })
-  // Khung Tổng quan và khung Tra cứu nguồn dùng chung vị trí bên phải: chỉ mở một khung tại một thời điểm
-  const [isOverviewOpen, setIsOverviewOpen] = useState(false)
-  const [promptPrefill, setPromptPrefill] = useState<{ id: number; text: string } | null>(null)
 
   // Phím tắt Ctrl+K / Cmd+K: bật/tắt Split Side Panel (chế độ tra cứu)
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        setIsOverviewOpen(false)
         setSidePanelState((s) => ({ isOpen: !s.isOpen, target: null }))
       }
     }
@@ -180,27 +176,20 @@ export default function ThreadDetailPage() {
       setActionError('Không thể mở nguồn trích dẫn này (thiếu thông tin tài liệu hoặc bản ghi).')
       return
     }
-    setIsOverviewOpen(false)
     setSidePanelState({ isOpen: true, target })
-  }
-
-  function handleAskAboutOverviewSelection(sel: { text: string; source: string }) {
-    const quote = sel.text.length > 1000 ? `${sel.text.slice(0, 1000).trimEnd()}…` : sel.text
-    const header = sel.source
-      ? `Về đoạn sau trong mục "${sel.source}" của trang Tổng quan:`
-      : 'Về đoạn sau trong trang Tổng quan:'
-    setPromptPrefill((prev) => ({
-      id: (prev?.id ?? 0) + 1,
-      text: `${header}
-"${quote}"
-
-Câu hỏi: `,
-    }))
   }
 
   function handleCancelTurn() {
     if (!workspaceId || !threadId) return
     void cancelActiveTurn(workspaceId, threadId)
+  }
+
+  function handleResumeTurn(turn: TurnOut) {
+    if (!workspaceId || !threadId) return
+    setActionError(null)
+    void resumeTurn(workspaceId, threadId, turn.turn_id).catch(() => {
+      // Lý do đã được lưu vào sendTurnError trong store
+    })
   }
 
   async function handleRenameThread(newTitle: string) {
@@ -316,13 +305,7 @@ Câu hỏi: `,
         onRenameThread={handleRenameThread}
         isSidePanelOpen={sidePanelState.isOpen}
         onToggleSidePanel={() => {
-          setIsOverviewOpen(false)
           setSidePanelState((s) => ({ isOpen: !s.isOpen, target: null }))
-        }}
-        isOverviewOpen={isOverviewOpen}
-        onToggleOverview={() => {
-          setSidePanelState({ isOpen: false, target: null })
-          setIsOverviewOpen((open) => !open)
         }}
       />
 
@@ -376,6 +359,7 @@ Câu hỏi: `,
               activeToolName={activeToolName}
               stepsLog={stepsLog}
               onCancelTurn={handleCancelTurn}
+              onResumeTurn={handleResumeTurn}
               onOpenBookmarkModal={handleOpenBookmarkModal}
               onToggleThumbsUp={handleToggleThumbsUp}
               onOpenFeedbackModal={handleOpenFeedbackModal}
@@ -418,7 +402,6 @@ Câu hỏi: `,
             placeholder="Nhập câu hỏi thẩm định tiếp theo..."
             autoFocus
             focusTrigger={threadId}
-            prefill={promptPrefill}
             isSubmitting={isSendingTurn}
             statusText={statusMessage}
             disabled={Boolean(threadError && !activeThread)}
@@ -429,14 +412,6 @@ Câu hỏi: `,
       </div>
 
       </div>
-
-      {isOverviewOpen && (
-        <OverviewSidePanel
-          workspaceId={workspaceId}
-          onClose={() => setIsOverviewOpen(false)}
-          onAskAboutSelection={handleAskAboutOverviewSelection}
-        />
-      )}
 
       {sidePanelState.isOpen && (
         <WorkspaceSidePanel

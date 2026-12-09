@@ -40,6 +40,15 @@ export default defineConfig(({ mode }) => {
         '@shared': path.resolve(import.meta.dirname, '../shared-types'),
       },
     },
+    build: {
+      rollupOptions: {
+        // redirect.html: trang trung gian của popup đăng nhập Microsoft (SSO)
+        input: {
+          main: path.resolve(import.meta.dirname, 'index.html'),
+          redirect: path.resolve(import.meta.dirname, 'redirect.html'),
+        },
+      },
+    },
     server: {
       host: true,
       port: 5173,

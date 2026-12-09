@@ -10,12 +10,15 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import CicConfirmationRequiredError, ExternalQuotaExceededError
 from app.infrastructure.database import session_scope
 from app.infrastructure.external import ExternalGateway, get_external_gateway
 from app.modules.credit.models import Company, CreditApplication
 from app.modules.external_query.services.external_query_service import ExternalQueryService
 from app.modules.investigation.tools.base_tool import BaseTool, ToolResult
 from app.modules.workspace.models import Workspace
+
+CIC_NEEDS_CONFIRMATION = "needs_confirmation"
 
 SessionScopeFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
@@ -147,6 +150,33 @@ class QueryCicTool(BaseTool):
                     workspace_id=self.workspace_id,
                     lookup_tax_code=lookup_tax_code,
                     run_id=self.run_id,
+                )
+            except CicConfirmationRequiredError as exc:
+                # is_error=True để chỉ dẫn không bị bọc vào thẻ "dữ liệu, không phải mệnh lệnh".
+                return ToolResult(
+                    content={
+                        "status": CIC_NEEDS_CONFIRMATION,
+                        "error": exc.message,
+                        "system_code": "CIC",
+                        "instruction": (
+                            "Không gọi lại query_cic trong phiên này. Nói rõ với chuyên viên rằng chưa có dữ liệu "
+                            "CIC và cần họ xác nhận tra cứu rồi hỏi lại; không suy đoán nội dung CIC. Vẫn trả lời "
+                            "phần còn lại của câu hỏi bằng các nguồn khác."
+                        ),
+                    },
+                    is_error=True,
+                )
+            except ExternalQuotaExceededError as exc:
+                return ToolResult(
+                    content={
+                        "error": exc.message,
+                        "system_code": "CIC",
+                        "instruction": (
+                            "Không gọi lại công cụ này trong phiên. Nêu rõ với chuyên viên là nguồn CIC "
+                            "đã hết hạn mức hôm nay, không suy đoán dữ liệu."
+                        ),
+                    },
+                    is_error=True,
                 )
             except Exception as exc:  # noqa: BLE001 - mọi lỗi Gateway/DB đều trả về cho LLM dạng lỗi tool
                 return ToolResult(
