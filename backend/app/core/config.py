@@ -182,6 +182,11 @@ class Settings(BaseSettings):
 
     # ---- Overview (trang Tổng quan hồ sơ) ------------------------------
     overview_max_concurrency: int = 1  # số section sinh song song trong 1 job (LLM local chậm)
+    appraisal_max_steps: int = 12  # ngân sách riêng của lượt sinh section trang thẩm định
+    appraisal_max_tool_calls: int = 16
+    appraisal_timeout_seconds: float = 360.0
+    appraisal_max_tokens: int = 8192  # 20-40 ô kèm trích dẫn vượt xa llm_max_tokens của chat
+    appraisal_turn_stale_minutes: int = 15  # turn PROCESSING quá hạn coi là treo
     overview_turn_stale_minutes: int = 15  # turn PROCESSING quá hạn coi là treo ("Lỗi, thử lại")
 
     @field_validator("cors_origins", mode="before")

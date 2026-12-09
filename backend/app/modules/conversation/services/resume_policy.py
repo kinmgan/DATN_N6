@@ -20,6 +20,7 @@ _RESUMABLE_STATUSES = (TurnStatus.CANCELED, TurnStatus.FAILED, TurnStatus.PROCES
 NOT_RESUMABLE = "Lượt hỏi này không ở trạng thái có thể chạy tiếp."
 NOT_OWNER = "Chỉ người đặt câu hỏi mới được chạy tiếp lượt này."
 NOT_LATEST = "Chỉ chạy tiếp được lượt hỏi cuối cùng của cuộc trò chuyện."
+FROM_APPRAISAL = "Lượt sinh trang thẩm định không hỗ trợ chạy tiếp từ chat."
 FROM_OVERVIEW = "Lượt sinh trang Tổng quan không hỗ trợ chạy tiếp."
 EXPIRED = "Phiên điều tra đã hết hạn lưu, vui lòng đặt lại câu hỏi."
 STILL_RUNNING = "Lượt hỏi đang được xử lý."
@@ -45,6 +46,8 @@ async def resume_block_reason(
     turns = InteractionTurnRepository(session)
     if await turns.get_latest_turn_id(turn.thread_id) != turn.turn_id:
         return NOT_LATEST
+    if await turns.is_appraisal_thread(turn.thread_id):
+        return FROM_APPRAISAL
     if await turns.is_overview_thread(turn.thread_id):
         return FROM_OVERVIEW
 

@@ -17,6 +17,7 @@ class TaskName(StrEnum):
     SYNC_DMS = "sync_dms"
     SYNC_LOS = "sync_los"
     GENERATE_OVERVIEW = "generate_overview"
+    GENERATE_APPRAISAL = "generate_appraisal"
 
 
 class BaseJobPayload(BaseModel):
@@ -99,3 +100,26 @@ class GenerateOverviewPayload(BaseJobPayload):
         if self.job_key is None:
             return None
         return f"overview:{self.workspace_id}:{self.job_key}"
+
+
+class GenerateAppraisalPayload(BaseJobPayload):
+    """Gói tin sinh (hoặc sinh lại) MỘT section của trang thẩm định.
+
+    Mỗi section một job để không vượt `worker_job_timeout` và để việc nạp tài liệu chen được giữa các section.
+    `job_key`: khóa chống trùng, `"auto"` cho lần sinh tự động khi READY.
+    `requested_by` trống = hệ thống tự sinh; `hint` None = giữ chỉ dẫn cũ, "" = bỏ chỉ dẫn.
+    """
+
+    task_name: ClassVar[TaskName] = TaskName.GENERATE_APPRAISAL
+
+    workspace_id: uuid.UUID
+    section_id: uuid.UUID
+    user_id: uuid.UUID
+    requested_by: uuid.UUID | None = None
+    hint: str | None = None
+    job_key: str | None = None
+
+    def build_job_id(self) -> str | None:
+        if self.job_key is None:
+            return None
+        return f"appraisal:{self.workspace_id}:{self.section_id}:{self.job_key}"

@@ -13,6 +13,7 @@ from app.infrastructure.database import dispose_engine
 from app.infrastructure.redis import get_arq_redis_settings
 from app.infrastructure.storage import get_storage
 from app.modules import registry as _registry  # noqa: F401
+from app.workers.tasks.generate_appraisal import generate_appraisal
 from app.workers.tasks.generate_overview import generate_overview
 from app.workers.tasks.ingest_document import ingest_document, reap_stuck_ingests
 from app.workers.tasks.sync_dms import sync_dms
@@ -41,7 +42,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [ingest_document, sync_los, sync_dms, generate_overview]
+    functions = [ingest_document, sync_los, sync_dms, generate_overview, generate_appraisal]
     cron_jobs = [
         cron(reap_stuck_ingests, minute={2, 17, 32, 47}, run_at_startup=False),
         *(

@@ -28,9 +28,9 @@ from app.infrastructure.redis import (
     set_document_error,
     set_workspace_sync_state,
 )
+from app.modules.appraisal.services.page_bootstrap import enqueue_appraisal_on_ready
 from app.modules.knowledge.models import DocumentContent
 from app.modules.knowledge.services.ingestion_service import IngestionService
-from app.modules.overview.services.overview_service import enqueue_overview_on_ready
 from app.modules.workspace.models import SourceDocument, Workspace
 from app.workers.schemas import IngestDocumentPayload
 
@@ -315,9 +315,9 @@ async def _refresh_workspace_readiness(cid: uuid.UUID) -> None:
                     )
         for event in events:
             await publish_workspace_event(event)
-        # Sau COMMIT mới sinh Overview (worker phải thấy READY). enqueue_overview_on_ready không ném lỗi.
+        # Sau COMMIT mới sinh trang thẩm định (worker phải thấy READY). enqueue_appraisal_on_ready không ném lỗi.
         for ready_ws_id in became_ready:
-            await enqueue_overview_on_ready(ready_ws_id)
+            await enqueue_appraisal_on_ready(ready_ws_id)
     except Exception:  # noqa: BLE001
         logger.exception("workspace_readiness_refresh_failed", extra={"content_id": str(cid)})
 

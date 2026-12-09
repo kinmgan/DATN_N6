@@ -407,7 +407,7 @@ async def test_sync_dms_calls_overview_hook_after_ready_and_survives_hook_error(
     from app.workers.tasks import sync_dms as sync_dms_module
 
     hook = AsyncMock()
-    monkeypatch.setattr(sync_dms_module, "enqueue_overview_on_ready", hook)
+    monkeypatch.setattr(sync_dms_module, "enqueue_appraisal_on_ready", hook)
     await sync_dms_module.sync_dms({}, _payload(ws, admin_id))
     assert ws.status == WorkspaceStatus.READY
     hook.assert_awaited_once_with(ws.workspace_id)
@@ -422,7 +422,9 @@ async def test_sync_dms_not_broken_when_overview_enqueue_fails(monkeypatch):
     from tests.unit.test_external_source_cache_prefetch import _payload, _worker_env
 
     ws, _gw, _added, _s, events, admin_id, _n = _worker_env(monkeypatch)
-    monkeypatch.setattr(ov, "session_scope", MagicMock(side_effect=RuntimeError("db down")))
+    monkeypatch.setattr(
+        "app.modules.appraisal.services.page_bootstrap.session_scope", MagicMock(side_effect=RuntimeError("db down"))
+    )
     await __import__("app.workers.tasks.sync_dms", fromlist=["x"]).sync_dms({}, _payload(ws, admin_id))
     assert ws.status == WorkspaceStatus.READY
     assert any(e.get("type") == "workspace_ready" for e in events)
@@ -458,7 +460,7 @@ async def test_ingest_refresh_readiness_calls_overview_hook_once(session, monkey
     )
     await session.commit()
     hook = AsyncMock()
-    monkeypatch.setattr(ing, "enqueue_overview_on_ready", hook)
+    monkeypatch.setattr(ing, "enqueue_appraisal_on_ready", hook)
     monkeypatch.setattr(ing, "publish_workspace_event", AsyncMock())
     monkeypatch.setattr(ing, "set_workspace_sync_state", AsyncMock())
 

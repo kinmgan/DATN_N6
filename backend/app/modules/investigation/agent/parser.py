@@ -84,7 +84,7 @@ class FieldItemSchema(BaseModel):
     code: str = ""
     period: str | int | None = None
     row: int | str | None = None
-    value: str | int | float | None = None
+    value: bool | str | int | float | None = None
     citations: list[CitationItemSchema] = Field(default_factory=list)
 
 
@@ -180,7 +180,12 @@ def _ground_field_values(
     """
     values: list[ParsedFieldValue] = []
     for item, spec, period, row in selected:
-        raw_value = "" if item.value is None else str(item.value).strip()
+        if item.value is None:
+            raw_value = ""
+        elif isinstance(item.value, bool):
+            raw_value = "true" if item.value else "false"
+        else:
+            raw_value = str(item.value).strip()
         location = spec.name
         if row is not None:
             location += f" (dòng {row})"

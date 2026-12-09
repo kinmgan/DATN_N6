@@ -292,12 +292,12 @@ def _end_tool_span(span: Any, tool_res: ToolResult) -> None:
         logger.warning("langfuse_tool_span_end_failed", exc_info=True)
 
 
-def _context_limits() -> tuple[int, int] | None:
+def _context_limits(max_output_tokens: int | None = None) -> tuple[int, int] | None:
     """`(trần mềm, trần cứng)` theo token cho phần prompt; `None` khi tắt chặn context."""
     s = get_settings()
     if s.llm_context_window <= 0:
         return None
-    hard = s.llm_context_window - s.llm_max_tokens
+    hard = s.llm_context_window - (max_output_tokens or s.llm_max_tokens)
     return hard - s.agent_context_reserve_tokens, hard
 
 
@@ -323,7 +323,7 @@ def _prepare_tool_message(
 
     view = build_llm_view(tool_name, tool_res.content, state.working_memory.keys())
     dropped: set[str] = set()
-    limits = _context_limits()
+    limits = _context_limits(state.max_output_tokens)
     if limits is not None:
         used = estimate_context_tokens(state, tool_specs)
         view, dropped = fit_search_view(
@@ -590,7 +590,7 @@ class AgentLoop:
     def _context_has_room(
         state: AgentState, tool_specs: list[dict[str, Any]], extra_tokens: int
     ) -> bool:
-        limits = _context_limits()
+        limits = _context_limits(state.max_output_tokens)
         if limits is None:
             return True
         return estimate_context_tokens(state, tool_specs) + extra_tokens <= limits[0]
@@ -804,6 +804,8 @@ class AgentLoop:
         """Khởi tạo bộ tham số gọi LLM kèm metadata liên kết Langfuse Trace/Span."""
         # Không ép enable_thinking: để LLMGateway lấy từ settings.llm_enable_thinking (.env)
         llm_kwargs: dict[str, Any] = {}
+        if state.max_output_tokens:
+            llm_kwargs["max_tokens"] = state.max_output_tokens
         if state.trace_id:
             llm_kwargs["trace_id"] = state.trace_id
             llm_kwargs["name"] = name

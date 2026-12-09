@@ -18,13 +18,13 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.enums import AssignmentStatus, DocumentProcessingStatus, TurnStatus, WorkspaceStatus
+from app.core.enums import AssignmentStatus, TurnStatus, WorkspaceStatus
 from app.core.exceptions import BadRequestError
 from app.infrastructure.database import session_scope
 from app.infrastructure.redis import enqueue_job_payload
+from app.modules.appraisal.services.fingerprint import compute_workspace_fingerprint
 from app.modules.conversation.models import ConversationThread, InteractionTurn
 from app.modules.conversation.services.conversation_service import ConversationService
-from app.modules.knowledge.models import DocumentContent
 from app.modules.overview.dtos.overview_user import (
     GenerateOverviewOut,
     OverviewOut,
@@ -37,7 +37,7 @@ from app.modules.overview.repositories.overview_repositories import (
     OverviewTemplateSectionRepository,
     WorkspaceOverviewSectionRepository,
 )
-from app.modules.workspace.models import SourceDocument, Workspace, WorkspaceAssignment
+from app.modules.workspace.models import Workspace, WorkspaceAssignment
 from app.workers.schemas import GenerateOverviewPayload
 
 logger = logging.getLogger(__name__)
@@ -57,38 +57,6 @@ def is_turn_stuck(turn: InteractionTurn, *, now: datetime | None = None) -> bool
 
 def _is_busy(turn: InteractionTurn) -> bool:
     return turn.status == TurnStatus.PROCESSING and not is_turn_stuck(turn)
-
-
-async def compute_workspace_fingerprint(session: AsyncSession, workspace_id: uuid.UUID) -> str:
-    """SHA-256 trên (doc_id, content_id, status, processing_version) của tài liệu ĐÃ xử lý xong (INDEXED), theo doc_id.
-
-    `processing_version` tăng mỗi lần xử lý lại (OCR lại) nên khối đã sinh từ văn bản cũ bị coi là stale.
-    Lần xử lý đầu (version <= 1) không thêm hậu tố để fingerprint đã lưu trước migration 0007 không đổi.
-
-    Cố ý KHÔNG tính thời điểm external query: chính lượt sinh overview cũng gọi truy vấn ngoài (agent) nên
-    sẽ làm khối bị coi là stale ngay sau khi sinh. Tài liệu chưa xong/lỗi không được tính.
-    """
-    rows = (
-        await session.execute(
-            select(
-                SourceDocument.doc_id,
-                SourceDocument.content_id,
-                DocumentContent.status,
-                DocumentContent.processing_version,
-            )
-            .join(DocumentContent, DocumentContent.content_id == SourceDocument.content_id)
-            .where(
-                SourceDocument.workspace_id == workspace_id,
-                DocumentContent.status == DocumentProcessingStatus.INDEXED,
-            )
-            .order_by(SourceDocument.doc_id)
-        )
-    ).all()
-    payload = ";".join(
-        f"{doc_id}|{content_id}|{getattr(status, 'value', status)}" + (f"|v{version}" if version > 1 else "")
-        for doc_id, content_id, status, version in rows
-    )
-    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def _manual_job_key(section_ids: list[uuid.UUID]) -> str:
