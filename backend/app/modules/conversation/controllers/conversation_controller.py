@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator
 from typing import Any
 
-import anyio
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_workspace_access
-from app.api.sse import sse_event, sse_response
+from app.api.sse import cancel_detached_run, detached_sse_response, start_detached_stream
 from app.infrastructure.database import get_session
 from app.modules.conversation.dtos.conversation import (
     BookmarkCreate,
@@ -120,19 +119,10 @@ async def resume_thread_turn(
 
 
 async def _stream_events(gen: AsyncGenerator[dict[str, Any], None]) -> StreamingResponse:
-    """Lấy sự kiện đầu trước khi trả response để lỗi kiểm tra thành đúng mã HTTP."""
-    first_event = await anext(gen)
-
-    async def events() -> AsyncIterator[str]:
-        try:
-            yield sse_event(first_event["type"], first_event)
-            async for ev in gen:
-                yield sse_event(ev["type"], ev)
-        finally:
-            with anyio.CancelScope(shield=True):
-                await gen.aclose()
-
-    return sse_response(events())
+    """Chạy lượt trong task nền (không bị huỷ khi client rời trang); lỗi kiểm tra trước sự kiện đầu
+    được ném lại để thành đúng mã HTTP."""
+    first, rest = await start_detached_stream(gen)
+    return detached_sse_response(first, rest)
 
 
 @router.post("/threads/{thread_id}/turns/{turn_id}/cancel", response_model=TurnOut)
@@ -142,6 +132,8 @@ async def cancel_thread_turn(
     ws: Workspace = Depends(require_workspace_access),
     user: User = Depends(get_current_user),
 ):
+    # Lượt chạy ở task nền: huỷ task trước (nó tự đồng bộ CANCELED), rồi cancel_turn (idempotent)
+    await cancel_detached_run(turn_id)
     return await ConversationService().cancel_turn(
         ws.workspace_id, thread_id, turn_id, user_id=user.user_id
     )

@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Depends
 
 from app.api.deps import get_current_user, require_workspace_access
-from app.api.sse import sse_event, sse_response
+from app.api.sse import detached_sse_response, start_detached_stream
 from app.modules.conversation.services.conversation_service import ConversationService
 from app.modules.identity.models import User
 from app.modules.investigation.dtos.investigation import AskRequest
@@ -26,11 +25,5 @@ async def ask(
     gen = ConversationService().stream_turn(
         ws.workspace_id, thread_id, user.user_id, body.query
     )
-    first_event = await anext(gen)
-
-    async def events() -> AsyncIterator[str]:
-        yield sse_event(first_event["type"], first_event)
-        async for ev in gen:
-            yield sse_event(ev["type"], ev)
-
-    return sse_response(events())
+    first, rest = await start_detached_stream(gen)
+    return detached_sse_response(first, rest)

@@ -128,10 +128,32 @@ export default function ThreadDetailPage() {
     return () => window.clearTimeout(timer)
   }, [targetTurnIdFromQuery, activeThread])
 
+  // Lượt AI chạy nền ở backend: khi quay lại trang mà lượt còn PROCESSING (không còn stream SSE),
+  // thăm dò định kỳ cho tới khi xong. Dừng sau 10 phút để không lặp vô hạn với lượt mồ côi.
+  const hasProcessingTurn =
+    activeThread?.turns.some(
+      (turn) => turn.status === 'PROCESSING' || turn.status === 'RECEIVED',
+    ) ?? false
+  useEffect(() => {
+    if (!workspaceId || !threadId || !hasProcessingTurn || isSendingTurn) return
+    const startedAt = Date.now()
+    const timer = window.setInterval(() => {
+      if (Date.now() - startedAt > 10 * 60 * 1000) {
+        window.clearInterval(timer)
+        return
+      }
+      void loadThread(workspaceId, threadId).catch(() => {
+        // Lỗi tạm thời: thử lại ở lần thăm dò sau
+      })
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [workspaceId, threadId, hasProcessingTurn, isSendingTurn, loadThread])
+
   const isMountedRef = useRef(false)
 
   // Dọn dẹp trạng thái Thread hiện tại khi thực sự rời khỏi màn hình hội thoại
-  // (Tránh việc React StrictMode chạy mount -> cleanup -> remount làm abort luồng SSE vừa tạo)
+  // (Tránh việc React StrictMode chạy mount -> cleanup -> remount làm abort luồng SSE vừa tạo).
+  // Abort ở đây chỉ đóng kết nối SSE; backend vẫn chạy tiếp lượt AI ở task nền.
   useEffect(() => {
     isMountedRef.current = true
     return () => {
@@ -295,7 +317,7 @@ export default function ThreadDetailPage() {
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden bg-page">
+    <div className="h-full flex flex-col overflow-hidden">
       {/* Tầng 1: Header cố định phía trên */}
       <ThreadHeader
         workspaceId={workspaceId}
@@ -332,7 +354,7 @@ export default function ThreadDetailPage() {
                   onClick={() => {
                     void loadThread(workspaceId, threadId).catch(() => {})
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-surface-elevated border border-red-200 text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Thử lại</span>
