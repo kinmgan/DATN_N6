@@ -289,6 +289,77 @@ async def run_once(client: httpx.AsyncClient, settings: Any, headers: dict[str, 
     return record
 
 
+async def run_once_appraisal(client: httpx.AsyncClient, settings: Any, headers: dict[str, str], spec: dict[str, Any], idx: int) -> dict[str, Any]:
+    """Sinh section qua API thẩm định rồi đọc kết quả từ `GET /appraisal/pages/{id}` (không đọc bảng trong chat)."""
+    base = f"{settings.eval_api_base_url.rstrip('/')}/api/v1/workspaces/{spec['workspace_id']}/appraisal"
+    record: dict[str, Any] = {"run_idx": idx}
+    t0 = time.perf_counter()
+    titles = {t.strip().lower() for t in spec.get("sections") or [spec["section"]]}
+    try:
+        pages = (await client.get(f"{base}/pages", headers=headers, timeout=60.0)).raise_for_status().json()
+        targets: dict[str, tuple[str, str | None]] = {}  # section_id -> (page_id, generation_id trước khi sinh)
+        for pg in pages:
+            detail = (await client.get(f"{base}/pages/{pg['page_id']}", headers=headers, timeout=60.0)).raise_for_status().json()
+            for sec in detail["sections"].values():
+                if sec["title"].strip().lower() in titles:
+                    targets[sec["section_id"]] = (pg["page_id"], (sec.get("generation") or {}).get("generation_id"))
+        if len(targets) != len(titles):
+            raise RuntimeError(f"Chỉ thấy {len(targets)}/{len(titles)} section {sorted(titles)} trong trang thẩm định")
+        for section_id in targets:
+            (await client.post(f"{base}/sections/{section_id}/generate", json={}, headers=headers, timeout=60.0)).raise_for_status()
+        deadline = time.perf_counter() + max(settings.eval_request_timeout_s, 3600.0)
+        sections: list[dict[str, Any]] = []
+        while True:
+            await asyncio.sleep(5.0)
+            sections = []
+            for section_id, (page_id, _previous) in targets.items():
+                detail = (await client.get(f"{base}/pages/{page_id}", headers=headers, timeout=60.0)).raise_for_status().json()
+                sections.append(detail["sections"][section_id])
+            finished = all(
+                sec["status"] in ("DONE", "FAILED") and (sec.get("generation") or {}).get("generation_id") != targets[sec["section_id"]][1]
+                or (sec["status"] == "FAILED" and targets[sec["section_id"]][1] is None)
+                for sec in sections
+            )
+            if finished:
+                break
+            if time.perf_counter() > deadline:
+                raise TimeoutError("Quá hạn chờ sinh section")
+    except Exception as exc:  # noqa: BLE001 - ghi lỗi vào báo cáo, chạy tiếp lượt sau
+        record["error"] = f"{type(exc).__name__}: {exc}"
+        record["total_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+        return record
+
+    record["total_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+    record["status"] = ",".join(sec["status"] for sec in sections)
+    record["labels"] = sorted({lb for sec in sections for lb in sec["labels"]})
+    record["error_detail"] = "; ".join(sec["error"] for sec in sections if sec.get("error")) or None
+    cells: list[dict[str, Any]] = []
+    sources: dict[int, dict[str, Any]] = {}
+    for fld in (f for sec in sections for f in sec["fields"]):
+        for c in fld["cells"]:
+            if c["period"] is None:
+                continue
+            ev = c.get("evidence") or {}
+            quotes = [cit.get("quote_snippet") or "" for cit in ev.get("citations") or []]
+            n = len(sources) + 1
+            sources[n] = {"quotes": quotes, "doc_title": None, "page": None}
+            value = c.get("value_number")
+            cells.append(
+                {
+                    "code": fld["code"],
+                    "period": c["period"],
+                    "raw_value": c.get("display") or "",
+                    "value": float(value) if value is not None else None,
+                    "sources": [n] if quotes else [],
+                }
+            )
+    record["evidence_cells"] = sum(1 for c in cells if c["sources"])
+    record["table_rows"] = len(cells)
+    record["unparsed_rows"] = 0
+    record["grading"] = grade_run(spec, cells, sources)
+    return record
+
+
 def print_report(spec: dict[str, Any], runs: list[dict[str, Any]], summary: dict[str, Any]) -> None:
     print(f"\n=== {spec['section']} — {len(runs)} lượt ===")
     for r in runs:
@@ -325,7 +396,10 @@ async def main_async(args: argparse.Namespace) -> int:
         runs = []
         for i in range(args.repeats):
             print(f"Đang chạy lượt {i + 1}/{args.repeats}...", flush=True)
-            runs.append(await run_once(client, settings, headers, spec, prompt, i))
+            if args.source == "appraisal":
+                runs.append(await run_once_appraisal(client, settings, headers, spec, i))
+            else:
+                runs.append(await run_once(client, settings, headers, spec, prompt, i))
 
     summary = summarize([r["grading"] for r in runs if "grading" in r])
     print_report(spec, runs, summary)
@@ -349,6 +423,12 @@ def main() -> None:
     p.add_argument("--repeats", type=int, default=3, help="Số lượt chạy (LLM không tất định)")
     p.add_argument("--workspace", default=None, help="Ghi đè workspace_id trong spec")
     p.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
+    p.add_argument(
+        "--source",
+        choices=("appraisal", "chat"),
+        default="appraisal",
+        help="appraisal: sinh section qua API thẩm định và đọc từ GET /appraisal/pages/{id}; chat: cách cũ, đọc bảng trong câu trả lời",
+    )
     p.add_argument("--print-prompt", action="store_true", help="Chỉ in prompt rồi thoát")
     raise SystemExit(asyncio.run(main_async(p.parse_args())))
 
