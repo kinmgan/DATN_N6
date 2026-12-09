@@ -12,8 +12,11 @@ const ACTION_TEXT: Record<string, string> = {
   UNHIDE: 'Hiện khối',
   RESOLVE_CONFLICT: 'Giải quyết xung đột',
   REMOVE_FROM_PAGE: 'Gỡ khỏi trang',
-  DISABLE_FIELD: 'Vô hiệu hóa field',
-  ENABLE_FIELD: 'Bật lại field',
+  GENERATE: 'Sinh mục',
+  REGENERATE: 'Sinh lại mục',
+  GENERATION_FAILED: 'Sinh mục lỗi',
+  DISABLE: 'Vô hiệu hóa field',
+  ENABLE: 'Bật lại field',
 }
 
 interface HistoryPanelProps {

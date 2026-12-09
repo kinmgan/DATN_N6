@@ -12,14 +12,20 @@ interface CellValueProps {
 export function CellValue({ cell, onSelectCitation }: CellValueProps) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement | null>(null)
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
 
   useEffect(() => {
     if (!open) return
     function onDown(event: MouseEvent) {
       if (ref.current && !ref.current.contains(event.target as globalThis.Node)) setOpen(false)
     }
+    const close = () => setOpen(false)
     document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
+    window.addEventListener('scroll', close, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('scroll', close, true)
+    }
   }, [open])
 
   if (!cell) return <span className="text-muted/70 text-xs italic">Chưa có giá trị</span>
@@ -33,7 +39,13 @@ export function CellValue({ cell, onSelectCitation }: CellValueProps) {
     <div ref={ref} className="relative inline-block max-w-full">
       <button
         type="button"
-        onClick={() => hasDetail && setOpen((o) => !o)}
+        onClick={(event) => {
+          if (!hasDetail) return
+          // Popover dùng vị trí cố định để không bị bảng cuộn ngang cắt mất
+          const rect = event.currentTarget.getBoundingClientRect()
+          setPos({ top: rect.bottom + 4, left: Math.max(8, Math.min(rect.left, window.innerWidth - 336)) })
+          setOpen((o) => !o)
+        }}
         className={`inline-flex items-center gap-1 text-left tabular-nums ${
           hasDetail ? 'cursor-pointer hover:underline decoration-dotted underline-offset-4' : 'cursor-default'
         } ${empty ? 'text-muted/70 italic text-xs' : 'text-heading'}`}
@@ -54,8 +66,10 @@ export function CellValue({ cell, onSelectCitation }: CellValueProps) {
         )}
       </button>
 
-      {open && (
-        <div className="absolute z-30 left-0 top-full mt-1 w-80 rounded-xl border border-line bg-surface-elevated shadow-lg p-3 text-xs space-y-2 text-left appraisal-noprint">
+      {open && pos && (
+        <div
+          style={{ position: 'fixed', top: pos.top, left: pos.left }}
+          className="z-30 w-80 max-h-[60vh] overflow-y-auto rounded-xl border border-line bg-surface-elevated shadow-lg p-3 text-xs space-y-2 text-left appraisal-noprint">
           {flags.map((f) => (
             <p key={f} className="flex items-start gap-1.5 text-amber-700">
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
