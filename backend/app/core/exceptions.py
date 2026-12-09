@@ -38,6 +38,10 @@ class BadRequestError(AppError):
     status_code, code = 400, "BAD_REQUEST"
 
 
+class UnprocessableError(AppError):
+    status_code, code = 422, "UNPROCESSABLE"
+
+
 class UnauthorizedError(AppError):
     status_code, code = 401, "UNAUTHORIZED"
 

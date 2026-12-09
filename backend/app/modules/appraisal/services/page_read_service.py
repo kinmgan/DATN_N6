@@ -531,6 +531,11 @@ class AppraisalPageReadService:
             read_only=workspace.status != WorkspaceStatus.READY,
         )
 
+    async def page_section_views(self, workspace_id: uuid.UUID, page_id: uuid.UUID) -> dict[uuid.UUID, SectionView]:
+        """View (không kèm evidence) của các section còn hiệu lực của một trang; dùng cho "Làm mới"."""
+        ctx = await self._load(workspace_id)
+        return {sec.section_id: self._view(ctx, sec) for page, sec in ctx.active if page.page_id == page_id}
+
     async def get_generation_view(self, workspace_id: uuid.UUID, generation_id: uuid.UUID) -> SectionView:
         gen = await self.session.get(AppraisalGeneration, generation_id)
         if gen is None or gen.workspace_id != workspace_id:
