@@ -8,6 +8,7 @@ import AuditLogsPage from '@/pages/audit'
 import AdminDashboardPage from '@/pages/dashboard'
 import KnowledgeOpsPage from '@/pages/knowledge'
 import AdminLoginPage from '@/pages/login'
+import PerformancePage from '@/pages/performance'
 import UsersManagementPage from '@/pages/users'
 
 /**
@@ -63,6 +64,7 @@ export function AppRouter() {
               </AdminLayout>
             }
           />
+          <Route path="/performance" element={<PerformancePage />} />
           <Route path="/audit" element={<AuditLogsPage />} />
         </Route>
       </Routes>

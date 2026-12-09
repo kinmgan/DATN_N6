@@ -122,7 +122,53 @@ Song song phase 1–4: chuẩn bị 3–5 bản scan thật (trang xoay ngang, b
 
 ---
 
-# Thứ tự giữa hai phần
+# Phần C. Trang "Hiệu năng AI" (Admin)
+
+**Đặc tả:** `note-local/plan/enhance/ai-performance/ai-performance-spec.md`
+**Kế hoạch triển khai:** `note-local/plan/enhance/ai-performance/implementation-plan.md`
+
+## 1. Mục tiêu
+
+Trang riêng `/performance` ở admin-app cho quản trị viên theo dõi hiệu năng bot theo lượt hỏi: độ trễ (TTFT, First text, Last text, Tổng thời gian; p50/p95), thống kê lỗi, phản hồi của chuyên viên (chuyển từ dashboard sang), bảng lượt chậm/lỗi có link sang Langfuse.
+
+## 2. Phạm vi
+
+### In-scope
+- **CSDL:** bảng `turn_metrics` (migration `0012`).
+- **Hạ tầng LLM:** `infrastructure/llm_gateway/{client,types}.py` đo mốc thời gian, tách delta reasoning/content, chế độ stream cho `chat` (có cờ tắt).
+- **Lượt hỏi:** `modules/investigation/agent/{loop,state}.py`, `investigation_service.py`, `modules/conversation/services/conversation_service.py` chỉ **thêm** việc thu và ghi số đo, không đổi hành vi hay contract SSE. Ngoại lệ đã thống nhất: Hoàng đã chuyển việc khác, Ngân sửa toàn bộ phần này.
+- **API Admin:** module `audit` (`GET /audit/performance/*`, mở rộng `feedback-summary`, thêm `feedback-trend`, `feedback-list`).
+- **Cấu hình:** `llm_timing_enabled`, `langfuse_public_url` (`core/config.py`, `.env.example`).
+- **Frontend:** `admin-app` (`pages/performance/*`, `components/performance/*`, `services/performanceService.ts`, sidebar, router, thẻ nhỏ ở dashboard), thêm dependency `recharts`; `shared-types`.
+
+### Out-of-scope
+- Token / chi phí, chỉ số theo từng bước LLM trong DB, cảnh báo tự động.
+- Stream câu trả lời cuối của agent ra giao diện chuyên viên.
+- Cập nhật `docs/schema.sql` (bỏ qua theo quyết định 09/12/2026).
+- Không sửa bảng cũ; không đổi hành vi chat.
+
+## 3. Giai đoạn
+
+Theo `implementation-plan.md` (GĐ 0–9). Mỗi giai đoạn backend kết thúc bằng `ruff check app tests` và `pytest`; frontend bằng type-check + lint. Trước khi kết thúc lượt làm việc, kiểm tra `git status` / `git diff --stat` (không dính `evals/`, `ontap_baocao/`).
+
+| GĐ | Nội dung | Xong khi |
+|---|---|---|
+| 0 | Kiểm chứng: model có trả `reasoning_content` tách riêng; stream kèm tools ghép được `tool_calls` và `usage`; định dạng link Langfuse | Ghi kết quả vào `implementation-report.md` |
+| 1 | Migration `0012` + model + `compute_turn_metrics` | Migration lên/xuống được; unit test hàm tính |
+| 2 | Gateway đo mốc, `chat` chạy stream có cờ | Test gom delta; cờ tắt không đổi kết quả |
+| 3 | Ghi `turn_metrics` ở mọi điểm kết thúc lượt | Mỗi lượt đúng 1 dòng; mốc đơn điệu; test cũ không hồi quy |
+| 4 | API hiệu năng + mở rộng feedback | Test percentile, lọc, quyền admin |
+| 5–8 | Frontend: khung + 4 tab + thẻ dashboard | `npm run build`, `npm run lint` của admin-app |
+| 9 | Rà soát, chạy thật, dọn git | Số trên 4 tab khớp Langfuse |
+
+## 4. Rủi ro
+
+- Nhà cung cấp LLM có thể không stream được kèm tools: GĐ 0 kiểm trước, cờ `llm_timing_enabled` để lùi.
+- Chuyển `chat` sang stream đổi cách lấy `usage` / `finish_reason`: có test so sánh.
+
+---
+
+# Thứ tự giữa các phần
 
 - Phần B đang làm (đã có thay đổi ở pipeline OCR, migration `0007`, `0008`). Làm xong và commit Phần B phase 0–2 trước khi bắt đầu GĐ 1 của Phần A, để số migration không lẫn.
 - Hai phần chỉ dùng chung `WorkspaceSidePanel` / layout Workspace ở user-app: khi làm GĐ 6 của Phần A, kiểm tra không phá chế độ xem song song của Phần B.

@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.modules.appraisal.controllers.appraisal_admin_controller import router as appraisal_admin_router
 from app.modules.appraisal.controllers.appraisal_controller import router as appraisal_router
 from app.modules.audit.controllers.audit_controller import router as audit_router
+from app.modules.audit.controllers.performance_controller import router as performance_router
 from app.modules.conversation.controllers.conversation_controller import router as conversation_router
 from app.modules.credit.controllers.credit_controller import router as credit_router
 from app.modules.external_query.controllers.external_query_controller import router as external_query_router
@@ -24,6 +25,7 @@ for r in (
     external_query_router,
     conversation_router,
     audit_router,
+    performance_router,
     investigation_router,
     appraisal_admin_router,
     appraisal_router,

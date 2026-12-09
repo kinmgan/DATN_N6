@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
@@ -15,8 +16,10 @@ from app.core.config import get_settings
 from app.core.enums import RatingEnum, RunStatus, TerminationReason, TurnStatus
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
 from app.infrastructure.database import session_scope
-from app.infrastructure.llm_gateway import LLMGateway, get_llm_gateway
+from app.infrastructure.llm_gateway import CallTiming, LLMGateway, get_llm_gateway
 from app.infrastructure.observability import get_telemetry
+from app.modules.audit.repositories.turn_metrics_repository import record_turn_metrics
+from app.modules.audit.services.turn_metrics import compute_turn_metrics
 from app.modules.conversation.dtos.conversation import (
     BookmarkCreate,
     BookmarkOut,
@@ -488,6 +491,10 @@ class ConversationService:
         if not query_text:
             raise BadRequestError("Nội dung câu hỏi không được để trống")
 
+        t_turn_start = time.perf_counter()  # gốc thời gian của số đo hiệu năng (trang Hiệu năng AI)
+        metrics_origin = (
+            "APPRAISAL" if str((trace_metadata or {}).get("origin", "")).lower() == "appraisal" else "CHAT"
+        )
         s = get_settings()
 
         # ---- Chặng 1: Khởi tạo Turn & Lịch sử hội thoại --------------------
@@ -535,6 +542,8 @@ class ConversationService:
         )
 
         collected_chitchat: list[str] = []
+        chitchat_timings: list[CallTiming] = []
+        delegated_to_agent = False  # nhánh INVESTIGATE tự ghi số đo trong InvestigationService
 
         try:
             yield {
@@ -620,7 +629,7 @@ class ConversationService:
                     if hasattr(self.llm, "stream"):
                         try:
                             async for chunk in self.llm.stream(
-                                base_messages, **chitchat_kwargs
+                                base_messages, timing_sink=chitchat_timings, **chitchat_kwargs
                             ):
                                 if chunk.delta:
                                     collected_chitchat.append(chunk.delta)
@@ -676,6 +685,7 @@ class ConversationService:
                 return
 
             # ---- Chặng 3C: Nhánh INVESTIGATE (Ủy quyền InvestigationService) -
+            delegated_to_agent = True
             async with aclosing(self.investigation_service.execute_step0_for_turn(
                 turn_id=turn_id,
                 workspace_id=workspace_id,
@@ -687,6 +697,8 @@ class ConversationService:
                 output_fields=output_fields,
                 agent_budget=agent_budget,
                 on_run_finished=on_run_finished,
+                turn_started_at=t_turn_start,
+                metrics_origin=metrics_origin,
             )) as events:
                 async for ev in events:
                     yield ev
@@ -710,6 +722,32 @@ class ConversationService:
                         await turn_repo.update(turn_obj, status=TurnStatus.FAILED)
             trace.update(metadata={"status": "FAILED"})
             yield {"type": "error", "message": "Lỗi hệ thống trong quá trình xử lý câu hỏi"}
+        finally:
+            if not delegated_to_agent:
+                with anyio.CancelScope(shield=True):
+                    await self._record_non_agent_metrics(
+                        turn_id=turn_id,
+                        t0=t_turn_start,
+                        timings=chitchat_timings,
+                        origin=metrics_origin,
+                    )
+
+    @staticmethod
+    async def _record_non_agent_metrics(
+        *, turn_id: uuid.UUID, t0: float, timings: list[CallTiming], origin: str
+    ) -> None:
+        """Số đo của lượt không chạy agent (chitchat, ngoài phạm vi, lỗi sớm). Best-effort."""
+        try:
+            values = compute_turn_metrics(t0=t0, t_end=time.perf_counter(), timings=timings)
+            await record_turn_metrics(
+                turn_id=turn_id,
+                run_id=None,
+                model_name=get_settings().llm_model if timings else None,
+                values=values,
+                origin=origin,
+            )
+        except Exception:
+            logger.warning("turn_metrics_compute_failed", extra={"turn_id": str(turn_id)}, exc_info=True)
 
     async def list_workspace_bookmarks(
         self, workspace_id: uuid.UUID, user_id: uuid.UUID, *, offset: int = 0, limit: int = 50

@@ -1,26 +1,16 @@
 /**
- * FeedbackQualityPanel — Chất lượng phản hồi AI từ đánh giá của Chuyên viên.
+ * FeedbackQualityPanel — Chất lượng phản hồi AI từ đánh giá của Chuyên viên (tab Phản hồi, trang Hiệu năng AI).
  * Gộp 1 card gọn: tỉ lệ Tốt/Chưa tốt, top mã lỗi và phản hồi chưa tốt gần nhất.
  */
 import type { FeedbackSummary } from '@shared/index'
 import { CheckCircle, MessageSquareWarning, ThumbsDown, ThumbsUp } from 'lucide-react'
-
-const REASON_LABELS: Record<string, string> = {
-  WRONG_CITATION: 'Trích dẫn sai nguồn / sai trang',
-  HALLUCINATED_EVIDENCE: 'Bịa đặt bằng chứng / số liệu',
-  MISSING_EVIDENCE: 'Bỏ sót tài liệu / bằng chứng quan trọng',
-  OUTDATED_SOURCE: 'Sử dụng văn bản / dữ liệu đã hết hiệu lực',
-  CALCULATION_ERROR: 'Sai sót trong tính toán chỉ số tài chính',
-  WRONG_SCOPE_AGGREGATION: 'Gộp nhầm phạm vi kỳ báo cáo / đơn vị',
-  UNJUSTIFIED_REASONING: 'Lập luận thiếu căn cứ thuyết phục',
-  POLICY_VIOLATION: 'Áp dụng sai quy định / chính sách tín dụng',
-  CONTRADICTORY_CONCLUSION: 'Kết luận mâu thuẫn với bằng chứng trích xuất',
-  OTHER: 'Nguyên nhân khác',
-}
+import { REASON_LABELS } from './format'
 
 interface FeedbackQualityPanelProps {
   data: FeedbackSummary | null
   loading: boolean
+  /** Hiện 2 phản hồi chưa tốt gần nhất (tab Phản hồi đã có danh sách đầy đủ nên tắt). */
+  showRecent?: boolean
 }
 
 function formatTime(iso: string) {
@@ -36,7 +26,7 @@ function formatTime(iso: string) {
   }
 }
 
-export function FeedbackQualityPanel({ data, loading }: FeedbackQualityPanelProps) {
+export function FeedbackQualityPanel({ data, loading, showRecent = true }: FeedbackQualityPanelProps) {
   const total = data?.total ?? 0
   const goodCount = data?.good_count ?? 0
   const badCount = data?.bad_count ?? 0
@@ -138,7 +128,7 @@ export function FeedbackQualityPanel({ data, loading }: FeedbackQualityPanelProp
           </div>
 
           {/* Phản hồi chưa tốt gần nhất */}
-          {recentBad.length > 0 && (
+          {showRecent && recentBad.length > 0 && (
             <div className="pt-2 border-t border-slate-100 space-y-1">
               <div className="text-[11px] font-semibold text-muted uppercase tracking-wide">
                 Chưa tốt gần nhất

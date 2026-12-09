@@ -5,7 +5,7 @@
  *   HEADER → 1 dòng
  *   KPI    → 4 thẻ nhỏ
  *   GRID   → 3 cột x 2 hàng: Hồ sơ (2 cột) | Cần xử lý
- *                            Audit | Feedback AI | Sức khỏe hệ thống
+ *                            Audit | Hiệu năng AI | Sức khỏe hệ thống
  */
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -16,11 +16,11 @@ import { applicationsService, type CreditApplicationListItem } from '@/services/
 import { usersService } from '@/services/usersService'
 import { knowledgeService, type KnowledgeDocumentListResponse } from '@/services/knowledgeService'
 import { auditService } from '@/services/auditService'
-import type { AuditLogListResponse, FeedbackSummary } from '@shared/index'
+import type { AuditLogListResponse } from '@shared/index'
 
 import { KpiCard } from './components/KpiCard'
 import { ActionRequiredPanel } from './components/ActionRequiredPanel'
-import { FeedbackQualityPanel } from './components/FeedbackQualityPanel'
+import { PerformanceMiniCard } from './components/PerformanceMiniCard'
 import { RecentApplicationsTable } from './components/RecentApplicationsTable'
 import { RecentAuditTable } from './components/RecentAuditTable'
 import { SystemHealthPanel } from './components/SystemHealthPanel'
@@ -55,11 +55,6 @@ interface HealthState {
   loadingProcessing: boolean
   kbData: KnowledgeDocumentListResponse | null
   loadingKb: boolean
-}
-
-interface FeedbackState {
-  summary: FeedbackSummary | null
-  loading: boolean
 }
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -100,12 +95,6 @@ export default function AdminDashboardPage() {
     loadingProcessing: true,
     kbData: null,
     loadingKb: true,
-  })
-
-  // Feedback Quality state
-  const [feedback, setFeedback] = useState<FeedbackState>({
-    summary: null,
-    loading: true,
   })
 
   // ── Fetch tất cả dữ liệu song song ────────────────────────────────────────
@@ -192,15 +181,6 @@ export default function AdminDashboardPage() {
       })
       .catch(() => {
         setHealth((prev) => ({ ...prev, loadingKb: false }))
-      })
-
-    // Zone E — AI Feedback Quality
-    auditService.getFeedbackSummary()
-      .then((res) => {
-        setFeedback({ summary: res, loading: false })
-      })
-      .catch(() => {
-        setFeedback((prev) => ({ ...prev, loading: false }))
       })
   }, [])
 
@@ -319,7 +299,7 @@ export default function AdminDashboardPage() {
           <RecentAuditTable data={recent.recentAudit} loading={recent.loadingAudit} />
         </div>
         <div className="min-h-[240px] lg:min-h-0">
-          <FeedbackQualityPanel data={feedback.summary} loading={feedback.loading} />
+          <PerformanceMiniCard />
         </div>
         <div className="min-h-[240px] lg:min-h-0">
           <SystemHealthPanel

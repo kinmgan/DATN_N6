@@ -126,15 +126,23 @@ async def get_external_query_detail(
 
 @router.get("/feedback-summary", response_model=FeedbackSummaryOut)
 async def get_feedback_summary(
+    since: datetime | None = Query(None, description="Từ thời điểm (ISO 8601); bỏ trống = toàn bộ thời gian"),
+    until: datetime | None = Query(None, description="Đến thời điểm (ISO 8601)"),
     session: AsyncSession = Depends(get_session),
 ) -> FeedbackSummaryOut:
     """Thống kê tỉ lệ Tốt/Chưa tốt, top mã lỗi phổ biến và danh sách đánh giá Chưa tốt gần nhất."""
-    return await AuditService(session).get_feedback_summary()
+    return await AuditService(session).get_feedback_summary(
+        since=_as_utc(since), until=_as_utc(until)
+    )
 
 
 # ---------------------------------------------------------------------------
 # Validation helpers
 # ---------------------------------------------------------------------------
+
+
+def _as_utc(value: datetime | None) -> datetime | None:
+    return value if value is None or value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 def _validate_date_range(since: datetime | None, until: datetime | None) -> None:

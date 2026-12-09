@@ -4,9 +4,10 @@ from app.infrastructure.llm_gateway.client import (
     VLLMGateway,
     get_llm_gateway,
 )
-from app.infrastructure.llm_gateway.types import ChatChunk, ChatResult, ToolCall, Usage
+from app.infrastructure.llm_gateway.types import CallTiming, ChatChunk, ChatResult, ToolCall, Usage
 
 __all__ = [
+    "CallTiming",
     "ChatChunk",
     "ChatResult",
     "LLMGateway",

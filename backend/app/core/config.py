@@ -99,6 +99,9 @@ class Settings(BaseSettings):
     # Context window của mô hình (khớp --max-model-len của vLLM; Qwen3-14B gốc là 32768). 0 = không chặn
     llm_context_window: int = 65536
     llm_enable_thinking: bool | None = None  # Qwen3/vLLM: chỉ gửi chat_template_kwargs khi khác None
+    # Đo TTFT / first text / last text: `chat()` chạy ở chế độ stream rồi gom lại (kết quả giữ nguyên).
+    # Tắt nếu nhà cung cấp không stream được kèm tools -> về đường gọi không stream, chỉ còn tổng thời gian.
+    llm_timing_enabled: bool = True
 
     # ---- Embedding (OpenAI-compatible; đầu ra PHẢI 1024 chiều khớp vector(1024))
     embedding_base_url: str = "https://openrouter.ai/api/v1"
@@ -112,6 +115,9 @@ class Settings(BaseSettings):
     langfuse_host: str = "http://localhost:3000"
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
+    # Địa chỉ Langfuse mà TRÌNH DUYỆT của admin truy cập được (langfuse_host có thể là địa chỉ nội bộ).
+    # Rỗng = không hiện link "Mở Langfuse" ở trang Hiệu năng AI.
+    langfuse_public_url: str = ""
 
     # ---- Nguồn ngoài (DMS / CIC / T24 / LOS) ---------------------------
     external_mode: ExternalMode = "mock"  # mặc định cho cả 4 hệ thống

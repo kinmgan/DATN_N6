@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import aclosing
@@ -18,6 +19,8 @@ from app.core.enums import RunStatus, TerminationReason, TurnStatus
 from app.infrastructure.database import session_scope
 from app.infrastructure.llm_gateway import LLMGateway, get_llm_gateway
 from app.infrastructure.observability import get_telemetry
+from app.modules.audit.repositories.turn_metrics_repository import record_turn_metrics
+from app.modules.audit.services.turn_metrics import compute_turn_metrics
 from app.modules.conversation.dtos.conversation import TurnOut
 from app.modules.conversation.models import InteractionTurn
 from app.modules.conversation.repositories.conversation_repository import InteractionTurnRepository
@@ -803,6 +806,8 @@ class InvestigationService:
         output_fields: Sequence[FieldSpec] | None = None,
         agent_budget: AgentBudget | None = None,
         on_run_finished: OnRunFinished | None = None,
+        turn_started_at: float | None = None,
+        metrics_origin: str = "CHAT",
     ) -> AsyncIterator[dict[str, Any]]:
         """Điều phối Bước 0 của `InvestigationRun` cho một `InteractionTurn` đã phân loại `INVESTIGATE`.
 
@@ -810,6 +815,8 @@ class InvestigationService:
         - `output_fields`: yêu cầu agent trả thêm `fields` theo danh sách ô (sinh section).
         - `agent_budget`: ngân sách riêng của lượt; `None` = dùng cấu hình `agent_*`.
         - `on_run_finished`: callback chạy cùng transaction lúc lưu evidence (xem `OnRunFinished`).
+        - `turn_started_at` (`time.perf_counter()`): gốc thời gian của lượt để tính số đo hiệu năng;
+          `None` = lúc bắt đầu hàm này. `metrics_origin`: CHAT | APPRAISAL.
         """
         s = get_settings()
         run_id = await self.start_run_for_turn(turn_id)
@@ -868,6 +875,8 @@ class InvestigationService:
             steps_log=[],
             lock=await acquire_run_lock(run_id),
             on_run_finished=on_run_finished,
+            t0=turn_started_at,
+            metrics_origin=metrics_origin,
         )) as events:
             async for ev in events:
                 yield ev
@@ -939,8 +948,15 @@ class InvestigationService:
         steps_log: list[dict[str, Any]],
         lock: RunLock | None,
         on_run_finished: OnRunFinished | None = None,
+        t0: float | None = None,
+        metrics_origin: str = "CHAT",
     ) -> AsyncIterator[dict[str, Any]]:
-        """Chạy vòng lặp agent rồi chốt / huỷ / báo lỗi. Nhả `lock` sau khi đã ghi trạng thái."""
+        """Chạy vòng lặp agent rồi chốt / huỷ / báo lỗi. Nhả `lock` sau khi đã ghi trạng thái.
+
+        `t0` (`time.perf_counter()`) là gốc thời gian của lượt cho số đo hiệu năng; `None` = lúc vào hàm.
+        """
+        if t0 is None:
+            t0 = time.perf_counter()
         run_id, workspace_id = state.run_id, state.workspace_id
         tools = _init_default_tools(workspace_id, run_id=run_id)
 
@@ -1079,9 +1095,34 @@ class InvestigationService:
                 ),
             }
         finally:
+            with anyio.CancelScope(shield=True):
+                await self._record_turn_metrics(state, turn_id=turn_id, t0=t0, origin=metrics_origin)
             if lock is not None:
                 with anyio.CancelScope(shield=True):
                     await lock.release()
+
+    @staticmethod
+    async def _record_turn_metrics(
+        state: AgentState, *, turn_id: uuid.UUID, t0: float, origin: str
+    ) -> None:
+        """Ghi số đo hiệu năng của lượt (hoàn thành / lỗi / hủy đều ghi). Best-effort: không bao giờ ném lỗi."""
+        try:
+            values = compute_turn_metrics(
+                t0=t0,
+                t_end=time.perf_counter(),
+                timings=state.llm_timings,
+                tool_ms=state.tool_ms,
+                tool_calls=state.tool_calls_count,
+            )
+            await record_turn_metrics(
+                turn_id=turn_id,
+                run_id=state.run_id,
+                model_name=get_settings().llm_model,
+                values=values,
+                origin=origin,
+            )
+        except Exception:
+            logger.warning("turn_metrics_compute_failed", extra={"turn_id": str(turn_id)}, exc_info=True)
 
     async def finish_run(
         self, run_id: uuid.UUID, status: RunStatus, termination: TerminationReason | None, steps: int

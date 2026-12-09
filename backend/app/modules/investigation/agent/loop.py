@@ -508,7 +508,11 @@ class AgentLoop:
                     }
 
                     tool_span = _start_tool_span(state, tc.name, tc_args)
-                    tool_res = await self._execute_single_tool(tc.name, tc_args)
+                    t_tool = time.perf_counter()
+                    try:
+                        tool_res = await self._execute_single_tool(tc.name, tc_args)
+                    finally:
+                        state.tool_ms += (time.perf_counter() - t_tool) * 1000.0
                     state.tool_calls_count += 1
 
                     _end_tool_span(tool_span, tool_res)
@@ -820,6 +824,8 @@ class AgentLoop:
             llm_kwargs["max_tokens"] = state.max_output_tokens
         if state.llm_step_timeout_s:
             llm_kwargs["timeout"] = state.llm_step_timeout_s
+        # Gateway thật đo mốc thời gian (TTFT / first text / last text); gateway giả của test bỏ qua
+        llm_kwargs["timing_sink"] = state.llm_timings
         if state.trace_id:
             llm_kwargs["trace_id"] = state.trace_id
             llm_kwargs["name"] = name

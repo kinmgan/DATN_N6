@@ -82,18 +82,24 @@ class AuditService:
         self._eq = ExternalQueryService(session)
         self._fb_repo = FeedbackAuditRepository(session)
 
-    async def get_feedback_summary(self, *, recent_limit: int = 5) -> FeedbackSummaryOut:
-        """Thống kê đánh giá chất lượng phản hồi AI từ chuyên viên."""
-        rating_counts = await self._fb_repo.count_by_rating()
+    async def get_feedback_summary(
+        self,
+        *,
+        recent_limit: int = 5,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> FeedbackSummaryOut:
+        """Thống kê đánh giá chất lượng phản hồi AI từ chuyên viên (mặc định toàn bộ thời gian)."""
+        rating_counts = await self._fb_repo.count_by_rating(since, until)
         good_count = rating_counts.get("GOOD", 0)
         bad_count = rating_counts.get("BAD", 0)
         total = good_count + bad_count
         good_rate = round((good_count / total) * 100, 1) if total > 0 else 0.0
 
-        reason_rows = await self._fb_repo.count_by_reason()
+        reason_rows = await self._fb_repo.count_by_reason(since, until)
         top_reasons = [FeedbackReasonStatOut(reason=code, count=cnt) for code, cnt in reason_rows]
 
-        recent_rows = await self._fb_repo.list_recent_bad(limit=recent_limit)
+        recent_rows = await self._fb_repo.list_recent_bad(limit=recent_limit, since=since, until=until)
         recent_bad = [
             RecentBadFeedbackOut(
                 feedback_id=row.feedback_id,

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.core.enums import TerminationReason
+from app.infrastructure.llm_gateway.types import CallTiming
 
 
 @dataclass(slots=True)
@@ -136,6 +137,9 @@ class AgentState:
     final_answer: str = ""
     verification: dict[str, Any] | None = None  # Kết quả bước VERIFYING (chỉ quan sát)
     ttft_ms: float | None = None
+    # Số đo hiệu năng (trang Hiệu năng AI): mốc từng lần gọi LLM + tổng thời gian chạy tool. Không lưu checkpoint.
+    llm_timings: list[CallTiming] = field(default_factory=list)
+    tool_ms: float = 0.0
     # Theo dõi context (không lưu checkpoint: nạp lại thì ước lượng từ số ký tự)
     last_prompt_tokens: int = 0  # usage.prompt_tokens của lần gọi gần nhất
     measured_messages: int = 0  # số message đã nằm trong lần gọi đó

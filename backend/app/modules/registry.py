@@ -5,6 +5,7 @@ Thêm model mới -> import ở đây (hoặc ở `models/__init__.py` của mod
 
 from app.infrastructure.database import Base  # noqa: F401
 from app.modules.appraisal import models as _appraisal  # noqa: F401
+from app.modules.audit import models as _audit  # noqa: F401
 from app.modules.conversation import models as _conversation  # noqa: F401
 from app.modules.credit import models as _credit  # noqa: F401
 from app.modules.external_query import models as _external_query  # noqa: F401
