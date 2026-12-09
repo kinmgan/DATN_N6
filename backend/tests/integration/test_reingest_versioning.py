@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.enums import DocumentProcessingStatus
+from app.modules.appraisal.services.fingerprint import compute_workspace_fingerprint
 from app.modules.investigation.models import Citation, CitationReference, Evidence, InvestigationRun
 from app.modules.investigation.tools.hybrid_search import keyword_fallback_search
 from app.modules.knowledge.models import DocumentChunk
@@ -24,10 +25,9 @@ from app.modules.knowledge.services.ingestion_service import (
     ocr_raw_key,
 )
 from app.modules.knowledge.services.knowledge_service import KnowledgeService
-from app.modules.overview.services.overview_service import compute_workspace_fingerprint
 from app.modules.workspace.models import SourceDocument, Workspace
 from tests.fakes import FakeEmbedder, InMemoryStorage
-from tests.unit.test_overview_service import _seed
+from tests.workspace_seed import _seed
 
 pytestmark = pytest.mark.integration
 
@@ -78,7 +78,7 @@ async def test_force_reingest_keeps_cited_chunk(session):
 
 
 async def test_force_reingest_changes_workspace_fingerprint(session):
-    env = await _seed(session, with_template=False)
+    env = await _seed(session)
     content, svc, _ = await _ingested_content(session)
     ws = await session.get(Workspace, env.ws_id)
     session.add(
@@ -175,7 +175,7 @@ async def test_reads_single_file_json_from_older_runs(session, key_of):
 
 async def test_first_ingest_keeps_fingerprint_format(session):
     """Lần xử lý đầu không thêm hậu tố version: fingerprint lưu trước migration 0007 không bị coi là cũ."""
-    env = await _seed(session, with_template=False)
+    env = await _seed(session)
     content, _, _ = await _ingested_content(session)
     ws = await session.get(Workspace, env.ws_id)
     doc = SourceDocument(

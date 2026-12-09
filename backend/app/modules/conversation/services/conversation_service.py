@@ -476,7 +476,7 @@ class ConversationService:
         Chặng 3C (`INVESTIGATE`): Ủy quyền sang `InvestigationService.execute_step0_for_turn`.
         Chặng 4: Bắt `asyncio.CancelledError` để đồng bộ trạng thái `CANCELED`.
 
-        Tham số tùy chọn (mặc định giữ nguyên hành vi chat thường; dùng cho Overview):
+        Tham số tùy chọn (mặc định giữ nguyên hành vi chat thường; dùng cho lượt sinh trang thẩm định):
         - `force_intent="INVESTIGATE"`: bỏ qua Chặng 2, luôn đi nhánh INVESTIGATE.
         - `use_history=False`: không nạp lịch sử hội thoại vào prompt.
         - `trace_metadata`: metadata bổ sung cho Langfuse trace (ví dụ `origin`, `section_id`).

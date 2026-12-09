@@ -11,7 +11,6 @@ from app.modules.external_query import models as _external_query  # noqa: F401
 from app.modules.identity import models as _identity  # noqa: F401
 from app.modules.investigation import models as _investigation  # noqa: F401
 from app.modules.knowledge import models as _knowledge  # noqa: F401
-from app.modules.overview import models as _overview  # noqa: F401
 from app.modules.workspace import models as _workspace  # noqa: F401
 
 metadata = Base.metadata

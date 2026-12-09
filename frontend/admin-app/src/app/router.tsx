@@ -6,8 +6,6 @@ import AuditLogsPage from '@/pages/audit'
 import AdminDashboardPage from '@/pages/dashboard'
 import KnowledgeOpsPage from '@/pages/knowledge'
 import AdminLoginPage from '@/pages/login'
-import OverviewTemplatesPage from '@/pages/overview-templates'
-import OverviewTemplateDetailPage from '@/pages/overview-templates/detail'
 import UsersManagementPage from '@/pages/users'
 
 /**
@@ -46,22 +44,6 @@ export function AppRouter() {
               <KnowledgeOpsPage />
               </AdminLayout>
             } 
-          />
-          <Route
-            path="/overview-templates"
-            element={
-              <AdminLayout>
-                <OverviewTemplatesPage />
-              </AdminLayout>
-            }
-          />
-          <Route
-            path="/overview-templates/:templateId"
-            element={
-              <AdminLayout>
-                <OverviewTemplateDetailPage />
-              </AdminLayout>
-            }
           />
           <Route path="/audit" element={<AuditLogsPage />} />
         </Route>

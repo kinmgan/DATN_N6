@@ -11,8 +11,6 @@ from app.modules.identity.controllers.auth_controller import router as auth_rout
 from app.modules.identity.controllers.users_controller import router as users_router
 from app.modules.investigation.controllers.investigation_controller import router as investigation_router
 from app.modules.knowledge.controllers.knowledge_controller import router as knowledge_router
-from app.modules.overview.controllers.overview_admin_controller import router as overview_admin_router
-from app.modules.overview.controllers.overview_controller import router as overview_router
 from app.modules.workspace.controllers.workspace_controller import router as workspace_router
 
 api_router = APIRouter()
@@ -26,8 +24,6 @@ for r in (
     conversation_router,
     audit_router,
     investigation_router,
-    overview_admin_router,
-    overview_router,
     appraisal_admin_router,
 ):
     api_router.include_router(r)

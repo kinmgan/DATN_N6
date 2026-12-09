@@ -8,7 +8,6 @@ import {
   Pencil,
   Search,
   X,
-  LayoutDashboard,
 } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -22,8 +21,6 @@ export interface ThreadHeaderProps {
   onRenameThread?: (newTitle: string) => Promise<void> | void
   isSidePanelOpen?: boolean
   onToggleSidePanel?: () => void
-  isOverviewOpen?: boolean
-  onToggleOverview?: () => void
 }
 
 function formatDateTime(isoDate?: string | null): string {
@@ -45,8 +42,6 @@ export function ThreadHeader({
   onRenameThread,
   isSidePanelOpen = false,
   onToggleSidePanel,
-  isOverviewOpen = false,
-  onToggleOverview,
 }: ThreadHeaderProps) {
   const navigate = useNavigate()
   const isSidebarOpen = useWorkspaceStore((state) => state.isSidebarOpen)
@@ -221,22 +216,6 @@ export function ThreadHeader({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {onToggleOverview && (
-          <button
-            type="button"
-            onClick={onToggleOverview}
-            aria-pressed={isOverviewOpen}
-            title="Tổng quan hồ sơ"
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
-              isOverviewOpen
-                ? 'bg-brand text-brand-foreground border-brand shadow-2xs'
-                : 'bg-surface-elevated text-heading border-line hover:bg-surface hover:border-silver shadow-2xs'
-            }`}
-          >
-            <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-            <span>Tổng quan</span>
-          </button>
-        )}
         {onToggleSidePanel && (
           <button
             type="button"
