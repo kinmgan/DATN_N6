@@ -9,11 +9,13 @@ from app.infrastructure.database import get_session
 from app.modules.identity.dtos.auth import (
     ChangePasswordRequest,
     LoginRequest,
+    MicrosoftSsoRequest,
     TokenResponse,
     UserOut,
 )
 from app.modules.identity.models import User
 from app.modules.identity.services.auth_service import AuthService
+from app.modules.identity.services.sso_service import SsoService
 
 router = APIRouter(prefix="/auth", tags=["identity"])
 _bearer = HTTPBearer(auto_error=False)
@@ -26,6 +28,13 @@ async def login(
     # Sau reverse proxy, uvicorn (--proxy-headers) đã thay bằng IP thật của client.
     client_ip = request.client.host if request.client else "unknown"
     token, user = await AuthService(session).login(body.username, body.password, client_ip)
+    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
+
+
+@router.post("/sso/microsoft", response_model=TokenResponse)
+async def login_microsoft(body: MicrosoftSsoRequest, session: AsyncSession = Depends(get_session)):
+    """Đổi `id_token` Microsoft (đã kiểm ở backend) lấy JWT nội bộ. Không tự tạo tài khoản."""
+    token, user = await SsoService(session).login_microsoft(body.id_token)
     return TokenResponse(access_token=token, user=UserOut.model_validate(user))
 
 

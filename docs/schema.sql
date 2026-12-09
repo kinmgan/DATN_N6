@@ -611,7 +611,12 @@ CREATE TABLE public.users (
     password_hash character varying(255) NOT NULL,
     role public.user_role NOT NULL,
     is_active boolean DEFAULT true NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    auth_provider character varying(20) DEFAULT 'LOCAL'::character varying NOT NULL,
+    external_tenant_id character varying(64),
+    external_object_id character varying(64),
+    CONSTRAINT ck_users_auth_provider CHECK (((auth_provider)::text = ANY ((ARRAY['LOCAL'::character varying, 'MICROSOFT'::character varying])::text[]))),
+    CONSTRAINT ck_users_external_identity CHECK (((external_tenant_id IS NULL) = (external_object_id IS NULL)))
 );
 
 
@@ -947,6 +952,13 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_username_key UNIQUE (username);
+
+
+--
+-- Name: uq_users_external_identity; Type: INDEX; Schema: public; Owner: credit
+--
+
+CREATE UNIQUE INDEX uq_users_external_identity ON public.users USING btree (external_tenant_id, external_object_id) WHERE (external_object_id IS NOT NULL);
 
 
 --

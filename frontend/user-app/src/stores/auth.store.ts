@@ -1,4 +1,4 @@
-import type { LoginRequest, UserOut } from '@shared/index'
+import type { LoginRequest, TokenResponse, UserOut } from '@shared/index'
 import { create } from 'zustand'
 import { ACCESS_TOKEN_KEY } from '@/lib/api-client'
 import { authService } from '@/services/auth.service'
@@ -9,8 +9,34 @@ interface AuthState {
   isInitialized: boolean
   isLoading: boolean
   login: (payload: LoginRequest) => Promise<void>
+  loginWithMicrosoft: (idToken: string) => Promise<void>
   hydrate: () => Promise<void>
   logout: () => void
+}
+
+type SetState = (partial: Partial<AuthState>) => void
+
+/** Dùng chung cho đăng nhập mật khẩu và SSO: kiểm tra vai trò rồi lưu phiên. */
+async function runLogin(set: SetState, request: () => Promise<TokenResponse>) {
+  set({ isLoading: true })
+  try {
+    const data = await request()
+    if (data.user.role !== 'ANALYST') {
+      localStorage.removeItem(ACCESS_TOKEN_KEY)
+      set({ user: null, token: null, isLoading: false })
+      throw new Error('Tài khoản Quản trị viên vui lòng đăng nhập tại cổng Admin Portal')
+    }
+    localStorage.setItem(ACCESS_TOKEN_KEY, data.access_token)
+    set({
+      user: data.user,
+      token: data.access_token,
+      isInitialized: true,
+      isLoading: false,
+    })
+  } catch (error) {
+    set({ isLoading: false })
+    throw error
+  }
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -20,25 +46,11 @@ export const useAuthStore = create<AuthState>((set) => ({
   isLoading: false,
 
   async login(payload: LoginRequest) {
-    set({ isLoading: true })
-    try {
-      const data = await authService.login(payload)
-      if (data.user.role !== 'ANALYST') {
-        localStorage.removeItem(ACCESS_TOKEN_KEY)
-        set({ user: null, token: null, isLoading: false })
-        throw new Error('Tài khoản Quản trị viên vui lòng đăng nhập tại cổng Admin Portal')
-      }
-      localStorage.setItem(ACCESS_TOKEN_KEY, data.access_token)
-      set({
-        user: data.user,
-        token: data.access_token,
-        isInitialized: true,
-        isLoading: false,
-      })
-    } catch (error) {
-      set({ isLoading: false })
-      throw error
-    }
+    await runLogin(set, () => authService.login(payload))
+  },
+
+  async loginWithMicrosoft(idToken: string) {
+    await runLogin(set, () => authService.loginMicrosoft(idToken))
   },
 
   async hydrate() {
@@ -70,4 +82,3 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ user: null, token: null, isInitialized: true })
   },
 }))
-

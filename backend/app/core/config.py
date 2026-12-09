@@ -57,6 +57,17 @@ class Settings(BaseSettings):
     login_lockout_seconds: int = 900
     pii_redaction_enabled: bool = True  # Che giấu PII/secrets trong logs và Langfuse traces
 
+    # ---- SSO Microsoft (Entra ID) -------------------------------------
+    # Đăng nhập bằng id_token Microsoft; vẫn cấp JWT nội bộ nên phân quyền/logout giữ nguyên.
+    # Không tự tạo tài khoản: chỉ user admin đã tạo sẵn (khớp email lần đầu, sau đó khớp tid+oid).
+    sso_microsoft_enabled: bool = False
+    ms_client_id: str = ""  # Application (client) ID của app đăng ký trên Entra; token phải có aud = giá trị này
+    # `tid` được phép, cách nhau dấu phẩy. Tài khoản Microsoft cá nhân dùng tid cố định
+    # 9188040d-6c67-4c5b-b112-36a304b66dad; tổ chức thì dùng Tenant ID của tổ chức đó.
+    ms_allowed_tenant_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    ms_authority_host: str = "https://login.microsoftonline.com"
+    ms_jwks_cache_seconds: int = 86400
+
     # ---- PostgreSQL (quan hệ + pgvector) -------------------------------
     database_url: str = "postgresql+asyncpg://credit:credit@localhost:5434/credit"
     db_pool_size: int = 10
@@ -188,7 +199,7 @@ class Settings(BaseSettings):
     appraisal_llm_step_timeout_seconds: float = 240.0  # sinh vài nghìn token vượt trần 90 giây của chat
     appraisal_turn_stale_minutes: int = 15  # turn PROCESSING quá hạn coi là treo
 
-    @field_validator("cors_origins", mode="before")
+    @field_validator("cors_origins", "ms_allowed_tenant_ids", mode="before")
     @classmethod
     def _split_csv(cls, v):  # cho phép CORS_ORIGINS="a,b"
         if isinstance(v, str) and not v.strip().startswith("["):
@@ -219,6 +230,8 @@ class Settings(BaseSettings):
             o = origin.strip().lower()
             if o == "*" or "localhost" in o or "127.0.0.1" in o:
                 errors.append(f"CORS_ORIGINS chứa origin không hợp lệ cho prod: {origin!r}")
+        if self.sso_microsoft_enabled and (not self.ms_client_id or not self.ms_allowed_tenant_ids):
+            errors.append("SSO_MICROSOFT_ENABLED=true cần MS_CLIENT_ID và MS_ALLOWED_TENANT_IDS")
             elif not o.startswith("https://"):
                 errors.append(f"CORS_ORIGINS phải dùng https://: {origin!r}")
         if errors:
