@@ -4,6 +4,7 @@ import { UserWorkspaceLayout } from '@/components/layout/UserWorkspaceLayout'
 import LoginPage from '@/pages/login'
 import WorkspacesIndexPage from '@/pages/workspaces'
 import ThreadDetailPage from '@/pages/workspaces/thread'
+import WorkspaceAppraisalPage from '@/pages/workspaces/appraisal'
 import WorkspaceDetailPage from '@/pages/workspaces/workspace'
 
 /**
@@ -21,6 +22,10 @@ export function AppRouter() {
           <Route element={<UserWorkspaceLayout />}>
             <Route path="/workspaces" element={<WorkspacesIndexPage />} />
             <Route path="/workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
+            <Route
+              path="/workspaces/:workspaceId/appraisal/:pageId?"
+              element={<WorkspaceAppraisalPage />}
+            />
             <Route
               path="/workspaces/:workspaceId/threads/:threadId"
               element={<ThreadDetailPage />}

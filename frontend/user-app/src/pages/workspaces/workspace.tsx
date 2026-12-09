@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
   Bookmark,
   Check,
+  ClipboardList,
   FileText,
   FolderOpen,
   Landmark,
@@ -21,7 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import {
   BookmarkModal,
   type BookmarkModalTarget,
@@ -379,6 +380,13 @@ export default function WorkspaceDetailPage() {
                 {statusBadge.label}
               </span>
             )}
+            <Link
+              to={`/workspaces/${encodeURIComponent(workspaceId)}/appraisal`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-elevated px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface transition-colors"
+            >
+              <ClipboardList className="w-3.5 h-3.5" />
+              Thẩm định
+            </Link>
           </div>
         </header>
 

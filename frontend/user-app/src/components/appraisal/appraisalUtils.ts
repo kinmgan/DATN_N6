@@ -1,0 +1,90 @@
+import type {
+  AppraisalDocNode,
+  AppraisalSectionLabel,
+  AppraisalSectionStatus,
+  AppraisalSectionView,
+} from '@shared/index'
+
+export const SECTION_LABEL_META: Record<
+  AppraisalSectionLabel,
+  { text: string; hint: string; className: string }
+> = {
+  INSUFFICIENT_EVIDENCE: {
+    text: 'Không đủ căn cứ',
+    hint: 'AI không tìm đủ tài liệu để kết luận mục này.',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  CIC_ID_MISMATCH: {
+    text: 'Định danh CIC không khớp MST',
+    hint: 'Báo cáo CIC trả về định danh khác với mã số thuế của hồ sơ.',
+    className: 'bg-red-50 text-red-700 border-red-200',
+  },
+  EXTERNAL_UNAVAILABLE: {
+    text: 'Nguồn ngoài gián đoạn',
+    hint: 'Lời gọi CIC/T24 lỗi hoặc hết thời gian chờ khi sinh mục này.',
+    className: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  STALE: {
+    text: 'Đã cũ',
+    hint: 'Tài liệu hồ sơ đã thay đổi từ lần sinh gần nhất. Bấm "Sinh lại" để cập nhật.',
+    className: 'bg-sky-50 text-sky-800 border-sky-200',
+  },
+  TEMPLATE_CHANGED: {
+    text: 'Template đã đổi',
+    hint: 'Định nghĩa field đã đổi sau lần sinh. Sinh lại để áp dụng.',
+    className: 'bg-violet-50 text-violet-800 border-violet-200',
+  },
+  REMOVED_FROM_TEMPLATE: {
+    text: 'Đã bỏ khỏi template',
+    hint: 'Mục này đã bị quản trị viên xóa khỏi template. Có thể gỡ khỏi trang.',
+    className: 'bg-slate-100 text-slate-700 border-slate-300',
+  },
+}
+
+export const CELL_FLAG_TEXT: Record<string, string> = {
+  SOURCE_MISMATCH: 'Số liệu không khớp nguồn',
+  CITATION_DROPPED: 'Số liệu không khớp nguồn',
+  FORMAT_ERROR: 'Lỗi định dạng giá trị',
+}
+
+export const STATUS_TEXT: Record<AppraisalSectionStatus, string> = {
+  NOT_GENERATED: 'Chưa sinh',
+  GENERATING: 'Đang sinh',
+  FAILED: 'Lỗi, thử lại',
+  DONE: 'Đã sinh',
+}
+
+/** `2025` -> `Năm 2025`; `2025-6T` -> `6 tháng 2025`; `2025-Q2` -> `Quý 2/2025` */
+export function formatPeriod(period: string): string {
+  const m = /^(\d{4})(?:-(6T|Q([1-4])))?$/.exec(period)
+  if (!m) return period
+  if (!m[2]) return `Năm ${m[1]}`
+  if (m[2] === '6T') return `6 tháng ${m[1]}`
+  return `Quý ${m[3]}/${m[1]}`
+}
+
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('vi-VN', { hour12: false })
+}
+
+/** Gom chữ của một node TipTap (dùng cho xem trước xung đột và lịch sử) */
+export function nodeText(node: AppraisalDocNode | null | undefined): string {
+  if (!node) return ''
+  if (node.type === 'text') return node.text ?? ''
+  const inner = (node.content ?? []).map(nodeText)
+  return node.type === 'paragraph' || node.type === 'heading' ? inner.join('') : inner.join('\n')
+}
+
+export function hasProblem(section: AppraisalSectionView): boolean {
+  return section.labels.length > 0 || section.status === 'FAILED'
+}
+
+export interface ConflictItem {
+  blockId: string
+  mine: string
+  theirs: string
+}
+
+export function toConflictItem(blockId: string, mine: AppraisalDocNode, theirs: AppraisalDocNode): ConflictItem {
+  return { blockId, mine: nodeText(mine), theirs: nodeText(theirs) }
+}

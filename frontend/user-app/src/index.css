@@ -101,3 +101,25 @@
     background-color: rgba(105, 117, 134, 0.65);
   }
 }
+/* Trang thẩm định: nội dung TipTap */
+.appraisal-prose { color: var(--color-body); font-size: 15px; line-height: 1.7; }
+.appraisal-prose > * + * { margin-top: 0.75rem; }
+.appraisal-prose h2 { font-size: 1.25rem; font-weight: 600; color: var(--color-heading); }
+.appraisal-prose h3 { font-size: 1.05rem; font-weight: 600; color: var(--color-heading); }
+.appraisal-prose ul { list-style: disc; padding-left: 1.5rem; }
+.appraisal-prose ol { list-style: decimal; padding-left: 1.5rem; }
+.appraisal-prose blockquote { border-left: 3px solid var(--color-line); padding-left: 0.9rem; color: var(--color-muted); }
+.appraisal-prose hr { border-color: var(--color-line); }
+.appraisal-prose a { color: var(--color-accent); text-decoration: underline; }
+.appraisal-prose [data-conflict='true'] { outline: 2px solid #f59e0b; outline-offset: 3px; border-radius: 6px; }
+.appraisal-prose [data-hidden='true']:not([data-appraisal-section]) { opacity: 0.45; }
+.appraisal-block-hidden { opacity: 0.6; }
+.ProseMirror-selectednode > section { outline: 2px solid var(--color-accent); }
+
+/* In: bỏ công cụ, khối ẩn và field bị vô hiệu hóa */
+@media print {
+  .appraisal-noprint, .appraisal-field-disabled { display: none !important; }
+  [data-hidden='true'] { display: none !important; }
+  .appraisal-print-root { overflow: visible !important; height: auto !important; }
+  .appraisal-print-root section { break-inside: avoid; box-shadow: none; }
+}
