@@ -1,4 +1,4 @@
-import { Database, FileText, LayoutDashboard, ScrollText, Shield, ShieldCheck } from 'lucide-react'
+import { ClipboardList, Database, FileText, LayoutDashboard, ScrollText, Shield, ShieldCheck } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 
 interface NavItem {
@@ -22,6 +22,11 @@ const NAV_ITEMS: NavItem[] = [
     name: 'Kho tri thức',
     path: '/knowledge',
     icon: Database,
+  },
+  {
+    name: 'Template thẩm định',
+    path: '/appraisal-templates',
+    icon: ClipboardList,
   },
   {
     name: 'Quản lý người dùng',
