@@ -186,6 +186,7 @@ class Settings(BaseSettings):
     appraisal_max_tool_calls: int = 16
     appraisal_timeout_seconds: float = 360.0
     appraisal_max_tokens: int = 8192  # 20-40 ô kèm trích dẫn vượt xa llm_max_tokens của chat
+    appraisal_llm_step_timeout_seconds: float = 240.0  # sinh vài nghìn token vượt trần 90 giây của chat
     appraisal_turn_stale_minutes: int = 15  # turn PROCESSING quá hạn coi là treo
     overview_turn_stale_minutes: int = 15  # turn PROCESSING quá hạn coi là treo ("Lỗi, thử lại")
 

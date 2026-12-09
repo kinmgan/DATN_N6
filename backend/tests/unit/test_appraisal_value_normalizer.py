@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 
 from app.modules.appraisal.services.system_sources import cic_single, list_cell, t24_single
-from app.modules.appraisal.services.value_normalizer import matches_source, normalize
+from app.modules.appraisal.services.value_normalizer import is_deduction_field, matches_source, normalize
 
 
 @pytest.mark.parametrize(
@@ -130,3 +130,25 @@ def test_t24_turnover_uses_transactions_of_last_12_months():
     assert t24_single(accounts, "t24.total_debit_12m", as_of) == "4"
     assert list_cell({"balance": "100.00"}, "t24.accounts.balance") == "100"
     assert list_cell({"maturity_to": "2027-01-01"}, "cic.debts.maturity_to") == "2027-01-01"
+
+
+def test_deduction_fields_match_bracketed_source_numbers():
+    snippet = "| 4. Giá vốn hàng bán | (3.043.637.017.374) |"
+    number = Decimal("3043637017374")
+    assert matches_source(number, [snippet], "MONEY", deduction=True) is True
+    assert matches_source(number, [snippet], "MONEY") is False
+    # Dấu trừ viết rõ vẫn là số âm
+    assert matches_source(Decimal("1234"), ["Chi phí -1.234"], "MONEY", deduction=True) is False
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("gia_von_hang_ban", True),
+        ("chi_phi_lai_vay", True),
+        ("loi_nhuan_sau_thue", False),
+        ("doanh_thu_thuan", False),
+    ],
+)
+def test_is_deduction_field(code, expected):
+    assert is_deduction_field(code) is expected

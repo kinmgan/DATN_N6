@@ -853,6 +853,7 @@ class InvestigationService:
             parent_observation_id=str(span.id) if getattr(span, "id", None) else None,
         )
         state.max_output_tokens = budget.max_output_tokens
+        state.llm_step_timeout_s = budget.llm_step_timeout_s
         _inject_workspace_header_into_messages(state.messages, workspace_header, query)
         if output_fields is not None:
             state.allowed_fields = list(output_fields)

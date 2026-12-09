@@ -108,6 +108,7 @@ class AgentBudget:
     max_tool_calls: int
     timeout_s: float
     max_output_tokens: int | None = None  # None = settings.llm_max_tokens
+    llm_step_timeout_s: float | None = None  # None = settings.agent_llm_step_timeout_seconds
 
 
 @dataclass
@@ -130,6 +131,7 @@ class AgentState:
     parsed_fields: list[ParsedFieldValue] = field(default_factory=list)
     fields_invalid: bool = False
     max_output_tokens: int | None = None
+    llm_step_timeout_s: float | None = None
     termination: TerminationReason | None = None
     final_answer: str = ""
     verification: dict[str, Any] | None = None  # Kết quả bước VERIFYING (chỉ quan sát)

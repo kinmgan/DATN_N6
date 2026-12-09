@@ -40,6 +40,7 @@ from app.modules.appraisal.services.value_normalizer import (
     FLAG_FORMAT_ERROR,
     FLAG_SOURCE_MISMATCH,
     NUMERIC_TYPES,
+    is_deduction_field,
     matches_source,
     normalize,
 )
@@ -70,6 +71,7 @@ def appraisal_budget() -> AgentBudget:
         max_tool_calls=s.appraisal_max_tool_calls,
         timeout_s=s.appraisal_timeout_seconds,
         max_output_tokens=s.appraisal_max_tokens,
+        llm_step_timeout_s=s.appraisal_llm_step_timeout_seconds,
     )
 
 
@@ -277,7 +279,9 @@ async def _record_field_values(
         elif (
             f.data_type in NUMERIC_TYPES
             and value.value_number is not None
-            and not matches_source(value.value_number, item.raw_snippets, f.data_type)
+            and not matches_source(
+                value.value_number, item.raw_snippets, f.data_type, deduction=is_deduction_field(f.code)
+            )
         ):
             flags.append(FLAG_SOURCE_MISMATCH)
         session.add(

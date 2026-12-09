@@ -74,6 +74,7 @@ def test_agent_llm_kwargs_do_not_hardcode_thinking():
         trace_id = None
         parent_observation_id = None
         max_output_tokens = None
+        llm_step_timeout_s = None
 
     kwargs = AgentLoop._build_llm_kwargs(_State(), name="step")
     assert "enable_thinking" not in kwargs

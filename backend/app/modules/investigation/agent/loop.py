@@ -49,6 +49,7 @@ from app.modules.investigation.agent.prompts import (
     FORCE_FINAL_SYNTHESIS_PROMPT,
     JSON_REPAIR_PROMPT,
     SYSTEM_PROMPT,
+    build_field_output_instruction,
     build_shared_prefix_messages,
 )
 from app.modules.investigation.agent.safety import wrap_untrusted_tool_content
@@ -376,10 +377,10 @@ class AgentLoop:
 
     async def _chat(self, messages: list[dict[str, Any]], **kwargs: Any) -> ChatResult:
         """Gọi LLM có trần thời gian. `CancelledError` (người dùng bấm Dừng) đi xuyên qua."""
+        # `timeout` trong kwargs (trần riêng của lượt) cũng được SDK dùng cho từng request
+        ceiling = kwargs.get("timeout", self.llm_timeout_s)
         try:
-            return await asyncio.wait_for(
-                self.llm.chat(messages, **kwargs), timeout=self.llm_timeout_s
-            )
+            return await asyncio.wait_for(self.llm.chat(messages, **kwargs), timeout=ceiling)
         except Exception as exc:
             raise AgentLLMError(f"Gọi LLM thất bại: {type(exc).__name__}") from exc
 
@@ -642,6 +643,13 @@ class AgentLoop:
                 is_error=True,
             )
 
+    @staticmethod
+    def _with_field_instruction(prompt: str, state: AgentState) -> str:
+        """Lượt sinh section: prompt cuối (sửa JSON, tổng hợp cưỡng bức) phải nhắc cả mảng `fields`."""
+        if not state.allowed_fields:
+            return prompt
+        return "\n\n".join((prompt, build_field_output_instruction(state.allowed_fields)))
+
     async def _attempt_json_repair(
         self,
         state: AgentState,
@@ -653,7 +661,7 @@ class AgentLoop:
         state.messages.append(
             {"role": "assistant", "content": raw_assistant_content or ""}
         )
-        state.messages.append({"role": "user", "content": JSON_REPAIR_PROMPT})
+        state.messages.append({"role": "user", "content": self._with_field_instruction(JSON_REPAIR_PROMPT, state)})
 
         repair_kwargs = self._build_llm_kwargs(
             state,
@@ -708,7 +716,7 @@ class AgentLoop:
         }
 
         state.messages.append(
-            {"role": "user", "content": FORCE_FINAL_SYNTHESIS_PROMPT}
+            {"role": "user", "content": self._with_field_instruction(FORCE_FINAL_SYNTHESIS_PROMPT, state)}
         )
         synth_kwargs = self._build_llm_kwargs(
             state,
@@ -725,9 +733,6 @@ class AgentLoop:
             state.ttft_ms = round((time.perf_counter() - t_run_start) * 1000.0, 2)
 
         state.step += 1
-        state.messages.append(
-            {"role": "assistant", "content": synth_res.content or ""}
-        )
 
         parsed = parse_agent_final_output(
             synth_res.content,
@@ -735,6 +740,13 @@ class AgentLoop:
             external_records=state.external_records,
             allowed_fields=state.allowed_fields,
         )
+        if state.allowed_fields and (not parsed.is_valid_json or parsed.fields_invalid):
+            # Chỉ lượt sinh section: một nhịp sửa như các nhánh khác (tự nối câu trả lời vào lịch sử)
+            parsed = await self._attempt_json_repair(
+                state, raw_assistant_content=synth_res.content or "", initial_parsed=parsed
+            )
+        else:
+            state.messages.append({"role": "assistant", "content": synth_res.content or ""})
         state.final_answer = parsed.final_answer
         state.parsed_evidences = parsed.evidences
         state.parsed_fields = parsed.fields
@@ -806,6 +818,8 @@ class AgentLoop:
         llm_kwargs: dict[str, Any] = {}
         if state.max_output_tokens:
             llm_kwargs["max_tokens"] = state.max_output_tokens
+        if state.llm_step_timeout_s:
+            llm_kwargs["timeout"] = state.llm_step_timeout_s
         if state.trace_id:
             llm_kwargs["trace_id"] = state.trace_id
             llm_kwargs["name"] = name

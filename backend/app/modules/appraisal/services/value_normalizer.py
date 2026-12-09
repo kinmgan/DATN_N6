@@ -33,6 +33,14 @@ _MONEY_SCALES = (Decimal(1), Decimal(1_000), Decimal(1_000_000), Decimal(1_000_0
 _MIN_SCALED_DIGITS = 3  # tránh "16 tỷ" khớp bừa với số 16 bất kỳ trong đoạn trích
 
 
+# BCTC ghi giá vốn và chi phí trong ngoặc (khoản giảm trừ) nhưng giá trị của ô là số dương
+_DEDUCTION_CODE_PREFIXES = ("gia_von", "chi_phi")
+
+
+def is_deduction_field(code: str) -> bool:
+    return code.startswith(_DEDUCTION_CODE_PREFIXES)
+
+
 @dataclass(frozen=True, slots=True)
 class NormalizedValue:
     value_text: str | None = None
@@ -113,18 +121,21 @@ def _token_matches(target: Decimal, value: Decimal, decimals: int, scales: Seque
     return False
 
 
-def matches_source(number: Decimal, snippets: Sequence[str], data_type: str) -> bool:
+def matches_source(number: Decimal, snippets: Sequence[str], data_type: str, *, deduction: bool = False) -> bool:
     """True nếu giá trị xuất hiện trong ít nhất một đoạn trích (đồng, nghìn, triệu, tỷ; ngoặc = âm).
 
     Đoạn trích rỗng -> False. Số âm chỉ khớp con số viết âm và ngược lại.
+    `deduction=True` (giá vốn, chi phí): số dương khớp thêm con số trong ngoặc, không khớp số có dấu trừ.
     """
     is_money = str(data_type) == AppraisalDataType.MONEY
     scales = _MONEY_SCALES if is_money else (Decimal(1),)
     target = abs(number)
     for snippet in snippets:
         for match in _TOKEN_RE.finditer(snippet or ""):
-            negative = bool(match.group("minus")) or bool(match.group("open") and match.group("close"))
-            if number != 0 and negative != (number < 0):
+            minus = bool(match.group("minus"))
+            bracketed = bool(match.group("open") and match.group("close"))
+            as_deduction = deduction and bracketed and not minus and number > 0
+            if number != 0 and (minus or bracketed) != (number < 0) and not as_deduction:
                 continue
             for value, decimals in _readings(match.group("num")):
                 if _token_matches(target, value, decimals, scales, exact=is_money):
