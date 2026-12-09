@@ -2,6 +2,7 @@ import { Extension, Node, mergeAttributes } from '@tiptap/core'
 import { ReactNodeViewRenderer } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { AppraisalSectionNodeView } from '../AppraisalSectionNodeView'
 
 /** Các loại khối cấp cao nhất mang `blockId`, `hidden`, `conflict` (mục 0.9 của kế hoạch) */
@@ -52,7 +53,26 @@ export const BlockMeta = Extension.create({
 
   /** Khối cấp cao nhất thiếu hoặc trùng `blockId` thì gán mã mới */
   addProseMirrorPlugins() {
+    const editor = this.editor
     return [
+      /** Gợi ý "Nhấn / để chèn các khối" trên đoạn trống đang đặt con trỏ */
+      new Plugin({
+        key: new PluginKey('appraisalEmptyPlaceholder'),
+        props: {
+          decorations: (state) => {
+            const { selection } = state
+            if (!editor.isEditable || !selection.empty) return null
+            const $from = selection.$from
+            if ($from.depth !== 1 || $from.parent.type.name !== 'paragraph' || $from.parent.content.size > 0) return null
+            return DecorationSet.create(state.doc, [
+              Decoration.node($from.before(), $from.after(), {
+                class: 'appraisal-empty-focus',
+                'data-placeholder': 'Nhấn / để chèn các khối',
+              }),
+            ])
+          },
+        },
+      }),
       new Plugin({
         key: new PluginKey('appraisalUniqueBlockId'),
         appendTransaction: (transactions, _old, state) => {

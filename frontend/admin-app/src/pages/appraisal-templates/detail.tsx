@@ -27,14 +27,6 @@ type Dialog =
   | { type: 'field'; section: SectionOut; field?: FieldOut }
   | null
 
-function moved<T>(items: T[], index: number, delta: -1 | 1): T[] {
-  const next = [...items]
-  const target = index + delta
-  if (target < 0 || target >= next.length) return next
-  ;[next[index], next[target]] = [next[target], next[index]]
-  return next
-}
-
 export default function AppraisalTemplateDetailPage() {
   const { templateId } = useParams<{ templateId: string }>()
   const [template, setTemplate] = useState<TemplateDetailOut | null>(null)
@@ -125,26 +117,17 @@ export default function AppraisalTemplateDetailPage() {
             onEditPage: (page) => setDialog({ type: 'page', page }),
             onDeletePage: (page) =>
               confirm(`Xóa trang “${page.title}” cùng các section và field?`, () => appraisalTemplatesService.deletePage(page.page_id)),
-            onMovePage: (page, delta) => {
-              const i = template.pages.findIndex((p) => p.page_id === page.page_id)
-              void run(() => appraisalTemplatesService.reorderPages(template.template_id, moved(template.pages, i, delta).map((p) => p.page_id)))
-            },
+            onReorderPages: (ids) => void run(() => appraisalTemplatesService.reorderPages(template.template_id, ids)),
             onAddSection: (page) => setDialog({ type: 'section', pageId: page.page_id }),
             onEditSection: (section) => setDialog({ type: 'section', pageId: section.page_id, section }),
             onDeleteSection: (section) =>
               confirm(`Xóa section “${section.title}”?`, () => appraisalTemplatesService.deleteSection(section.section_id)),
-            onMoveSection: (page, section, delta) => {
-              const i = page.sections.findIndex((s) => s.section_id === section.section_id)
-              void run(() => appraisalTemplatesService.reorderSections(page.page_id, moved(page.sections, i, delta).map((s) => s.section_id)))
-            },
+            onReorderSections: (page, ids) => void run(() => appraisalTemplatesService.reorderSections(page.page_id, ids)),
             onAddField: (section) => setDialog({ type: 'field', section }),
             onEditField: (section, field) => setDialog({ type: 'field', section, field }),
             onDeleteField: (field) =>
               confirm(`Xóa field “${field.name}”?`, () => appraisalTemplatesService.deleteField(field.field_id)),
-            onMoveField: (section, field, delta) => {
-              const i = section.fields.findIndex((f) => f.field_id === field.field_id)
-              void run(() => appraisalTemplatesService.reorderFields(section.section_id, moved(section.fields, i, delta).map((f) => f.field_id)))
-            },
+            onReorderFields: (section, ids) => void run(() => appraisalTemplatesService.reorderFields(section.section_id, ids)),
           }}
         />
       )}

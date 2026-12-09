@@ -4,6 +4,8 @@ import { Bold, Heading2, Heading3, Italic, List, ListOrdered, Minus, Quote, Unde
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ConflictBanner } from './ConflictBanner'
 import { type ConflictItem, toConflictItem } from './appraisalUtils'
+import { BlockHandle } from './editor/BlockHandle'
+import { SlashMenu } from './editor/SlashMenu'
 import { buildAppraisalExtensions } from './editor/extensions'
 
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'error'
@@ -41,6 +43,7 @@ export function AppraisalEditor({ initialDoc, readOnly, onSave, onSaveStateChang
   const timer = useRef<number | null>(null)
   const savingRef = useRef(false)
   const dirtyRef = useRef(false)
+  const containerRef = useRef<HTMLDivElement>(null)
 
   const editor = useEditor({
     extensions,
@@ -132,6 +135,16 @@ export function AppraisalEditor({ initialDoc, readOnly, onSave, onSaveStateChang
 
   if (!editor) return null
 
+  /** Bấm vùng trống dưới cùng: đảm bảo có một đoạn trống ở cuối để viết tiếp */
+  const focusEnd = () => {
+    const last = editor.state.doc.lastChild
+    if (last && last.type.name === 'paragraph' && last.content.size === 0) {
+      editor.commands.focus('end')
+      return
+    }
+    editor.chain().insertContentAt(editor.state.doc.content.size, { type: 'paragraph' }).focus('end').run()
+  }
+
   const btn = (active: boolean) =>
     `rounded-md p-1.5 cursor-pointer ${active ? 'bg-brand text-brand-foreground' : 'text-muted hover:bg-surface hover:text-heading'}`
 
@@ -152,7 +165,20 @@ export function AppraisalEditor({ initialDoc, readOnly, onSave, onSaveStateChang
           <button type="button" title="Đường kẻ" className={btn(false)} onClick={() => editor.chain().focus().setHorizontalRule().run()}><Minus className="w-4 h-4" /></button>
         </div>
       )}
-      <EditorContent editor={editor} />
+      <div ref={containerRef} className={`relative ${readOnly ? '' : 'pl-14'}`}>
+        <EditorContent editor={editor} />
+        {!readOnly && (
+          <>
+            <BlockHandle editor={editor} containerRef={containerRef} />
+            <div
+              className="h-24 cursor-text appraisal-noprint"
+              title="Bấm để viết tiếp"
+              onClick={focusEnd}
+            />
+          </>
+        )}
+      </div>
+      {!readOnly && <SlashMenu editor={editor} />}
     </div>
   )
 }
