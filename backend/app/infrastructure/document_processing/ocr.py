@@ -368,9 +368,10 @@ class RapidVietOcrModel:
             return self._det, self._rec
         if self._init_error is not None:
             raise UnsupportedDocumentError(
-                "Chưa cài RapidOCR / VietOCR cho OCR ảnh/PDF scan."
+                f"Chưa cài hoặc không nạp được RapidOCR / VietOCR: {self._init_error}"
             ) from self._init_error
         try:
+            import os
             import tempfile
             from pathlib import Path
 
@@ -380,12 +381,18 @@ class RapidVietOcrModel:
         except Exception as e:
             self._init_error = e
             raise UnsupportedDocumentError(
-                "Chưa cài RapidOCR / VietOCR. Cài: pip install rapidocr-onnxruntime vietocr"
+                f"Chưa cài hoặc không nạp được RapidOCR / VietOCR ({e}). Cài: pip install rapidocr-onnxruntime vietocr"
             ) from e
         try:
             self._det = RapidOCR(use_det=True, use_cls=False, use_rec=False)
-            cached_weights = Path(tempfile.gettempdir()) / f"{self.vietocr_model}.pth"
-            if self.vietocr_model == "vgg_seq2seq" and cached_weights.is_file():
+            env_weights = (os.environ.get("VIETOCR_WEIGHTS_PATH") or "").strip()
+            candidate_paths = [
+                *( [Path(env_weights)] if env_weights else [] ),
+                Path("/app/.ocr_cache") / f"{self.vietocr_model}.pth",
+                Path(tempfile.gettempdir()) / f"{self.vietocr_model}.pth",
+            ]
+            cached_weights = next((p for p in candidate_paths if p.is_file()), None)
+            if self.vietocr_model == "vgg_seq2seq" and cached_weights is not None:
                 cfg = Cfg({**_VIETOCR_SEQ2SEQ_OFFLINE_CFG, "weights": str(cached_weights), "device": self.device})
             else:
                 cfg = Cfg.load_config_from_name(self.vietocr_model)

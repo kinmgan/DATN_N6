@@ -18,6 +18,7 @@ RUN mkdir app && touch app/__init__.py && pip install . && pip uninstall -y bank
 
 COPY . .
 RUN pip install --no-deps -e . \
+    && mkdir -p /app/.ocr_cache \
     && useradd -m -u 10001 appuser && chown -R appuser /app
 
 USER appuser
@@ -37,9 +38,12 @@ RUN apt-get update \
 
 COPY pyproject.toml ./
 RUN mkdir app && touch app/__init__.py && pip install ".[ocr]" && pip uninstall -y banking-credit-investigation
+# vietocr 0.3.13 -> gdown 4.4.0 cần pkg_resources (đã bị gỡ ở setuptools>=82)
+RUN pip install "setuptools<81"
 
 COPY . .
 RUN pip install --no-deps -e . \
+    && mkdir -p /app/.ocr_cache \
     && useradd -m -u 10001 appuser && chown -R appuser /app
 
 USER appuser

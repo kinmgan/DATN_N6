@@ -64,6 +64,7 @@ services:
         condition: service_healthy
     volumes:
       - ../seed:/seed:ro
+      - ocr_cache:/app/.ocr_cache
     mem_limit: ${WORKER_MEM_LIMIT:-4g}
     restart: unless-stopped
 
@@ -116,7 +117,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
     ports:
       - "9000:9000" # S3 API (trình duyệt cần truy cập để mở presigned URL)
-      - "9001:9001" # Console
+      - "127.0.0.1:9001:9001" # Console (chỉ truy cập từ chính máy chạy docker)
     volumes:
       - minio_data:/data
     healthcheck:
@@ -134,7 +135,7 @@ services:
       POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:-langfuse}
       POSTGRES_DB: langfuse
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - langfuse_pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -162,7 +163,7 @@ services:
       LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-admin@local.dev}
       LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:-admin12345}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     restart: unless-stopped
 
   # ---------------- Frontend (profile frontend) ----------------
@@ -185,3 +186,4 @@ volumes:
   redis_data:
   minio_data:
   langfuse_pg_data:
+  ocr_cache:
