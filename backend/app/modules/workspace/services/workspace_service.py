@@ -263,18 +263,21 @@ class WorkspaceService:
         return self._storage or get_storage()
 
 
-    async def assert_access(self, user: User, workspace_id: uuid.UUID, *, allow_admin: bool = False) -> Workspace:
+    async def assert_access(
+        self, user: User, workspace_id: uuid.UUID, *, allow_admin: bool = False, allow_closed: bool = False
+    ) -> Workspace:
+        """`allow_closed`: chỉ cho API đọc (trang thẩm định hiển thị chỉ đọc khi hồ sơ đã đóng)."""
 
         ws = await self.workspaces.get(workspace_id)
         if ws is None:
             raise NotFoundError("Workspace không tồn tại")
-        if ws.status == WorkspaceStatus.CLOSED:
+        if ws.status == WorkspaceStatus.CLOSED and not allow_closed:
             raise ForbiddenError("Hồ sơ đã đóng, không còn quyền truy cập")
         if user.role == UserRole.ADMIN:
             if allow_admin:
                 return ws
             raise ForbiddenError("Quản trị viên không thao tác thẩm định trong workspace")
-        if ws.status != WorkspaceStatus.READY:
+        if ws.status not in (WorkspaceStatus.READY, WorkspaceStatus.CLOSED):
             raise ForbiddenError("Không gian làm việc chưa sẵn sàng, tài liệu đang được chuẩn bị")
         if await self.assignments.get_active(workspace_id, user.user_id) is None:
             raise ForbiddenError("Bạn không được phân công workspace này")

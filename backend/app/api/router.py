@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.modules.appraisal.controllers.appraisal_admin_controller import router as appraisal_admin_router
+from app.modules.appraisal.controllers.appraisal_controller import router as appraisal_router
 from app.modules.audit.controllers.audit_controller import router as audit_router
 from app.modules.conversation.controllers.conversation_controller import router as conversation_router
 from app.modules.credit.controllers.credit_controller import router as credit_router
@@ -25,5 +26,6 @@ for r in (
     audit_router,
     investigation_router,
     appraisal_admin_router,
+    appraisal_router,
 ):
     api_router.include_router(r)
