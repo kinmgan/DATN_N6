@@ -30,7 +30,7 @@ Thay trang Tổng quan (Overview) bằng các **trang thẩm định**:
 - Migration mới (số tiếp theo trong `backend/alembic/versions/`, hiện là `0009`):
   - 9 bảng `appraisal_*`;
   - trigger chỉ thêm dòng cho `appraisal_generations`, `appraisal_field_values`, `appraisal_page_versions`, `appraisal_block_events`;
-  - xóa 3 bảng `overview_*`.
+  - xóa 3 bảng `overview_*` làm ở migration `0010` riêng (GĐ 5), sau khi trang thẩm định thay thế được Overview.
 - Sinh section:
   - thêm trường `fields` (không bắt buộc) vào đầu ra agent trong `backend/app/modules/investigation/agent/parser.py` và `prompts.py`, chat không đổi;
   - chuyển mỗi ô thành evidence qua parser và verifier có sẵn;
@@ -50,7 +50,7 @@ Thay trang Tổng quan (Overview) bằng các **trang thẩm định**:
 
 ### Out-of-scope
 - Không sửa bảng cũ nào (`evidences`, `citations`, `citation_references`, `interaction_turns`, `external_query_records`…).
-- Không đổi hành vi chat. Phần `conversation` chỉ thêm tham số tùy chọn cho lượt sinh section (ngân sách, nguồn gọi).
+- Không đổi hành vi chat. Phần `conversation` chỉ thêm tham số tùy chọn cho lượt sinh section (ngân sách, nguồn gọi). Ngoại lệ đã làm: `conversation_repository.py` / `resume_policy.py` (lượt sinh section không resume, không hiện trong danh sách), `workspace_service.assert_access(allow_closed=...)` (hồ sơ đóng vẫn đọc được trang thẩm định).
 - OCR Hub nằm ở Phần B, không trộn vào module `appraisal`.
 - Những việc đặc tả đã ghi "chưa làm ở bản đầu": nhãn "Số liệu mâu thuẫn" (mục 5), Admin đánh dấu thay đổi bắt buộc và đổi template cho hồ sơ (mục 2.7). Eval theo field bàn sau (mục 8).
 - Không commit thư mục `mau tham dinh/` (có tài liệu nội bộ, cấm sao chép).
