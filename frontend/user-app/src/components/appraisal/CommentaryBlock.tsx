@@ -30,7 +30,7 @@ export function CommentaryBlock({ section, onSelectCitation }: CommentaryBlockPr
 
   return (
     <div className="space-y-2">
-      <div className="rounded-xl bg-surface/60 border border-line/70 px-4 py-3">
+      <div className="border-l-2 border-sage pl-4 py-1">
         {renderMarkdownContent(commentary.answer, citeCtx)}
       </div>
       {sourceCount > 0 && (

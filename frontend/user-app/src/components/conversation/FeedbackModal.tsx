@@ -269,7 +269,7 @@ export function FeedbackModal({
                         aria-hidden="true"
                         className={`w-4 h-4 rounded-full border-[1.5px] flex items-center justify-center shrink-0 transition-colors ${
                           isSelected
-                            ? 'border-red-600 bg-white'
+                            ? 'border-red-600 bg-surface-elevated'
                             : 'border-silver bg-surface-elevated group-hover:border-brand/60'
                         }`}
                       >

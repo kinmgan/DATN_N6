@@ -3,19 +3,13 @@
  */
 import type { ApplicationStatus } from '@shared/index'
 import type { CreditApplicationListItem } from '@/services/applicationsService'
-import { FileText } from 'lucide-react'
 import { Link } from 'react-router'
+import { Badge } from '@/components/ui/primitives'
 
-const STATUS_LABEL: Record<ApplicationStatus, string> = {
-  ONBOARDED: 'Chờ xử lý',
-  IN_PROCESSING: 'Đang xử lý',
-  CLOSED: 'Đã đóng',
-}
-
-const STATUS_CLASS: Record<ApplicationStatus, string> = {
-  ONBOARDED: 'bg-yellow-50 text-yellow-700 border-yellow-200',
-  IN_PROCESSING: 'bg-blue-50 text-blue-700 border-blue-200',
-  CLOSED: 'bg-gray-100 text-gray-500 border-gray-200',
+const STATUS_BADGE: Record<ApplicationStatus, { label: string; variant: 'amber' | 'emerald' | 'zinc' }> = {
+  ONBOARDED: { label: 'Chờ tiếp nhận', variant: 'amber' },
+  IN_PROCESSING: { label: 'Đang thẩm định', variant: 'emerald' },
+  CLOSED: { label: 'Đã đóng', variant: 'zinc' },
 }
 
 interface RecentApplicationsTableProps {
@@ -37,53 +31,54 @@ function formatDate(iso: string) {
 
 export function RecentApplicationsTable({ items, loading }: RecentApplicationsTableProps) {
   return (
-    <div className="bg-white border border-slate-200/80 shadow-sm rounded-xl p-4 flex flex-col gap-2 h-full min-h-0">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <FileText className="w-4 h-4 text-blue-600" />
-          <h3 className="font-semibold font-heading text-heading text-sm">Hồ sơ vay mới nhất</h3>
-        </div>
-        <Link to="/applications" className="text-xs text-blue-600 hover:text-blue-700 hover:underline">Xem tất cả →</Link>
+    <div className="editorial-panel flex flex-col gap-3 h-full">
+      <div className="flex items-center justify-between px-1 pt-1">
+        <h3 className="font-semibold font-heading text-heading text-[15px]">Hồ sơ vay mới nhất</h3>
+        <Link
+          to="/applications"
+          className="px-3.5 py-1 rounded-full text-xs font-semibold bg-[#f2a93b] text-[#1a2e38] hover:bg-[#e59a28] transition-colors"
+        >
+          Xem tất cả
+        </Link>
       </div>
 
       {loading ? (
         <div className="space-y-2 animate-pulse">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-8 bg-slate-100 rounded" />
+            <div key={i} className="h-9 bg-surface rounded-xl" />
           ))}
         </div>
       ) : items.length === 0 ? (
         <p className="text-sm text-muted text-center py-6">Chưa có hồ sơ nào</p>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-slate-50 text-slate-500 text-left">
+        <div className="flex-1 overflow-x-auto">
+          <table className="editorial-table text-left">
+            <thead>
               <tr>
-                <th className="py-1.5 px-2 font-medium rounded-l">Công ty</th>
-                <th className="py-1.5 px-2 font-medium">Mã hồ sơ</th>
-                <th className="py-1.5 px-2 font-medium">Ngày nhận</th>
-                <th className="py-1.5 px-2 font-medium">Trạng thái</th>
-                <th className="py-1.5 px-2 font-medium rounded-r" />
+                <th>Doanh nghiệp</th>
+                <th>Mã hồ sơ</th>
+                <th>Ngày nhận</th>
+                <th>Trạng thái</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.map((app) => (
-                <tr key={app.application_id} className="hover:bg-blue-50/40">
-                  <td className="py-2 px-2 font-medium text-heading max-w-[220px] truncate" title={app.company_name}>
-                    {app.company_name}
-                  </td>
-                  <td className="py-2 px-2 text-muted font-mono">#{String(app.display_id).slice(0, 8)}</td>
-                  <td className="py-2 px-2 text-muted whitespace-nowrap">{formatDate(app.onboard_at)}</td>
-                  <td className="py-2 px-2">
-                    <span className={`px-2 py-0.5 rounded-full border font-medium whitespace-nowrap ${STATUS_CLASS[app.status]}`}>
-                      {STATUS_LABEL[app.status]}
-                    </span>
-                  </td>
-                  <td className="py-2 px-2 text-right">
-                    <Link to={`/applications/${app.application_id}`} className="text-blue-600 hover:text-blue-700 hover:underline">Xem</Link>
-                  </td>
-                </tr>
-              ))}
+            <tbody>
+              {items.map((app) => {
+                const st = STATUS_BADGE[app.status]
+                return (
+                  <tr key={app.application_id}>
+                    <td className="max-w-[230px] truncate font-medium text-heading" title={app.company_name}>
+                      <Link to={`/applications/${app.application_id}`} className="hover:text-brand transition-colors">
+                        {app.company_name}
+                      </Link>
+                    </td>
+                    <td className="text-xs text-muted font-mono">#{String(app.display_id).slice(0, 8)}</td>
+                    <td className="text-xs text-muted whitespace-nowrap tabular-nums">{formatDate(app.onboard_at)}</td>
+                    <td>
+                      <Badge variant={st.variant}>{st.label}</Badge>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>

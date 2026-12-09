@@ -152,7 +152,7 @@ export function AppraisalEditor({ initialDoc, readOnly, onSave, onSaveStateChang
     <div className="space-y-3">
       <ConflictBanner items={conflicts} onKeepMine={(id) => resolve(id, false)} onUseTheirs={(id) => resolve(id, true)} />
       {!readOnly && (
-        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface-elevated/95 backdrop-blur px-2 py-1.5 appraisal-noprint">
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-line bg-surface-elevated/95 backdrop-blur px-1 py-1.5 appraisal-noprint">
           <button type="button" title="Đậm" className={btn(editor.isActive('bold'))} onClick={() => editor.chain().focus().toggleBold().run()}><Bold className="w-4 h-4" /></button>
           <button type="button" title="Nghiêng" className={btn(editor.isActive('italic'))} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic className="w-4 h-4" /></button>
           <button type="button" title="Gạch chân" className={btn(editor.isActive('underline'))} onClick={() => editor.chain().focus().toggleUnderline().run()}><Underline className="w-4 h-4" /></button>

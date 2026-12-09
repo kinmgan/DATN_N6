@@ -7,7 +7,7 @@
  */
 import { useCallback, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { Gauge, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import type { PerformanceOrigin } from '@shared/index'
 import { AdminLayout } from '@/components/layout/AdminLayout'
 import { Button } from '@/components/ui/primitives'
@@ -83,32 +83,23 @@ export default function PerformancePage() {
     <AdminLayout>
       <div className="max-w-7xl mx-auto space-y-5">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-lg bg-surface border border-line text-brand">
-              <Gauge className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight font-heading text-heading leading-none">Hiệu năng AI</h1>
-              <p className="text-sm text-muted mt-1">Độ trễ, lỗi và phản hồi của bot theo từng lượt hỏi</p>
-            </div>
-          </div>
-          <Button variant="outline" onClick={() => setRefreshToken((t) => t + 1)}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h1 className="text-[22px] font-semibold tracking-tight font-heading text-heading">Hiệu năng AI</h1>
+          <Button variant="outline" onClick={() => setRefreshToken((t) => t + 1)} title="Làm mới" className="px-3">
             <RefreshCw className="w-4 h-4" />
-            Làm mới
           </Button>
         </div>
 
-        {/* Bộ lọc chung */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <div className="inline-flex rounded-lg border border-line overflow-hidden" role="group" aria-label="Khoảng thời gian">
+        {/* Bộ lọc chung dạng pill thoáng */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div className="inline-flex rounded-full border border-[#cfdcd7] bg-surface-elevated p-0.5 shadow-2xs" role="group" aria-label="Khoảng thời gian">
             {RANGE_OPTIONS.map((r) => (
               <button
                 key={r.value}
                 type="button"
                 onClick={() => update({ range: r.value })}
-                className={`px-3.5 py-1.5 text-sm cursor-pointer transition ${
-                  params.range === r.value ? 'bg-brand text-brand-foreground font-semibold' : 'bg-page text-body hover:bg-surface'
+                className={`px-3.5 py-1.5 rounded-full text-xs cursor-pointer transition ${
+                  params.range === r.value ? 'bg-brand text-brand-foreground font-semibold' : 'text-body hover:text-heading'
                 }`}
               >
                 {r.label}
@@ -116,20 +107,18 @@ export default function PerformancePage() {
             ))}
           </div>
 
-          <label className="flex items-center gap-2 text-sm text-muted">
-            Nguồn lượt
-            <select
-              value={params.origin}
-              onChange={(e) => update({ origin: e.target.value as PerformanceOrigin })}
-              className="px-2.5 py-1.5 rounded-lg bg-page border border-line text-sm text-heading focus:outline-none focus:ring-2 focus:ring-brand/30"
-            >
+          <select
+            value={params.origin}
+            onChange={(e) => update({ origin: e.target.value as PerformanceOrigin })}
+            aria-label="Nguồn lượt"
+            className="px-4 py-1.5 rounded-full bg-surface-elevated border border-[#cfdcd7] text-sm text-heading shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand/15 cursor-pointer"
+          >
               {ORIGIN_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
                 </option>
-              ))}
-            </select>
-          </label>
+            ))}
+          </select>
 
           {(models.data?.length ?? 0) > 0 && (
             <div className="flex flex-wrap items-center gap-2">
@@ -143,7 +132,7 @@ export default function PerformancePage() {
                     onClick={() => toggleModel(m)}
                     aria-pressed={active}
                     className={`px-2.5 py-1 rounded-full text-xs border cursor-pointer transition ${
-                      active ? 'bg-brand text-brand-foreground border-brand' : 'bg-page text-body border-line hover:bg-surface'
+                      active ? 'bg-brand text-brand-foreground border-brand' : 'bg-surface-elevated text-body border-line hover:bg-surface'
                     }`}
                   >
                     {m}
@@ -165,7 +154,7 @@ export default function PerformancePage() {
               onClick={() => update({ tab: t.value })}
               className={`px-4 py-2.5 text-sm -mb-px border-b-2 cursor-pointer transition ${
                 tab === t.value
-                  ? 'border-accent text-heading font-semibold'
+                  ? 'border-brand text-brand font-semibold'
                   : 'border-transparent text-muted hover:text-heading'
               }`}
             >

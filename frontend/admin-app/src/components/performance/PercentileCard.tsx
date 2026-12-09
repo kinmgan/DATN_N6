@@ -25,12 +25,10 @@ function CardShell({
   footer,
 }: Omit<BaseProps, 'stats'> & { children: React.ReactNode; footer: React.ReactNode }) {
   return (
-    <div className="bg-surface-elevated border border-line rounded-xl p-4 flex flex-col gap-3" title={hint}>
-      <div className="flex items-center gap-2 text-sm font-semibold text-heading">
-        <span className="w-7 h-7 rounded-lg bg-surface border border-line flex items-center justify-center text-brand">
-          <Icon className="w-4 h-4" />
-        </span>
-        {label}
+    <div className="bg-surface-elevated border border-[#d8e3df] shadow-[0_3px_12px_rgba(15,45,59,0.045)] rounded-2xl px-5 py-4 flex flex-col gap-3" title={hint}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13.5px] font-medium text-body">{label}</span>
+        <Icon className="w-5 h-5 stroke-[1.6] text-heading/70 shrink-0" />
       </div>
       {loading ? (
         <div className="space-y-2 animate-pulse">

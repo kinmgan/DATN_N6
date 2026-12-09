@@ -197,7 +197,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
           {getErrorMessage(pagesQuery.error ?? page.error, 'Không thể tải trang thẩm định.')}
         </div>
-        <button type="button" onClick={() => { void pagesQuery.refetch(); void page.refetch() }} className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-red-200 hover:bg-red-100 cursor-pointer">
+        <button type="button" onClick={() => { void pagesQuery.refetch(); void page.refetch() }} className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-surface-elevated border border-red-200 hover:bg-red-100 cursor-pointer">
           Thử lại
         </button>
       </div>
@@ -211,7 +211,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   } else if (page.data && ctxValue) {
     body = (
       <AppraisalContext.Provider value={ctxValue}>
-        <div ref={contentRef} className="rounded-2xl bg-surface-elevated border border-line shadow-2xs px-6 py-5">
+        <div ref={contentRef}>
           <AppraisalEditor
             key={`${page.data.page_id}`}
             initialDoc={page.data.doc}
@@ -227,10 +227,10 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const anyBusy = page.data ? Object.keys(page.data.sections).some((id) => isBusy(id)) : false
 
   return (
-    <div className="h-full flex overflow-hidden bg-page appraisal-print-root">
+    <div className="h-full flex overflow-hidden bg-surface-elevated appraisal-print-root">
       <div className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-8 py-6 appraisal-print-root">
         <div className="max-w-5xl mx-auto space-y-5">
-          <header className="flex flex-wrap items-center justify-between gap-3 appraisal-noprint">
+          <header className="flex flex-wrap items-end justify-between gap-3 appraisal-noprint">
             <div className="min-w-0 space-y-1">
               <Link to={`/workspaces/${encodeURIComponent(workspaceId)}`} className="inline-flex items-center gap-1 text-xs text-muted hover:text-heading transition-colors">
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -260,14 +260,14 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
           </header>
 
           {pages && pages.length > 1 && (
-            <nav className="flex flex-wrap gap-1.5 border-b border-line appraisal-noprint" aria-label="Các trang thẩm định">
+            <nav className="flex flex-wrap gap-1 border-b border-line appraisal-noprint" aria-label="Các trang thẩm định">
               {pages.map((p) => (
                 <button
                   key={p.page_id}
                   type="button"
                   onClick={() => navigate(`/workspaces/${encodeURIComponent(workspaceId)}/appraisal/${p.page_id}`)}
-                  className={`px-3.5 py-2 text-sm -mb-px border-b-2 cursor-pointer ${
-                    p.page_id === activePageId ? 'border-brand font-medium text-heading' : 'border-transparent text-muted hover:text-heading'
+                  className={`px-3.5 py-2 text-sm -mb-px border-b-2 cursor-pointer transition-colors ${
+                    p.page_id === activePageId ? 'border-brand font-semibold text-heading' : 'border-transparent text-muted hover:text-heading'
                   }`}
                 >
                   {p.title}

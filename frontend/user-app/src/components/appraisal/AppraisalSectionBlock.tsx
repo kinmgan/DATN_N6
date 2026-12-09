@@ -37,18 +37,16 @@ export function AppraisalSectionBlock({
       >
         {hidden ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
       </button>
-      <h3 className="text-base font-semibold text-heading">{section.title}</h3>
-      <span
-        className={`text-[11px] rounded-full border px-2 py-0.5 appraisal-noprint ${
-          section.status === 'FAILED'
-            ? 'border-red-200 bg-red-50 text-red-700'
-            : section.status === 'GENERATING'
-              ? 'border-sky-200 bg-sky-50 text-sky-700'
-              : 'border-line bg-surface text-muted'
-        }`}
-      >
-        {generating ? 'Đang sinh' : STATUS_TEXT[section.status]}
-      </span>
+      <h3 className="text-lg font-semibold text-heading">{section.title}</h3>
+      {(generating || section.status === 'FAILED') && (
+        <span
+          className={`text-xs font-medium appraisal-noprint ${
+            section.status === 'FAILED' ? 'text-red-700' : 'text-sky-700'
+          }`}
+        >
+          {generating ? 'Đang sinh' : STATUS_TEXT[section.status]}
+        </span>
+      )}
       {section.labels.map((label) => (
         <span
           key={label}
@@ -70,7 +68,7 @@ export function AppraisalSectionBlock({
             type="button"
             disabled={readOnly || generating}
             onClick={() => ctx.onRegenerate(section)}
-            className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-elevated px-2.5 py-1 text-xs font-medium text-heading hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-brand hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             {section.status === 'NOT_GENERATED' ? 'Sinh' : 'Sinh lại'}
@@ -81,7 +79,7 @@ export function AppraisalSectionBlock({
           disabled={readOnly}
           onClick={onToggleHidden}
           title={hidden ? 'Hiện khối' : 'Ẩn khối'}
-          className="rounded-lg border border-line bg-surface-elevated p-1.5 text-muted hover:text-heading disabled:opacity-40 cursor-pointer"
+          className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-heading disabled:opacity-40 cursor-pointer"
         >
           {hidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
         </button>
@@ -92,13 +90,13 @@ export function AppraisalSectionBlock({
   return (
     <section
       data-selection-source={section.title}
-      className={`rounded-2xl border bg-surface-elevated shadow-2xs ${
-        section.deleted ? 'border-slate-300 border-dashed' : 'border-line'
+      className={`${
+        section.deleted ? 'rounded-xl border border-dashed border-slate-300 px-3' : ''
       } ${hidden ? 'appraisal-block-hidden' : ''}`}
     >
-      <div className="px-4 py-3">{header}</div>
+      <div className="py-2">{header}</div>
       {!hidden && (
-        <div className="px-4 pb-4 space-y-3">
+        <div className="pb-6 space-y-3">
           {section.status === 'FAILED' && (
             <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50/90 px-3 py-2 text-xs text-red-700">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

@@ -46,7 +46,7 @@ export function FeedbackQualityPanel({ data, loading, showRecent = true }: Feedb
           : 'text-red-600'
 
   return (
-    <div className="bg-white border border-slate-200/80 shadow-sm rounded-xl p-4 flex flex-col gap-3 h-full min-h-0">
+    <div className="bg-surface-elevated border border-slate-200/80 shadow-sm rounded-xl p-4 flex flex-col gap-3 h-full min-h-0">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <MessageSquareWarning className="w-4 h-4 text-blue-600" />

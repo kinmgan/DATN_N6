@@ -19,14 +19,14 @@ export function ConflictBanner({ items, onKeepMine, onUseTheirs }: ConflictBanne
       </p>
       {items.map((item) => (
         <div key={item.blockId} className="grid gap-2 md:grid-cols-2 text-sm">
-          <div className="rounded-lg bg-white border border-amber-200 p-2.5 space-y-1.5">
+          <div className="rounded-lg bg-surface-elevated border border-amber-200 p-2.5 space-y-1.5">
             <p className="text-[11px] font-semibold uppercase text-muted">Bản của bạn</p>
             <p className="whitespace-pre-wrap text-body">{item.mine || '(trống)'}</p>
             <button type="button" onClick={() => onKeepMine(item.blockId)} className="text-xs font-medium text-accent hover:underline cursor-pointer">
               Giữ bản của tôi
             </button>
           </div>
-          <div className="rounded-lg bg-white border border-amber-200 p-2.5 space-y-1.5">
+          <div className="rounded-lg bg-surface-elevated border border-amber-200 p-2.5 space-y-1.5">
             <p className="text-[11px] font-semibold uppercase text-muted">Bản của người khác</p>
             <p className="whitespace-pre-wrap text-body">{item.theirs || '(trống)'}</p>
             <button type="button" onClick={() => onUseTheirs(item.blockId)} className="text-xs font-medium text-accent hover:underline cursor-pointer">

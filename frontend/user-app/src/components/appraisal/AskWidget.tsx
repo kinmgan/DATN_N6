@@ -237,7 +237,7 @@ export function AskWidget({ workspaceId, context, onClose, onSelectCitation }: A
           disabled={busy}
           rows={2}
           placeholder="Bạn muốn hỏi gì về đoạn này?"
-          className="flex-1 resize-none rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm text-heading outline-none focus:border-accent disabled:opacity-60"
+          className="flex-1 resize-none rounded-lg border border-line bg-surface-elevated px-2.5 py-1.5 text-sm text-heading outline-none focus:border-accent disabled:opacity-60"
         />
         {isSendingTurn ? (
           <button

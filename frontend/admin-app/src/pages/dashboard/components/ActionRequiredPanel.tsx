@@ -29,9 +29,9 @@ function Row({
   title: string
 }) {
   const toneClass = {
-    warn: 'bg-yellow-50 border-yellow-200 text-yellow-800',
+    warn: 'bg-champagne-light border-accent/50 text-heading',
     danger: 'bg-red-50 border-red-200 text-red-800',
-    ok: 'bg-green-50 border-green-200 text-green-700',
+    ok: 'bg-lime/25 border-lime/70 text-brand',
   }[tone]
   const Icon = tone === 'warn' ? AlertTriangle : tone === 'danger' ? XCircle : CheckCircle
 
@@ -61,10 +61,10 @@ export function ActionRequiredPanel({
   loadingPipeline,
 }: ActionRequiredPanelProps) {
   return (
-    <div className="bg-white border border-slate-200/80 shadow-sm rounded-xl p-4 flex flex-col gap-3 h-full min-h-0">
+    <div className="bg-surface-elevated border border-line shadow-xs rounded-2xl p-5 flex flex-col gap-3 h-full">
       <h3 className="font-semibold font-heading text-heading text-sm">Cần xử lý</h3>
 
-      <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5">
+      <div className="flex-1 space-y-2.5">
         <Row
           title="Hồ sơ chờ tiếp nhận"
           tone={pendingTotal > 0 ? 'warn' : 'ok'}
@@ -80,10 +80,10 @@ export function ActionRequiredPanel({
           <Link
             key={app.application_id}
             to={`/applications/${app.application_id}`}
-            className="flex items-center justify-between text-xs px-2 py-1 rounded hover:bg-slate-50"
+            className="flex items-center justify-between text-xs px-2 py-1 rounded hover:bg-surface"
           >
             <span className="truncate text-heading font-medium">{app.company_name}</span>
-            <span className="text-blue-600 shrink-0 ml-2">Xem</span>
+            <span className="text-brand shrink-0 ml-2">Xem</span>
           </Link>
         ))}
 

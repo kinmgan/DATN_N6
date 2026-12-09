@@ -2,6 +2,7 @@
 FROM node:22-alpine AS build
 WORKDIR /workspace/admin-app
 COPY shared-types ../shared-types
+COPY shared-styles ../shared-styles
 COPY admin-app/package*.json ./
 RUN npm ci
 COPY admin-app/ .

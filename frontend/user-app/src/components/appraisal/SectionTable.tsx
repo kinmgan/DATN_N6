@@ -92,7 +92,7 @@ interface SectionTableProps {
   onSelectCitation: (citation: EnrichedCitationOut) => void
 }
 
-const TH = 'px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-muted bg-surface'
+const TH = 'px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-muted'
 const TD = 'px-3 py-2 align-top text-sm text-body border-t border-line/60'
 
 export function SectionTable({ section, onSelectCitation }: SectionTableProps) {
@@ -110,7 +110,7 @@ export function SectionTable({ section, onSelectCitation }: SectionTableProps) {
         {section.row_count === 0 ? (
           <p className="text-sm text-muted italic px-1">Chưa có dòng dữ liệu.</p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-line">
+          <div className="overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
@@ -144,7 +144,7 @@ export function SectionTable({ section, onSelectCitation }: SectionTableProps) {
   const periods = section.layout === 'PERIOD' ? section.periods : [null]
   const colSpan = periods.length + 1
   return (
-    <div className="overflow-x-auto rounded-xl border border-line">
+    <div className="overflow-x-auto">
       <table className="w-full border-collapse">
         {section.layout === 'PERIOD' && (
           <thead>
@@ -163,7 +163,7 @@ export function SectionTable({ section, onSelectCitation }: SectionTableProps) {
             f.disabled ? (
               <DisabledNotice key={f.field_id} field={f} colSpan={colSpan} />
             ) : (
-              <tr key={f.field_id} className="group">
+              <tr key={f.field_id} className="group hover:bg-earth-soft/70 transition-colors">
                 <td className={`${TD} font-medium text-heading`}>
                   <FieldName section={section} field={f} />
                 </td>
@@ -186,7 +186,7 @@ export function RemoveFromPageButton({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer appraisal-noprint"
+      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-surface-elevated px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer appraisal-noprint"
     >
       <Trash2 className="w-3.5 h-3.5" /> Gỡ khỏi trang
     </button>

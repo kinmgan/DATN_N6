@@ -67,7 +67,7 @@ export default function LoginPage() {
         />
         <div className="absolute inset-0 bg-black/15" />
         <div className="absolute top-8 left-8">
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase bg-white/90 text-heading shadow-xs">
+          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold tracking-wide uppercase bg-surface-elevated/90 text-heading shadow-xs">
             Analyst Portal
           </span>
         </div>

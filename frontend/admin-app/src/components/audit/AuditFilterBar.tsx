@@ -182,10 +182,10 @@ export function AuditFilterBar({ filter, onChange }: Props) {
   // ── Render ────────────────────────────────────────────────────────────────
 
   const selectCls =
-    'px-2.5 py-1.5 rounded-md bg-page border border-line text-sm text-heading focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition cursor-pointer'
+    'px-2.5 py-1.5 rounded-lg bg-surface-elevated border border-line text-sm text-heading focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand transition cursor-pointer'
 
   return (
-    <div className="bg-page border border-line rounded-xl px-3 py-2.5 space-y-2 shadow-2xs">
+    <div className="bg-surface-elevated border border-line rounded-xl px-4 py-3 space-y-2 shadow-2xs">
 
       <div className="flex flex-wrap gap-2 items-center">
         <select
@@ -273,7 +273,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
           value={lookupInput}
           onChange={(e) => handleLookup(e.target.value)}
           placeholder="Mã tra cứu: CMND, MST, số tài khoản..."
-          className="flex-1 min-w-52 px-3 py-1.5 rounded-md bg-page border border-line text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition"
+          className="flex-1 min-w-52 px-3 py-1.5 rounded-lg bg-surface-elevated border border-line text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand transition"
         />
 
         <button
@@ -293,7 +293,7 @@ export function AuditFilterBar({ filter, onChange }: Props) {
             value={runIdInput}
             onChange={(e) => setRunIdInput(e.target.value)}
             placeholder="Mã phiên xử lý: xxxxxxxx-xxxx-..."
-            className="w-96 max-w-full px-3 py-1.5 rounded-md bg-page border border-line text-sm font-mono text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition"
+            className="w-96 max-w-full px-3 py-1.5 rounded-lg bg-surface-elevated border border-line text-sm font-mono text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand transition"
           />
           <button
             type="button"

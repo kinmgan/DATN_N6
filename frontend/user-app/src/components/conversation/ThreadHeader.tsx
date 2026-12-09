@@ -109,7 +109,7 @@ export function ThreadHeader({
 
   return (
     <header
-      className={`shrink-0 h-16 border-b border-line/80 bg-surface-elevated/95 backdrop-blur-xs flex items-center justify-between gap-4 transition-all ${
+      className={`shrink-0 h-16 theme-sage border-b border-line bg-sage flex items-center justify-between gap-4 transition-all ${
         isSidebarOpen ? 'px-4 sm:px-6' : 'pl-14 pr-4 sm:pl-16 sm:pr-6'
       }`}
     >
@@ -233,7 +233,7 @@ export function ThreadHeader({
             <kbd
               className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-sans font-medium border ${
                 isSidePanelOpen
-                  ? 'bg-white/15 border-white/25 text-brand-foreground'
+                  ? 'bg-surface-elevated/15 border-white/25 text-brand-foreground'
                   : 'bg-surface border-line/80 text-muted'
               }`}
             >

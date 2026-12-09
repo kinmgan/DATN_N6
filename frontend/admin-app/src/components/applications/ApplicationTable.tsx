@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/primitives'
 import type { CreditApplicationListItem } from '@/services/applicationsService'
 
 export function formatCurrencyShort(amount: number | string): string {
@@ -34,21 +35,19 @@ export function ApplicationTable({
   onClose,
 }: ApplicationTableProps) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-page shadow-2xs">
-      <table className="w-full text-left text-sm border-collapse">
-        {/* Table Header */}
-        <thead className="bg-surface text-heading font-semibold border-b border-line">
+    <div className="editorial-panel overflow-x-auto">
+      <table className="editorial-table text-left">
+        <thead>
           <tr>
-            <th className="py-3.5 px-4 text-center w-16 border-r border-line">STT</th>
-            <th className="py-3.5 px-5 border-r border-line">Tên doanh nghiệp</th>
-            <th className="py-3.5 px-5 text-center w-36 border-r border-line">Số tiền vay</th>
-            <th className="py-3.5 px-5 text-center w-40 border-r border-line">Trạng thái</th>
-            <th className="py-3.5 px-5 text-center w-48">Thao tác</th>
+            <th className="text-center w-14">STT</th>
+            <th>Tên doanh nghiệp</th>
+            <th className="text-right w-40">Số tiền vay</th>
+            <th className="text-center w-48">Trạng thái</th>
+            <th className="text-right w-44">Thao tác</th>
           </tr>
         </thead>
 
-        {/* Table Body */}
-        <tbody className="divide-y divide-line">
+        <tbody>
           {items.map((item, index) => {
             const stt = offset + index + 1
             const isClosed = item.status === 'CLOSED'
@@ -57,94 +56,74 @@ export function ApplicationTable({
               <tr
                 key={item.application_id}
                 onClick={() => onSelect(item)}
-                className="hover:bg-surface cursor-pointer transition-colors group"
+                className="cursor-pointer group"
                 title="Nhấn để xem chi tiết hồ sơ"
               >
-                {/* STT */}
-                <td className="py-4 px-4 text-center font-medium text-muted border-r border-line">
+                <td className="text-center text-muted tabular-nums">
                   {stt}
                 </td>
 
-                {/* Tên cty */}
-                <td className="py-4 px-5 border-r border-line">
-                  <div className="font-semibold text-heading group-hover:text-brand transition">
+                <td>
+                  <div className="font-medium text-heading group-hover:text-brand transition">
                     {item.company_name}
                   </div>
-                  <div className="text-xs text-muted mt-0.5">
-                    MST: <span className="font-mono text-body">{item.tax_code}</span>
-                    {item.assigned_analyst_name && (
-                      <span className="ml-2 text-muted">
-                        • Chuyên viên: <span className="text-body font-medium">{item.assigned_analyst_name}</span>
+                  <div className="text-xs text-muted mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span>
+                      MST: <span className="font-mono text-body">{item.tax_code}</span>
+                    </span>
+                    {item.assigned_analyst_name ? (
+                      <span>
+                        · Chuyên viên: <span className="text-heading">{item.assigned_analyst_name}</span>
                       </span>
+                    ) : (
+                      <span className="text-[#b45309]">· Chưa phân công</span>
                     )}
                   </div>
                 </td>
 
-                {/* Số tiền vay */}
-                <td className="py-4 px-5 text-center border-r border-line">
+                <td className="text-right tabular-nums">
                   <span
-                    className="font-bold text-heading text-base"
+                    className="font-semibold text-heading text-[15px]"
                     title={formatCurrencyFull(item.requested_amount, item.currency)}
                   >
                     {formatCurrencyShort(item.requested_amount)}
                   </span>
-                  <div className="text-[11px] text-muted">
-                    {item.loan_term_months} tháng • {item.facility_type}
+                  <div className="text-[11px] text-muted mt-0.5">
+                    {item.loan_term_months} tháng · {item.facility_type}
                   </div>
                 </td>
 
-                {/* Trạng thái */}
-                <td className="py-4 px-5 text-center border-r border-line">
+                <td className="text-center">
                   {item.status === 'ONBOARDED' && (
-                    <div className="font-semibold text-amber-700">
-                      Chờ tiếp nhận
-                    </div>
+                    <Badge variant="amber">Chờ tiếp nhận</Badge>
                   )}
                   {item.status === 'IN_PROCESSING' && (
                     <div className="space-y-1 flex flex-col items-center">
-                      <div className="font-semibold text-heading group-hover:text-brand transition">
-                        Đang thẩm định
-                      </div>
                       {item.workspace_status === 'CREATED' && (
                         <>
                           {(item.failed_documents ?? 0) > 0 && (item.pending_documents ?? 0) === 0 && (item.indexed_documents ?? 0) === 0 ? (
-                            <div
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-red-500/10 text-red-600 border border-red-500/30"
-                              title={item.processing_error || 'Lỗi xử lý toàn bộ tài liệu'}
-                            >
-                              <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                            <Badge variant="red">
                               Lỗi xử lý ({item.failed_documents}/{item.total_documents || item.failed_documents})
-                            </div>
+                            </Badge>
                           ) : (
-                            <div
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-600 border border-amber-500/30"
-                              title={item.processing_step || 'Đang xử lý tài liệu'}
-                            >
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                            <Badge variant="blue">
                               Đang đọc tài liệu
-                              {(item.total_documents ?? 0) > 0 && (
-                                <span>
-                                  ({(item.indexed_documents ?? 0) + (item.failed_documents ?? 0)}/{item.total_documents})
-                                </span>
-                              )}
-                            </div>
+                              {(item.total_documents ?? 0) > 0 &&
+                                ` (${(item.indexed_documents ?? 0) + (item.failed_documents ?? 0)}/${item.total_documents})`}
+                            </Badge>
                           )}
                         </>
                       )}
                       {item.workspace_status === 'READY' && (
                         <div className="flex flex-col items-center gap-1">
-                          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-brand/10 text-brand border border-brand/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-brand" />
+                          <Badge variant="emerald">
                             Sẵn sàng
-                            {(item.total_documents ?? 0) > 0 && (
-                              <span>
-                                ({item.indexed_documents ?? 0}/{item.total_documents})
-                              </span>
-                            )}
-                          </div>
+                            {(item.total_documents ?? 0) > 0 &&
+                              ` (${item.indexed_documents ?? 0}/${item.total_documents})`}
+                          </Badge>
                           {(item.failed_documents ?? 0) > 0 && (
                             <span
-                              className="text-[10px] font-medium text-amber-600"
+                              className="text-[11px] font-medium text-[#b45309]"
                               title={item.processing_error || 'Có tài liệu lỗi cần kiểm tra'}
                             >
                               ⚠ {item.failed_documents} tệp lỗi
@@ -152,32 +131,32 @@ export function ApplicationTable({
                           )}
                         </div>
                       )}
+                      {!item.workspace_status && (
+                        <Badge variant="blue">Đang thẩm định</Badge>
+                      )}
                     </div>
                   )}
                   {item.status === 'CLOSED' && (
-                    <div className="font-semibold text-muted">
-                      Đã đóng
-                    </div>
+                    <Badge variant="zinc">Đã đóng</Badge>
                   )}
                 </td>
 
-                {/* Thao tác */}
-                <td className="py-4 px-5 text-center" onClick={(e) => e.stopPropagation()}>
+                <td className="text-right" onClick={(e) => e.stopPropagation()}>
                   {isClosed ? (
                     <button
                       type="button"
                       onClick={() => onSelect(item)}
-                      className="px-3.5 py-1.5 rounded text-xs font-medium border border-line bg-surface text-body hover:text-heading transition cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-full text-xs font-medium border border-line bg-surface-elevated text-body hover:bg-surface hover:text-heading transition cursor-pointer"
                     >
                       Chi tiết
                     </button>
                   ) : (
-                    <div className="flex items-center justify-center gap-2">
+                    <div className="inline-flex items-center justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => onSelect(item)}
                         title="Xem chi tiết & Xử lý hồ sơ"
-                        className="px-3.5 py-1.5 rounded text-xs font-bold bg-brand text-brand-foreground hover:bg-brand-hover transition shadow-2xs cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-brand text-brand-foreground hover:bg-brand-hover transition cursor-pointer"
                       >
                         Xử lý
                       </button>
@@ -186,7 +165,7 @@ export function ApplicationTable({
                         type="button"
                         onClick={() => onClose(item)}
                         title="Đóng hồ sơ vay"
-                        className="px-3.5 py-1.5 rounded text-xs font-bold bg-red-600 text-white hover:bg-red-700 transition shadow-2xs cursor-pointer"
+                        className="px-3 py-1.5 rounded-full text-xs font-medium text-[#be123c] hover:bg-[#ffe8eb] transition cursor-pointer"
                       >
                         Đóng
                       </button>

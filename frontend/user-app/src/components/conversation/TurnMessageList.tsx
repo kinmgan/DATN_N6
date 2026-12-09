@@ -443,14 +443,14 @@ export function TurnMessageList({
                   )}
                 </div>
 
-                <div className="rounded-2xl rounded-tr-sm bg-surface border border-line/80 text-heading px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words shadow-2xs">
+                <div className="rounded-2xl rounded-tr-sm bg-bubble-user border border-bubble-user-line text-heading px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words shadow-2xs">
                   {turn.user_query}
                 </div>
               </div>
 
               <div
                 aria-hidden="true"
-                className="w-8 h-8 rounded-full bg-platinum text-heading border border-line/80 flex items-center justify-center text-xs font-semibold shrink-0 mt-6"
+                className="w-8 h-8 rounded-full bg-bubble-user text-heading border border-bubble-user-line flex items-center justify-center text-xs font-semibold shrink-0 mt-6"
               >
                 {userInitial}
               </div>
@@ -503,7 +503,7 @@ export function TurnMessageList({
                   )}
                 </div>
 
-                <div className="rounded-2xl rounded-tl-sm bg-surface-elevated border border-line/85 px-6 py-5 shadow-xs">
+                <div className="rounded-2xl rounded-tl-sm bg-surface-elevated border border-line px-6 py-5 shadow-sm">
                   {turn.final_answer ? (
                     renderMarkdownContent(turn.final_answer, citeCtx)
                   ) : (
@@ -673,14 +673,14 @@ export function TurnMessageList({
                 <span>Vừa xong</span>
               </div>
 
-              <div className="rounded-2xl rounded-tr-sm bg-surface border border-line/80 text-heading px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words shadow-2xs">
+              <div className="rounded-2xl rounded-tr-sm bg-bubble-user border border-bubble-user-line text-heading px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words shadow-2xs">
                 {pendingQuery}
               </div>
             </div>
 
             <div
               aria-hidden="true"
-              className="w-8 h-8 rounded-full bg-platinum text-heading border border-line/80 flex items-center justify-center text-xs font-semibold shrink-0 mt-6"
+              className="w-8 h-8 rounded-full bg-bubble-user text-heading border border-bubble-user-line flex items-center justify-center text-xs font-semibold shrink-0 mt-6"
             >
               {userInitial}
             </div>
@@ -701,7 +701,7 @@ export function TurnMessageList({
                 <span>{streamingModeLabel}</span>
               </div>
 
-              <div className="rounded-2xl rounded-tl-sm bg-surface-elevated border border-line/85 px-6 py-5 shadow-xs space-y-3.5">
+              <div className="rounded-2xl rounded-tl-sm bg-surface-elevated border border-line px-6 py-5 shadow-sm space-y-3.5">
                 {/* Thanh Trạng thái Tiến trình Động (Dynamic Progress Pill) */}
                 <div
                   role="status"
@@ -720,7 +720,7 @@ export function TurnMessageList({
                     <button
                       type="button"
                       onClick={onCancelTurn}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-white/90 border border-red-200 text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-surface-elevated/90 border border-red-200 text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
                     >
                       <Square className="w-2.5 h-2.5 fill-current" />
                       <span>Dừng</span>

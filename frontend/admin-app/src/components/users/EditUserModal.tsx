@@ -108,7 +108,7 @@ export function EditUserModal({ user, onClose, onUpdated }: Props) {
               checked={form.is_active}
               onChange={(e) => set('is_active', e.target.checked)}
             />
-            <div className="w-10 h-5 bg-line peer-focus:ring-2 peer-focus:ring-brand/30 rounded-full peer peer-checked:bg-brand after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5" />
+            <div className="w-10 h-5 bg-line peer-focus:ring-2 peer-focus:ring-brand/30 rounded-full peer peer-checked:bg-brand after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface-elevated after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5" />
           </label>
           <span className="text-sm text-body">
             {form.is_active ? 'Tài khoản đang hoạt động' : 'Tài khoản bị vô hiệu hóa'}

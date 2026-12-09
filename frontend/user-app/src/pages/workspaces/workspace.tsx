@@ -233,7 +233,7 @@ export default function WorkspaceDetailPage() {
           <button
             type="button"
             onClick={() => navigate('/workspaces')}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-surface-elevated border border-red-200 text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
           >
             Quay lại màn hình chính
           </button>

@@ -3,7 +3,7 @@
  * URL: /appraisal-templates
  */
 
-import { CheckCircle2, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { TemplateFormModal } from '@/components/appraisal-templates/TemplateFormModal'
@@ -52,54 +52,103 @@ export default function AppraisalTemplatesPage() {
     void run(() => appraisalTemplatesService.remove(t.template_id))
   }
 
+  const activeTemplate = templates.find((t) => t.is_active)
+
   return (
-    <div className="space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold font-heading text-heading">Template thẩm định</h1>
-          <p className="text-sm text-muted">Cấu trúc trang, section và field AI lập cho từng hồ sơ. Chỉ một template được kích hoạt.</p>
-        </div>
-        <Button onClick={() => setDialog({ type: 'create' })}><Plus className="w-4 h-4" /> Tạo template</Button>
+        <h1 className="text-[22px] font-semibold font-heading text-heading tracking-tight">
+          Template thẩm định
+        </h1>
+        <Button onClick={() => setDialog({ type: 'create' })}>
+          <Plus className="w-4 h-4" /> Tạo template
+        </Button>
       </div>
+
+      {/* Thẻ tiêu điểm: Template đang áp dụng */}
+      {!loading && templates.length > 0 && (
+        activeTemplate ? (
+          <div className="rounded-2xl bg-surface-elevated border border-[#cde0da] px-6 py-4 shadow-[0_3px_14px_rgba(15,45,59,0.045)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <Badge variant="emerald">Đang áp dụng</Badge>
+                <span className="text-xs text-muted">
+                  {activeTemplate.page_count} trang · {activeTemplate.section_count} section
+                </span>
+              </div>
+              <Link
+                to={`/appraisal-templates/${activeTemplate.template_id}`}
+                className="block text-base font-semibold font-heading text-heading hover:text-brand transition-colors truncate pt-0.5"
+              >
+                {activeTemplate.name}
+              </Link>
+              {activeTemplate.description && (
+                <p className="text-xs text-muted line-clamp-1">{activeTemplate.description}</p>
+              )}
+            </div>
+
+            <Link
+              to={`/appraisal-templates/${activeTemplate.template_id}`}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#eef5f3] text-xs font-semibold text-heading hover:bg-[#dfece8] transition-colors shrink-0"
+            >
+              Mở cấu hình <ArrowRight className="w-3.5 h-3.5 text-brand" />
+            </Link>
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-[#fffbeb] border border-[#fde68a] px-4 py-3 text-xs text-[#b45309] font-medium">
+            Chưa có template nào được kích hoạt. Vui lòng chọn &ldquo;Kích hoạt&rdquo; một mẫu bên dưới.
+          </div>
+        )
+      )}
 
       {error && <ErrorAlert message={error} />}
 
       {loading ? (
         <div className="flex justify-center py-12"><Spinner /></div>
       ) : templates.length === 0 ? (
-        <EmptyState message="Chưa có template nào." />
+        <div className="editorial-panel">
+          <EmptyState message="Chưa có template nào." />
+        </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line">
-          <table className="w-full text-sm">
-            <thead className="bg-surface text-left text-xs uppercase tracking-wide text-muted">
+        <div className="editorial-panel overflow-x-auto">
+          <table className="editorial-table text-left">
+            <thead>
               <tr>
-                <th className="px-4 py-3">Tên</th>
-                <th className="px-4 py-3">Trạng thái</th>
-                <th className="px-4 py-3 text-right">Trang</th>
-                <th className="px-4 py-3 text-right">Section</th>
-                <th className="px-4 py-3">Cập nhật</th>
-                <th className="px-4 py-3" />
+                <th>Tên mẫu thẩm định</th>
+                <th>Trạng thái</th>
+                <th className="text-right">Số trang</th>
+                <th className="text-right">Section</th>
+                <th>Cập nhật</th>
+                <th className="text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line/70">
+            <tbody>
               {templates.map((t) => (
                 <tr key={t.template_id}>
-                  <td className="px-4 py-3">
-                    <Link to={`/appraisal-templates/${t.template_id}`} className="font-medium text-heading hover:underline">{t.name}</Link>
-                    {t.description && <p className="text-xs text-muted">{t.description}</p>}
+                  <td>
+                    <Link to={`/appraisal-templates/${t.template_id}`} className="font-medium text-heading hover:text-brand transition-colors">
+                      {t.name}
+                    </Link>
+                    {t.description && <p className="text-xs text-muted mt-0.5">{t.description}</p>}
                   </td>
-                  <td className="px-4 py-3">{t.is_active ? <Badge variant="emerald">Đang kích hoạt</Badge> : <Badge>Chưa kích hoạt</Badge>}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{t.page_count}</td>
-                  <td className="px-4 py-3 text-right tabular-nums">{t.section_count}</td>
-                  <td className="px-4 py-3 text-muted">{new Date(t.updated_at).toLocaleString('vi-VN', { hour12: false })}</td>
-                  <td className="px-4 py-3">
+                  <td className="whitespace-nowrap">
+                    {t.is_active ? <Badge variant="emerald">Đang kích hoạt</Badge> : <span className="text-xs text-muted">Bản lưu</span>}
+                  </td>
+                  <td className="text-right text-heading tabular-nums">{t.page_count}</td>
+                  <td className="text-right text-heading tabular-nums">{t.section_count}</td>
+                  <td className="text-xs text-muted whitespace-nowrap tabular-nums">
+                    {new Date(t.updated_at).toLocaleString('vi-VN', { hour12: false })}
+                  </td>
+                  <td>
                     <div className="flex justify-end gap-1">
                       {!t.is_active && (
-                        <Button variant="outline" onClick={() => activate(t)} title="Kích hoạt"><CheckCircle2 className="w-4 h-4" /> Kích hoạt</Button>
+                        <Button variant="outline" onClick={() => activate(t)} title="Kích hoạt" className="text-xs py-1 px-3">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#047857]" /> Kích hoạt
+                        </Button>
                       )}
-                      <Button variant="ghost" onClick={() => setDialog({ type: 'edit', template: t })} title="Sửa tên và mô tả"><Pencil className="w-4 h-4" /></Button>
-                      <Button variant="ghost" onClick={() => void clone(t)} title="Nhân bản"><Copy className="w-4 h-4" /></Button>
-                      {!t.is_active && <Button variant="ghost" onClick={() => remove(t)} title="Xóa"><Trash2 className="w-4 h-4" /></Button>}
+                      <Button variant="ghost" onClick={() => setDialog({ type: 'edit', template: t })} title="Sửa tên và mô tả" className="px-2.5"><Pencil className="w-4 h-4" /></Button>
+                      <Button variant="ghost" onClick={() => void clone(t)} title="Nhân bản" className="px-2.5"><Copy className="w-4 h-4" /></Button>
+                      {!t.is_active && <Button variant="ghost" onClick={() => remove(t)} title="Xóa" className="px-2.5 hover:text-rose-600 hover:bg-rose-50"><Trash2 className="w-4 h-4" /></Button>}
                     </div>
                   </td>
                 </tr>

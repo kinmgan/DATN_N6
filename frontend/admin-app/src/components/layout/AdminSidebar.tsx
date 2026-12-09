@@ -4,11 +4,12 @@ import {
   FileText,
   Gauge,
   LayoutDashboard,
+  LogOut,
   ScrollText,
-  Shield,
   ShieldCheck,
 } from 'lucide-react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { useAuthStore } from '@/stores/auth.store'
 
 interface NavItem {
   name: string
@@ -56,22 +57,30 @@ const NAV_ITEMS: NavItem[] = [
 
 export function AdminSidebar() {
   const location = useLocation()
+  const navigate = useNavigate()
+  const logout = useAuthStore((s) => s.logout)
+
+  function handleLogout() {
+    logout()
+    navigate('/login', { replace: true })
+  }
 
   return (
-    <aside className="w-64 bg-surface border-r border-line flex flex-col shrink-0 sticky top-0 h-screen">
+    <aside className="theme-teal w-60 bg-surface flex flex-col shrink-0 sticky top-0 h-screen select-none">
       {/* Brand / Logo Header */}
-      <div className="h-16 border-b border-line flex items-center px-6 gap-3 shrink-0">
-        <div className="w-8 h-8 rounded-lg bg-brand flex items-center justify-center text-brand-foreground shadow-xs font-bold">
-          <Shield className="w-4 h-4" />
-        </div>
-        <div>
-          <div className="text-sm font-bold font-heading text-heading tracking-wide">LOS ADMIN</div>
-          <div className="text-[11px] text-muted">Thẩm định tín dụng</div>
-        </div>
+      <div className="pt-7 pb-5 px-6 shrink-0">
+        <Link to="/dashboard" className="inline-block focus:outline-none">
+          <div className="text-lg font-semibold font-heading text-heading tracking-tight leading-none">
+            Credit AI
+          </div>
+          <div className="text-[10.5px] uppercase tracking-[0.18em] text-muted/75 mt-1.5">
+            Admin Portal
+          </div>
+        </Link>
       </div>
 
-      {/* Nav List */}
-      <nav className="flex-1 py-4 px-3 space-y-1 overflow-y-auto">
+      {/* Nav List — Mục đang chọn ăn liền sang nền trang chính giống bản mẫu */}
+      <nav className="flex-1 py-2 pl-3 pr-0 space-y-1 overflow-y-auto">
         {NAV_ITEMS.map((item) => {
           const isActive = location.pathname.startsWith(item.path)
           const Icon = item.icon
@@ -79,18 +88,34 @@ export function AdminSidebar() {
             <Link
               key={item.path}
               to={item.path}
-              className={`flex items-center gap-3.5 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
+              className={`flex items-center gap-3 pl-4 pr-4 py-2.5 text-[13.5px] transition-all ${
                 isActive
-                  ? 'bg-brand/10 text-brand border border-brand/30 font-semibold shadow-2xs'
-                  : 'text-body hover:text-heading hover:bg-page border border-transparent'
+                  ? 'rounded-l-2xl bg-[#f6f8f9] text-[#0f2d3b] font-semibold shadow-[-4px_2px_10px_rgba(10,30,40,0.10)]'
+                  : 'mr-3 rounded-xl text-body/85 hover:text-heading hover:bg-platinum/25 font-medium'
               }`}
             >
-              <Icon className={`w-5 h-5 ${isActive ? 'text-brand' : 'text-muted'}`} />
+              <Icon
+                className={`w-[18px] h-[18px] stroke-[1.8] shrink-0 ${
+                  isActive ? 'text-[#1b475d]' : 'text-muted/85'
+                }`}
+              />
               <span>{item.name}</span>
             </Link>
           )
         })}
       </nav>
+
+      {/* Đăng xuất ở cuối Sidebar giống bản mẫu */}
+      <div className="p-3 shrink-0">
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-[13.5px] font-medium text-body/80 hover:text-heading hover:bg-platinum/25 transition-colors cursor-pointer"
+        >
+          <LogOut className="w-[18px] h-[18px] stroke-[1.8] text-muted/85 shrink-0" />
+          <span>Đăng xuất</span>
+        </button>
+      </div>
     </aside>
   )
 }

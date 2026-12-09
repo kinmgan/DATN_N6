@@ -391,7 +391,7 @@ export function PhysicalDocumentViewer({
             style={{ width: `${zoom}%`, aspectRatio: sideways ? String(1 / pageRatio) : undefined }}
           >
             <div
-              className={`border border-line bg-white shadow-md ${sideways ? 'absolute left-1/2 top-1/2' : 'relative'}`}
+              className={`border border-line bg-surface-elevated shadow-md ${sideways ? 'absolute left-1/2 top-1/2' : 'relative'}`}
               style={{
                 width: sideways ? `${pageRatio * 100}%` : '100%',
                 transform: sideways

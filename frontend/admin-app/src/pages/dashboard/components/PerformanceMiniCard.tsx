@@ -17,11 +17,11 @@ export function PerformanceMiniCard() {
   return (
     <Link
       to="/performance"
-      className="bg-white border border-slate-200/80 shadow-sm rounded-xl p-4 flex flex-col gap-3 h-full min-h-0 hover:border-blue-300 hover:shadow-md transition"
+      className="bg-surface-elevated border border-line shadow-xs rounded-2xl p-5 flex flex-col gap-3 h-full hover:border-sage hover:shadow-sm transition"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Gauge className="w-4 h-4 text-blue-600" />
+          <Gauge className="w-4 h-4 text-brand" />
           <h3 className="font-semibold font-heading text-heading text-sm">Hiệu năng AI</h3>
         </div>
         <span className="text-xs text-muted">7 ngày gần nhất</span>
@@ -29,8 +29,8 @@ export function PerformanceMiniCard() {
 
       {loading && !data ? (
         <div className="space-y-3 animate-pulse">
-          <div className="h-9 w-24 bg-slate-100 rounded" />
-          <div className="h-9 w-20 bg-slate-100 rounded" />
+          <div className="h-9 w-24 bg-platinum rounded" />
+          <div className="h-9 w-20 bg-platinum rounded" />
         </div>
       ) : error ? (
         <p className="text-sm text-red-600">Không tải được số liệu hiệu năng.</p>
@@ -48,7 +48,7 @@ export function PerformanceMiniCard() {
           </div>
         </div>
       )}
-      <span className="mt-auto text-xs text-blue-600 font-medium">Xem chi tiết →</span>
+      <span className="mt-auto text-xs text-brand font-medium">Xem chi tiết →</span>
     </Link>
   )
 }

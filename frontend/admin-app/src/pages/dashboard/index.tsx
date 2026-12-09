@@ -9,7 +9,7 @@
  */
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Activity, Database, FileText, LogOut, ShieldAlert, User, Users } from 'lucide-react'
+import { Activity, Database, FileText, LogOut, User, Users } from 'lucide-react'
 
 import { useAuthStore } from '@/stores/auth.store'
 import { applicationsService, type CreditApplicationListItem } from '@/services/applicationsService'
@@ -199,37 +199,31 @@ export default function AdminDashboardPage() {
   })
 
   return (
-    <div className="text-body flex flex-col gap-3 lg:h-[calc(100vh-4rem)] lg:min-h-[640px]">
+    <div className="text-body flex flex-col gap-5 max-w-[1400px] mx-auto">
 
-      {/* ── HEADER (gọn 1 dòng) ───────────────────────────────────────── */}
-      <header className="bg-gradient-to-r from-blue-50 via-white to-white border border-blue-100 shadow-sm rounded-xl px-4 py-2.5 flex items-center justify-between gap-4 shrink-0">
+      {/* ── LỜI CHÀO ─────────────────────────────────────────────────── */}
+      <header className="bg-gradient-to-r from-[#f4f9f7] to-[#e7f1ee] border border-[#d3e4df] rounded-2xl px-6 py-5 flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="text-lg font-bold font-heading text-heading truncate">
-              Trung tâm Quản trị &amp; Giám sát
-            </h1>
-            <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-600 text-white">
-              <ShieldAlert className="w-3 h-3" />
-              ADMIN
-            </span>
-          </div>
-          <p className="text-xs text-muted truncate">
-            Xin chào, <strong className="text-heading">{user?.username ?? 'Admin'}</strong> · {now}
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Vận hành</p>
+          <h1 className="text-2xl font-semibold font-heading text-heading mt-0.5">
+            Xin chào, {user?.username ?? 'Admin'}
+          </h1>
+          <p className="text-sm text-body mt-1">
+            Trung tâm Quản trị &amp; Giám sát · {now}
           </p>
         </div>
-
         <div className="flex items-center gap-2 shrink-0">
           {user && (
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white text-xs border border-slate-200">
-              <User className="w-3.5 h-3.5 text-blue-600" />
+            <span className="hidden sm:inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-surface-elevated/90 text-xs border border-[#d3e4df]">
+              <User className="w-3.5 h-3.5 text-brand" />
               <span className="text-heading font-semibold">{user.username}</span>
               <span className="text-muted">{user.email}</span>
-            </div>
+            </span>
           )}
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-body border border-slate-200 hover:bg-slate-50 hover:text-heading transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-surface-elevated/90 text-heading border border-[#d3e4df] hover:bg-surface-elevated transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             Đăng xuất
@@ -237,78 +231,38 @@ export default function AdminDashboardPage() {
         </div>
       </header>
 
-      {/* ── KPI ROW ───────────────────────────────────────────────────── */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
-        <KpiCard
-          icon={FileText}
-          label="Hồ sơ vay"
-          value={kpi.totalApplications}
-          sublabel="Tổng hồ sơ trong hệ thống"
-          linkTo="/applications"
-          colorClass="text-blue-600"
-          iconBg="bg-blue-100 text-blue-600"
-          loading={kpi.loading}
-        />
-        <KpiCard
-          icon={Users}
-          label="Chuyên viên"
-          value={kpi.totalAnalysts}
-          sublabel="Chuyên viên thẩm định"
-          linkTo="/users"
-          colorClass="text-green-600"
-          iconBg="bg-green-100 text-green-600"
-          loading={kpi.loading}
-        />
-        <KpiCard
-          icon={Database}
-          label="Văn bản pháp lý"
-          value={kpi.totalKbDocs}
-          sublabel="Kho tri thức quy định"
-          linkTo="/knowledge"
-          colorClass="text-purple-600"
-          iconBg="bg-purple-100 text-purple-600"
-          loading={kpi.loading}
-        />
-        <KpiCard
-          icon={Activity}
-          label="Nhật ký tra cứu"
-          value={kpi.totalAuditToday}
-          sublabel="Lượt tra cứu nguồn ngoài"
-          linkTo="/audit"
-          colorClass="text-orange-600"
-          iconBg="bg-orange-100 text-orange-600"
-          loading={kpi.loading}
+      {/* ── KPI ──────────────────────────────────────────────────────── */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard icon={FileText} label="Hồ sơ vay" value={kpi.totalApplications} sublabel="Tổng hồ sơ trong hệ thống" linkTo="/applications" chipClass="bg-sunshine/50 text-heading" loading={kpi.loading} />
+        <KpiCard icon={Users} label="Chuyên viên" value={kpi.totalAnalysts} sublabel="Chuyên viên thẩm định" linkTo="/users" chipClass="bg-sage/40 text-brand" loading={kpi.loading} />
+        <KpiCard icon={Database} label="Văn bản pháp lý" value={kpi.totalKbDocs} sublabel="Kho tri thức quy định" linkTo="/knowledge" chipClass="bg-lime/50 text-brand" loading={kpi.loading} />
+        <KpiCard icon={Activity} label="Nhật ký tra cứu" value={kpi.totalAuditToday} sublabel="Lượt tra cứu nguồn ngoài" linkTo="/audit" chipClass="bg-brand text-brand-foreground" loading={kpi.loading} />
+      </section>
+
+      {/* ── HÀNG 1: Hồ sơ mới nhất | Cần xử lý ───────────────────────── */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2">
+          <RecentApplicationsTable items={recent.recentApps} loading={recent.loadingApps} />
+        </div>
+        <ActionRequiredPanel
+          pendingApps={action.pendingApps}
+          pendingTotal={action.pendingTotal}
+          failedWorkspacesCount={action.failedWorkspacesCount}
+          loadingPending={action.loadingPending}
+          loadingPipeline={action.loadingPipeline}
         />
       </section>
 
-      {/* ── MAIN GRID: 3 cột x 2 hàng, vừa khít 1 màn hình ──────────── */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-2 gap-3 flex-1 min-h-0">
-        <div className="lg:col-span-2 min-h-[240px] lg:min-h-0">
-          <RecentApplicationsTable items={recent.recentApps} loading={recent.loadingApps} />
-        </div>
-        <div className="min-h-[200px] lg:min-h-0">
-          <ActionRequiredPanel
-            pendingApps={action.pendingApps}
-            pendingTotal={action.pendingTotal}
-            failedWorkspacesCount={action.failedWorkspacesCount}
-            loadingPending={action.loadingPending}
-            loadingPipeline={action.loadingPipeline}
-          />
-        </div>
-        <div className="min-h-[240px] lg:min-h-0">
-          <RecentAuditTable data={recent.recentAudit} loading={recent.loadingAudit} />
-        </div>
-        <div className="min-h-[240px] lg:min-h-0">
-          <PerformanceMiniCard />
-        </div>
-        <div className="min-h-[240px] lg:min-h-0">
-          <SystemHealthPanel
-            processingApps={health.processingApps}
-            loadingProcessing={health.loadingProcessing}
-            kbData={health.kbData}
-            loadingKb={health.loadingKb}
-          />
-        </div>
+      {/* ── HÀNG 2: Hiệu năng AI | Sức khỏe hệ thống | Tra cứu ───────── */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <PerformanceMiniCard />
+        <SystemHealthPanel
+          processingApps={health.processingApps}
+          loadingProcessing={health.loadingProcessing}
+          kbData={health.kbData}
+          loadingKb={health.loadingKb}
+        />
+        <RecentAuditTable data={recent.recentAudit} loading={recent.loadingAudit} />
       </section>
     </div>
   )

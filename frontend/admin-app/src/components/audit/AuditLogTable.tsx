@@ -23,7 +23,7 @@ function SkeletonRow() {
   return (
     <tr className="animate-pulse">
       {Array.from({ length: 7 }).map((_, i) => (
-        <td key={i} className="py-3.5 px-4 border-r border-line last:border-r-0">
+        <td key={i} className="py-3.5 px-4">
           <div className="h-4 bg-surface rounded w-3/4 mx-auto" />
         </td>
       ))}
@@ -73,22 +73,22 @@ export function AuditLogTable({
 
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-xl border border-line bg-page shadow-2xs">
-        <table className="w-full text-left text-sm border-collapse">
+      <div className="editorial-panel overflow-x-auto">
+        <table className="editorial-table text-left">
           {/* Header */}
-          <thead className="bg-surface text-heading font-semibold border-b border-line">
+          <thead>
             <tr>
-              <th className="py-3.5 px-4 text-center w-14 border-r border-line">STT</th>
-              <th className="py-3.5 px-4 w-44 border-r border-line">Thời gian</th>
-              <th className="py-3.5 px-4 w-24 text-center border-r border-line">Hệ thống</th>
-              <th className="py-3.5 px-4 border-r border-line">Chủ thể</th>
-              <th className="py-3.5 px-4 border-r border-line">Hồ sơ</th>
-              <th className="py-3.5 px-4 border-r border-line">Mã tra cứu</th>
-              <th className="py-3.5 px-4 w-36 text-center">Trạng thái</th>
+              <th className="text-center w-14">STT</th>
+              <th className="w-44">Thời gian</th>
+              <th className="w-24 text-center">Hệ thống</th>
+              <th>Chủ thể</th>
+              <th>Hồ sơ</th>
+              <th>Mã tra cứu</th>
+              <th className="w-36 text-center">Trạng thái</th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-line">
+          <tbody>
             {/* Loading */}
             {loading && Array.from({ length: 8 }).map((_, i) => <SkeletonRow key={i} />)}
 
@@ -130,28 +130,28 @@ export function AuditLogTable({
               <tr
                 key={item.record_id}
                 onClick={() => onRowClick(item)}
-                className="hover:bg-surface cursor-pointer transition-colors group"
+                className="hover:bg-[#f8fafb] cursor-pointer transition-colors group"
                 title="Nhấn để xem chi tiết"
               >
                 {/* STT */}
-                <td className="py-3.5 px-4 text-center font-medium text-muted border-r border-line">
+                <td className="py-3.5 px-4 text-center font-medium text-muted tabular-nums">
                   {offset + idx + 1}
                 </td>
 
                 {/* Thời gian */}
-                <td className="py-3.5 px-4 border-r border-line">
+                <td className="py-3.5 px-4">
                   <span className="font-mono text-xs text-heading">
                     {formatDatetime(item.queried_at)}
                   </span>
                 </td>
 
                 {/* Hệ thống */}
-                <td className="py-3.5 px-4 text-center border-r border-line">
+                <td className="py-3.5 px-4 text-center">
                   <SystemBadge systemCode={item.system_code} />
                 </td>
 
                 {/* Chủ thể */}
-                <td className="py-3.5 px-4 border-r border-line">
+                <td className="py-3.5 px-4">
                   <ActorBadge
                     actorType={item.actor_type}
                     user={item.user}
@@ -160,8 +160,8 @@ export function AuditLogTable({
                 </td>
 
                 {/* Hồ sơ */}
-                <td className="py-3.5 px-4 border-r border-line">
-                  <div className="font-medium text-heading text-xs group-hover:text-brand transition truncate max-w-40">
+                <td className="py-3.5 px-4">
+                  <div className="font-semibold text-heading text-xs group-hover:text-brand transition truncate max-w-48">
                     {item.workspace.company_name}
                   </div>
                   <div className="text-[11px] text-muted font-mono mt-0.5">
@@ -170,7 +170,7 @@ export function AuditLogTable({
                 </td>
 
                 {/* Mã tra cứu */}
-                <td className="py-3.5 px-4 border-r border-line">
+                <td className="py-3.5 px-4">
                   <span className="font-mono text-xs text-heading">{item.lookup_key}</span>
                   {(item.start_date || item.end_date) && (
                     <div className="text-[11px] text-muted mt-0.5">

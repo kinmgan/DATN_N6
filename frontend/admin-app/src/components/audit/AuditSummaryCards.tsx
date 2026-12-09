@@ -25,7 +25,7 @@ interface KpiCard {
 
 function SkeletonCard() {
   return (
-    <div className="bg-page border border-line rounded-lg px-3 py-2 flex items-center gap-2.5 animate-pulse">
+    <div className="bg-surface-elevated border border-line rounded-xl px-3.5 py-3 flex items-center gap-3 animate-pulse shadow-2xs">
       <div className="w-7 h-7 rounded-md bg-surface" />
       <div className="h-5 w-12 bg-surface rounded" />
       
@@ -118,23 +118,21 @@ export function AuditSummaryCards({ filter }: Props) {
   ]
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
       {cards.map((card) => {
         const Icon = card.icon
         return (
           <div
             key={card.label}
-            className="bg-page border border-line rounded-lg px-3 py-2 flex items-center gap-2.5 shadow-2xs"
+            className="bg-surface-elevated border border-[#d8e3df] rounded-2xl px-4 py-3.5 flex items-start justify-between gap-2 shadow-[0_3px_12px_rgba(15,45,59,0.045)]"
           >
-            <div className={`w-7 h-7 shrink-0 rounded-md ${card.bgCls} flex items-center justify-center`}>
-              <Icon className={`w-4 h-4 ${card.iconCls}`} />
-            </div>
             <div className="min-w-0 leading-tight">
-            <div className="text-lg font-bold text-heading font-heading">
-              {card.value.toLocaleString('vi-VN')}
+              <div className="text-[22px] font-medium text-heading font-heading tabular-nums">
+                {card.value.toLocaleString('vi-VN')}
+              </div>
+              <div className="text-xs text-body truncate mt-1.5">{card.label}</div>
             </div>
-            <div className="text-xs text-muted truncate">{card.label}</div>
-            </div>
+            <Icon className="w-4 h-4 stroke-[1.6] text-heading/70 mt-1 shrink-0" />
           </div>
         )
       })}

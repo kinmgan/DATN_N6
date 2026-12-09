@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { Archive, CheckCircle2, Clock, FileText } from 'lucide-react'
 import type { ApplicationStatus } from '@shared/index'
 import { Button, ErrorAlert, Spinner } from '@/components/ui/primitives'
 import { AdminLayout } from '@/components/layout/AdminLayout'
@@ -17,6 +18,7 @@ export default function ApplicationsManagementPage() {
   // Step 2 & 7: Danh sách hồ sơ
   const [items, setItems] = useState<CreditApplicationListItem[]>([])
   const [total, setTotal] = useState(0)
+  const [summary, setSummary] = useState({ total: 0, onboarded: 0, processing: 0, closed: 0 })
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [fetchError, setFetchError] = useState('')
@@ -45,6 +47,29 @@ export default function ApplicationsManagementPage() {
       setLoading(false)
     }
   }, [])
+
+  const fetchSummary = useCallback(async () => {
+    try {
+      const [allRes, onboardRes, procRes, closedRes] = await Promise.all([
+        applicationsService.getAllCreditApplication({ limit: 1 }),
+        applicationsService.getAllCreditApplication({ status: 'ONBOARDED', limit: 1 }),
+        applicationsService.getAllCreditApplication({ status: 'IN_PROCESSING', limit: 1 }),
+        applicationsService.getAllCreditApplication({ status: 'CLOSED', limit: 1 }),
+      ])
+      setSummary({
+        total: allRes.total,
+        onboarded: onboardRes.total,
+        processing: procRes.total,
+        closed: closedRes.total,
+      })
+    } catch {
+      // Giữ số liệu cũ nếu lỗi mạng tạm thời
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchSummary()
+  }, [fetchSummary])
 
   useEffect(() => {
     fetchApplications({
@@ -116,6 +141,7 @@ export default function ApplicationsManagementPage() {
   }, [])
 
   const handleRefresh = () => {
+    fetchSummary()
     fetchApplications({ search, status, offset, limit })
   }
 
@@ -137,19 +163,72 @@ export default function ApplicationsManagementPage() {
   return (
     <AdminLayout>
       <div className="max-w-7xl mx-auto space-y-6">
-        {/* Page Title: Danh sách hồ sơ vay */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-line pb-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight font-heading text-heading">
-              Danh sách hồ sơ vay
-            </h1>
-            
-          </div>
+        {/* Page Title gọn sạch */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h1 className="text-[22px] font-semibold tracking-tight font-heading text-heading">
+            Hồ sơ vay
+          </h1>
+        </div>
+
+        {/* Thẻ chỉ số mượn bố cục bản mẫu */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            {
+              label: 'Tổng hồ sơ',
+              value: summary.total,
+              icon: FileText,
+              active: status === '',
+              onClick: () => { setStatus(''); setOffset(0) },
+            },
+            {
+              label: 'Chờ tiếp nhận',
+              value: summary.onboarded,
+              icon: Clock,
+              active: status === 'ONBOARDED',
+              onClick: () => { setStatus(status === 'ONBOARDED' ? '' : 'ONBOARDED'); setOffset(0) },
+            },
+            {
+              label: 'Đang thẩm định',
+              value: summary.processing,
+              icon: CheckCircle2,
+              active: status === 'IN_PROCESSING',
+              onClick: () => { setStatus(status === 'IN_PROCESSING' ? '' : 'IN_PROCESSING'); setOffset(0) },
+            },
+            {
+              label: 'Đã đóng',
+              value: summary.closed,
+              icon: Archive,
+              active: status === 'CLOSED',
+              onClick: () => { setStatus(status === 'CLOSED' ? '' : 'CLOSED'); setOffset(0) },
+            },
+          ].map((card) => {
+            const Icon = card.icon
+            return (
+              <button
+                key={card.label}
+                type="button"
+                onClick={card.onClick}
+                className={`text-left rounded-2xl px-5 py-4 border transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                  card.active
+                    ? 'bg-surface-elevated border-brand ring-1 ring-brand/20 shadow-[0_4px_14px_rgba(27,71,93,0.08)]'
+                    : 'bg-surface-elevated border-[#d8e3df] hover:border-[#b5cbc4] shadow-[0_3px_12px_rgba(15,45,59,0.045)]'
+                }`}
+              >
+                <div>
+                  <div className="text-[26px] leading-tight font-medium text-heading tabular-nums">
+                    {card.value}
+                  </div>
+                  <div className="text-[13px] text-body mt-1.5">{card.label}</div>
+                </div>
+                <Icon className="w-5 h-5 stroke-[1.6] text-heading/70 mt-1 shrink-0" />
+              </button>
+            )
+          })}
         </div>
 
         {/* Success Alert */}
         {successMessage && (
-          <div className="p-3.5 rounded-xl bg-brand/10 border border-brand/30 text-xs text-heading flex items-center justify-between">
+          <div className="p-3.5 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-xs text-[#047857] font-medium flex items-center justify-between">
             <span>✓ {successMessage}</span>
             <button
               type="button"
@@ -184,12 +263,12 @@ export default function ApplicationsManagementPage() {
 
         {/* Step 8: Display application list */}
         {loading && items.length === 0 ? (
-          <div className="py-20 text-center text-muted flex flex-col items-center justify-center gap-3 bg-surface rounded-xl border border-line">
+          <div className="py-20 text-center text-muted flex flex-col items-center justify-center gap-3 bg-surface-elevated rounded-xl border border-line shadow-2xs">
             <Spinner />
             <span className="text-sm">Đang tải danh sách hồ sơ vay...</span>
           </div>
         ) : items.length === 0 ? (
-          <div className="py-16 text-center rounded-xl border border-line bg-surface p-8 space-y-3">
+          <div className="py-16 text-center rounded-xl border border-line bg-surface-elevated p-8 space-y-3 shadow-2xs">
             <p className="text-heading font-medium">Không tìm thấy hồ sơ vay nào</p>
             <p className="text-xs text-muted">
               Thử thay đổi từ khóa tìm kiếm hoặc nhấn &ldquo;Đồng bộ LOS&rdquo; để nạp hồ sơ từ hệ thống nguồn.
