@@ -230,14 +230,14 @@ class Settings(BaseSettings):
             errors.append("DATABASE_URL còn mật khẩu mặc định 'credit'")
         if self.debug:
             errors.append("DEBUG phải là false")
+        if self.sso_microsoft_enabled and (not self.ms_client_id or not self.ms_allowed_tenant_ids):
+            errors.append("SSO_MICROSOFT_ENABLED=true cần MS_CLIENT_ID và MS_ALLOWED_TENANT_IDS")
         if not self.cors_origins:
             errors.append("CORS_ORIGINS đang rỗng")
         for origin in self.cors_origins:
             o = origin.strip().lower()
             if o == "*" or "localhost" in o or "127.0.0.1" in o:
                 errors.append(f"CORS_ORIGINS chứa origin không hợp lệ cho prod: {origin!r}")
-        if self.sso_microsoft_enabled and (not self.ms_client_id or not self.ms_allowed_tenant_ids):
-            errors.append("SSO_MICROSOFT_ENABLED=true cần MS_CLIENT_ID và MS_ALLOWED_TENANT_IDS")
             elif not o.startswith("https://"):
                 errors.append(f"CORS_ORIGINS phải dùng https://: {origin!r}")
         if errors:
