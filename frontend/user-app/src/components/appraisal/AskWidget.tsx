@@ -160,7 +160,7 @@ export function AskWidget({ workspaceId, context, onClose, onSelectCitation }: A
     <aside
       role="dialog"
       aria-label="Hỏi nhanh về đoạn đã chọn"
-      className="fixed bottom-4 right-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] max-h-[min(34rem,calc(100vh-2rem))] flex-col overflow-hidden rounded-2xl border border-line bg-surface-elevated shadow-2xl"
+      className="print:hidden fixed bottom-4 right-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] max-h-[min(34rem,calc(100vh-2rem))] flex-col overflow-hidden rounded-2xl border border-line bg-surface-elevated shadow-2xl"
     >
       <header className="flex items-center gap-1 border-b border-line px-3 py-2">
         <h2 className="flex-1 min-w-0 truncate text-sm font-semibold text-heading">Hỏi nhanh</h2>

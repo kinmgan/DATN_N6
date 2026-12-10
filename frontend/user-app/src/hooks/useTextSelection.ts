@@ -46,13 +46,15 @@ export function useTextSelection(
         return
       }
       const range = sel.getRangeAt(0).cloneRange()
-      const startSource = findSourceElement(range.startContainer, root)
-      if (!startSource) {
+      // Vùng chọn phải nằm trong nội dung trang thẩm định
+      if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) {
         setSelection(null)
         return
       }
+      // Văn bản soạn tự do (ngoài khối AI) không có data-selection-source: vẫn cho hỏi, chỉ thiếu tên mục
+      const startSource = findSourceElement(range.startContainer, root)
       // Bấm ba lần thường kéo vùng chọn sang khối kế tiếp: chỉ giữ phần nằm trong khối bắt đầu
-      if (findSourceElement(range.endContainer, root) !== startSource) {
+      if (startSource && findSourceElement(range.endContainer, root) !== startSource) {
         range.setEnd(startSource, startSource.childNodes.length)
       }
       const text = range.toString().replace(/\s+/g, ' ').trim()
@@ -63,7 +65,7 @@ export function useTextSelection(
       const r = range.getBoundingClientRect()
       setSelection({
         text,
-        source: startSource.getAttribute(SELECTION_SOURCE_ATTR) ?? '',
+        source: startSource?.getAttribute(SELECTION_SOURCE_ATTR) ?? '',
         rect: { top: r.top, left: r.left, bottom: r.bottom, right: r.right },
       })
     }
@@ -79,7 +81,11 @@ export function useTextSelection(
     }
     const onSelectionChange = () => {
       const sel = window.getSelection()
-      if (!sel || sel.isCollapsed) setSelection(null)
+      const root = containerRef.current
+      // Vùng chọn biến mất hoặc rời khỏi nội dung: gỡ nút nổi để không bị treo trên màn hình
+      if (!sel || sel.isCollapsed || !root || !sel.anchorNode || !root.contains(sel.anchorNode)) {
+        setSelection(null)
+      }
     }
 
     // Lắng nghe ở document vì vùng nội dung có thể xuất hiện sau khi dữ liệu tải xong;

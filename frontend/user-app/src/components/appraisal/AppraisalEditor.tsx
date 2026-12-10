@@ -80,8 +80,18 @@ export function AppraisalEditor({ initialDoc, readOnly, onSave, onSaveStateChang
           // Người dùng gõ tiếp trong lúc lưu: lưu lại lần sau, chưa ghi đè nội dung đang gõ
           onStateRef.current('dirty')
         } else {
-          // Nạp bản hợp nhất để nhận thay đổi của người khác và dấu xung đột
-          editor.commands.setContent(result.doc, { emitUpdate: false })
+          // Chỉ nạp lại khi bản hợp nhất khác thực sự với nội dung đang soạn (tránh giật màn hình và mất vị trí con trỏ)
+          const current = editor.getJSON()
+          if (JSON.stringify(current) !== JSON.stringify(result.doc)) {
+            const { from, to } = editor.state.selection
+            editor.commands.setContent(result.doc, { emitUpdate: false })
+            const max = editor.state.doc.content.size
+            try {
+              editor.commands.setTextSelection({ from: Math.min(from, max), to: Math.min(to, max) })
+            } catch {
+              // Vị trí cũ không còn hợp lệ: giữ con trỏ mặc định
+            }
+          }
           setConflicts(collectConflicts(result.doc, result.conflict_block_ids))
           onStateRef.current('saved')
         }

@@ -65,19 +65,36 @@ function readSlashState(editor: Editor): SlashState | null {
 export function SlashMenu({ editor }: { editor: Editor }) {
   const [state, setState] = useState<SlashState | null>(null)
   const [picked, setPicked] = useState({ query: '', index: 0 })
-  const dismissedFrom = useRef<number | null>(null)
+  /** Đoạn "/..." đang mở menu gần nhất; nếu người dùng bỏ đi không chọn gì thì xóa dấu "/" thừa */
+  const lastSlash = useRef<{ from: number; to: number } | null>(null)
 
   useEffect(() => {
+    const removeStray = () => {
+      const last = lastSlash.current
+      lastSlash.current = null
+      if (!last || editor.isDestroyed) return
+      const { doc } = editor.state
+      if (last.to > doc.content.size) return
+      if (!/^\/\S*$/.test(doc.textBetween(last.from, last.to))) return
+      const $pos = doc.resolve(last.from)
+      if ($pos.depth !== 1 || $pos.parent.type.name !== 'paragraph' || $pos.parent.content.size !== last.to - last.from) return
+      editor.view.dispatch(editor.state.tr.delete(last.from, last.to))
+    }
     const refresh = () => {
       const next = readSlashState(editor)
       if (!next) {
-        dismissedFrom.current = null
         setState(null)
+        // Không gọi dispatch ngay trong lúc đang xử lý transaction
+        if (lastSlash.current) queueMicrotask(removeStray)
         return
       }
-      setState(dismissedFrom.current === next.from ? null : next)
+      lastSlash.current = { from: next.from, to: next.to }
+      setState(next)
     }
-    const onBlur = () => setState(null)
+    const onBlur = () => {
+      setState(null)
+      removeStray()
+    }
     editor.on('transaction', refresh)
     editor.on('blur', onBlur)
     return () => {
@@ -97,6 +114,7 @@ export function SlashMenu({ editor }: { editor: Editor }) {
 
   const run = (item: SlashItem) => {
     if (!state) return
+    lastSlash.current = null
     const blockId = (editor.state.selection.$from.parent.attrs.blockId as string | null) ?? null
     const chain = editor.chain().focus().deleteRange({ from: state.from, to: state.to })
     item.apply(chain, blockId).run()
@@ -127,7 +145,9 @@ export function SlashMenu({ editor }: { editor: Editor }) {
       } else if (ev.key === 'Escape') {
         ev.preventDefault()
         ev.stopPropagation()
-        dismissedFrom.current = s.from
+        // Esc: bỏ menu và xóa luôn "/..." đã gõ
+        editor.chain().focus().deleteRange({ from: s.from, to: s.to }).run()
+        lastSlash.current = null
         setState(null)
       }
     }

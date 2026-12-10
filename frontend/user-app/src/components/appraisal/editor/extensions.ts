@@ -102,8 +102,10 @@ export const AppraisalSectionNode = Node.create({
   name: 'appraisalSection',
   group: 'block',
   atom: true,
-  draggable: true,
-  selectable: true,
+  // Không để cả khối kéo/chọn nguyên khối khi bấm vào: nếu không thì không thể bôi đen chữ bên trong.
+  // Kéo thả đã có BlockHandle lo (tự đặt view.dragging).
+  draggable: false,
+  selectable: false,
 
   addAttributes() {
     return {
