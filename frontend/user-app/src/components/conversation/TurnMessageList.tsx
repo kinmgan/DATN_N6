@@ -437,7 +437,6 @@ export function TurnMessageList({
                   <span className="font-medium text-body">{userDisplayName}</span>
                   {timeStr && (
                     <>
-                      <span aria-hidden="true">·</span>
                       <span>{timeStr}</span>
                     </>
                   )}
@@ -487,12 +486,10 @@ export function TurnMessageList({
                     </span>
                   )}
 
-                  <span aria-hidden="true">·</span>
                   <span>{modeLabel}</span>
 
                   {terminationMeta && !terminationMeta.isAlert && (
                     <>
-                      <span aria-hidden="true">·</span>
                       <span
                         className={`inline-flex items-center gap-1 ${terminationMeta.className}`}
                       >
@@ -669,7 +666,6 @@ export function TurnMessageList({
             <div className="max-w-[85%] sm:max-w-[76%] space-y-1.5">
               <div className="flex items-center justify-end gap-1.5 text-xs text-muted px-1">
                 <span className="font-medium text-body">{userDisplayName}</span>
-                <span aria-hidden="true">·</span>
                 <span>Vừa xong</span>
               </div>
 
@@ -697,7 +693,6 @@ export function TurnMessageList({
             <div className="flex-1 min-w-0 space-y-3">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted px-1">
                 <span className="font-semibold text-heading">Trợ lý Thẩm định AI</span>
-                <span aria-hidden="true">·</span>
                 <span>{streamingModeLabel}</span>
               </div>
 

@@ -61,7 +61,7 @@ export function WorkspaceSidePanel({
   return (
     <aside
       aria-label="Tra cứu nguồn"
-      className={`flex h-full shrink-0 flex-col border-l border-line bg-surface-elevated ${
+      className={`print:hidden flex h-full shrink-0 flex-col border-l border-line bg-surface-elevated ${
         expanded ? 'w-[min(1200px,92vw)] max-w-full' : 'w-[480px] xl:w-[600px]'
       }`}
     >

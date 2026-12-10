@@ -39,7 +39,7 @@ const initialState = {
   loadingThreadsByWorkspace: {} as Record<string, boolean>,
   bookmarksByWorkspace: {} as Record<string, WorkspaceBookmarkOut[]>,
   loadingBookmarksByWorkspace: {} as Record<string, boolean>,
-  isSidebarOpen: true,
+  isSidebarOpen: typeof window === 'undefined' || window.innerWidth >= 768,
 }
 
 export const useWorkspaceStore = create<WorkspaceState>((set) => ({
