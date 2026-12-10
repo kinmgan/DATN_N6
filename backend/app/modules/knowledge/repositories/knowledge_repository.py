@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, func, or_, select, update
 
 from app.core.enums import DocumentProcessingStatus
 from app.core.exceptions import NotFoundError
@@ -35,14 +35,26 @@ class ChunkHit:
 class DocumentChunkRepository(BaseRepository[DocumentChunk]):
     model = DocumentChunk
 
-    async def replace_for_content(self, content_id: uuid.UUID, chunks: Sequence[DocumentChunk]) -> None:
-        """Idempotent: xoá chunk cũ của content rồi chèn hàng loạt chunk mới."""
-        await self.session.execute(delete(DocumentChunk).where(DocumentChunk.content_id == content_id))
+    async def supersede_and_insert(self, content_id: uuid.UUID, chunks: Sequence[DocumentChunk]) -> None:
+        """Thay bộ chunk hiện hành của content mà KHÔNG xóa: đánh dấu bản cũ `superseded_at`, rồi chèn bản mới.
+
+        Chunk cũ có thể đang được `citation_references` trỏ tới (dữ liệu lưu vết), nên phải giữ lại.
+        """
+        await self.session.execute(
+            update(DocumentChunk)
+            .where(DocumentChunk.content_id == content_id, DocumentChunk.is_current())
+            .values(superseded_at=func.now())
+        )
         self.session.add_all(chunks)
         await self.session.flush()
 
     async def count_for_content(self, content_id: uuid.UUID) -> int:
-        stmt = select(func.count()).select_from(DocumentChunk).where(DocumentChunk.content_id == content_id)
+        """Số chunk hiện hành (không tính bản đã bị thay thế)."""
+        stmt = (
+            select(func.count())
+            .select_from(DocumentChunk)
+            .where(DocumentChunk.content_id == content_id, DocumentChunk.is_current())
+        )
         return int(await self.session.scalar(stmt) or 0)
 
     async def search(
@@ -50,7 +62,9 @@ class DocumentChunkRepository(BaseRepository[DocumentChunk]):
     ) -> list[ChunkHit]:
         """Tìm vector gần nhất (cosine, dùng index HNSW). Lọc theo tập content để giới hạn phạm vi (workspace/tri thức)."""
         dist = DocumentChunk.embedding.cosine_distance(list(embedding))
-        stmt = select(DocumentChunk, dist.label("distance")).where(DocumentChunk.embedding.is_not(None))
+        stmt = select(DocumentChunk, dist.label("distance")).where(
+            DocumentChunk.embedding.is_not(None), DocumentChunk.is_current()
+        )
         if content_ids is not None:
             stmt = stmt.where(DocumentChunk.content_id.in_(list(content_ids)))
         rows = (await self.session.execute(stmt.order_by(dist).limit(top_k))).all()

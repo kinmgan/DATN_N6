@@ -1,53 +1,20 @@
 @import "tailwindcss";
 
-/* ============================================================================
- * 🎨 CẤU HÌNH DESIGN TOKENS TOÀN HỆ THỐNG ADMIN - PHONG CÁCH HÀNH KIM (METAL ELEMENT)
- * Đại diện cho sự hiện đại, sắc sảo, tối giản, minh bạch và cao cấp (Fintech / Banking)
- * Xoay quanh 4 nhóm màu chuẩn:
- *   1. Bạch kim / Trắng sáng (Platinum & Crisp White)
- *   2. Bạc / Xám kim loại (Silver, Brushed Steel & Titanium)
- *   3. Ánh kim (Vàng kim Champagne / Đồng sáng)
- *   4. Tương sinh từ Thổ (Vàng cát / Nâu ấm nhạt - Thổ sinh Kim)
- * ============================================================================ */
+@import "../../shared-styles/theme.css";
+
 @theme {
-  /* 1. Font chữ cho toàn bộ ứng dụng */
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-heading: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
-  /* 2. Nhóm Bạch kim / Trắng sáng (Nền toàn trang & nền khung minh bạch, tinh khiết)
-   * -> tạo ra class: bg-page, bg-surface, bg-surface-elevated, bg-platinum... */
-  --color-page: #fcfcfd;              /* Trắng sáng ánh bạch kim (Crisp Alabaster White) */
-  --color-surface: #f3f5f8;           /* Bạch kim nhạt (Platinum Mist) */
-  --color-surface-elevated: #ffffff;  /* Trắng tinh khiết cho khối nổi (Pure White) */
-  --color-platinum: #e8ecf1;          /* Bạch kim chuẩn (Pure Platinum) */
-
-  /* 3. Nhóm Bạc / Xám kim loại (Màu chủ đạo, Chữ & Đường viền sắc sảo, hiện đại)
-   * -> tạo ra class: bg-brand, text-brand, text-heading, text-body, text-muted, border-line... */
-  --color-brand: #1e2530;             /* Xám Titan đậm / Gunmetal chủ đạo */
-  --color-brand-hover: #2f3948;       /* Xám Thép ánh bạc khi hover (Brushed Steel) */
-  --color-brand-foreground: #fcfcfd;  /* Chữ trắng bạch kim trên nền brand */
-
-  --color-heading: #11161d;           /* Đen kim loại sắc nét (Obsidian Metal) */
-  --color-body: #364152;              /* Xám thép trung tính (Metallic Slate) */
-  --color-muted: #697586;             /* Xám bạc mờ (Brushed Silver) */
-
-  --color-line: #d5dbe3;              /* Viền bạc kim loại mảnh (Silver Hairline) */
-  --color-silver-light: #e3e7ed;      /* Bạc sáng (Light Silver) */
-  --color-silver: #9aa4b2;            /* Bạc kim loại (Metallic Silver) */
-
-  /* 4. Nhóm Ánh kim - Vàng kim / Đồng sáng (Điểm nhấn cao cấp, sang trọng)
-   * -> tạo ra class: bg-accent, text-accent, border-accent, bg-champagne, text-bronze... */
-  --color-accent: #c5a55a;            /* Vàng kim Champagne (Champagne Gold) */
-  --color-accent-hover: #b08f44;      /* Vàng kim đậm khi nhấn */
-  --color-accent-foreground: #11161d; /* Chữ tối sắc nét trên nền ánh kim */
-  --color-champagne-light: #f6f1e4;   /* Ánh vàng kim siêu nhạt (Champagne Tint) */
-  --color-bronze: #cfa072;            /* Đồng sáng ánh kim (Bright Metallic Bronze) */
-
-  /* 5. Nhóm Điểm nhấn tương sinh từ Thổ - Vàng cát / Nâu ấm nhạt (Thổ sinh Kim)
-   * -> tạo ra class: bg-earth-sand, bg-earth-soft, text-earth-taupe, border-earth-sand... */
-  --color-earth-soft: #f8f6f2;        /* Kem cát siêu nhạt (Warm Alabaster Sand) */
-  --color-earth-sand: #eae3d5;        /* Vàng cát nhạt (Soft Sand) */
-  --color-earth-taupe: #9e9181;       /* Nâu ấm nhạt / Đá trầm (Warm Metallic Taupe) */
+  /* Bảng màu sáng – sạch riêng cho Admin Portal (không ảnh hưởng user-app) */
+  --color-page: #f6f8f9;
+  --color-surface: #f1f5f7;
+  --color-surface-elevated: #ffffff;
+  --color-platinum: #e8f1ef;
+  --color-line: #e2e8ec;
+  --color-heading: #0f2d3b;
+  --color-body: #2b4a5a;
+  --color-muted: #5b707d;
 }
 
 @layer base {
@@ -67,4 +34,65 @@
     font-family: var(--font-heading);
     color: var(--color-heading);
   }
+}
+
+/* Phong cách bảng & thẻ thiết kế thủ công: dải header xanh dịu chữ thường + dòng nổi tách thoáng */
+.editorial-panel {
+  background-color: #ffffff;
+  border: 1px solid #e3ebe8;
+  border-radius: 1.25rem;
+  padding: 1rem 1.125rem;
+  box-shadow: 0 4px 18px rgba(15, 45, 59, 0.04);
+}
+
+.editorial-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 0.5rem;
+  font-size: 0.875rem;
+}
+
+.editorial-table thead th {
+  background-color: #dcebe5;
+  color: #153847;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  padding: 0.75rem 1rem;
+  white-space: nowrap;
+}
+
+.editorial-table thead th:first-child {
+  border-top-left-radius: 0.75rem;
+  border-bottom-left-radius: 0.75rem;
+}
+
+.editorial-table thead th:last-child {
+  border-top-right-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
+}
+
+.editorial-table tbody td {
+  background-color: #ffffff;
+  padding: 0.875rem 1rem;
+  border-top: 1px solid #ebf1ef;
+  border-bottom: 1px solid #ebf1ef;
+  box-shadow: 0 1px 3px rgba(15, 45, 59, 0.028);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.editorial-table tbody td:first-child {
+  border-left: 1px solid #ebf1ef;
+  border-top-left-radius: 0.75rem;
+  border-bottom-left-radius: 0.75rem;
+}
+
+.editorial-table tbody td:last-child {
+  border-right: 1px solid #ebf1ef;
+  border-top-right-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
+}
+
+.editorial-table tbody tr:hover td {
+  background-color: #f8fbfa;
+  border-color: #cde0da;
 }

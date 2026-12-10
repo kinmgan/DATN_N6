@@ -2,32 +2,45 @@
  * Reusable UI primitives – không phụ thuộc framework ngoài Tailwind
  */
 
-import type { ReactNode } from 'react'
-import { Loader2, X } from 'lucide-react'
+import { Children, type ReactNode, isValidElement, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Check, ChevronDown, Loader2, X } from 'lucide-react'
 
 // ─── Badge ────────────────────────────────────────────────────────────────────
 
 type BadgeVariant = 'emerald' | 'red' | 'amber' | 'blue' | 'zinc'
 
 const badgeClasses: Record<BadgeVariant, string> = {
-  emerald: 'bg-brand/10 text-brand border-brand/30',
-  red: 'bg-red-50 text-red-700 border-red-200',
-  amber: 'bg-brand/15 text-brand border-brand/30',
-  blue: 'bg-surface text-heading border-line',
-  zinc: 'bg-surface text-muted border-line',
+  emerald: 'bg-[#e7f7ef] text-[#047857]',
+  red: 'bg-[#ffe8eb] text-[#be123c]',
+  amber: 'bg-[#fef3c7] text-[#b45309]',
+  blue: 'bg-[#e0f2fe] text-[#0369a1]',
+  zinc: 'bg-[#eef2f5] text-[#475569]',
+}
+
+const badgeDotClasses: Partial<Record<BadgeVariant, string>> = {
+  emerald: 'bg-[#10b981]',
+  red: 'bg-[#f43f5e]',
+  amber: 'bg-[#f59e0b]',
+  blue: 'bg-[#0ea5e9]',
 }
 
 export function Badge({
   variant = 'zinc',
+  dot,
   children,
 }: {
   variant?: BadgeVariant
+  dot?: boolean
   children: ReactNode
 }) {
+  const dotClass = badgeDotClasses[variant]
+  const showDot = dot ?? Boolean(dotClass)
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold border ${badgeClasses[variant]}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${badgeClasses[variant]}`}
     >
+      {showDot && dotClass && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />}
       {children}
     </span>
   )
@@ -38,10 +51,10 @@ export function Badge({
 type ButtonVariant = 'primary' | 'danger' | 'ghost' | 'outline'
 
 const btnClasses: Record<ButtonVariant, string> = {
-  primary: 'bg-brand hover:bg-brand-hover text-brand-foreground',
-  danger: 'bg-red-600 hover:bg-red-700 text-white',
+  primary: 'bg-brand hover:bg-brand-hover text-brand-foreground shadow-2xs',
+  danger: 'bg-red-600 hover:bg-red-700 text-white shadow-2xs',
   ghost: 'bg-transparent hover:bg-surface text-body hover:text-heading',
-  outline: 'bg-page border border-line hover:bg-surface text-body hover:text-heading',
+  outline: 'bg-surface-elevated border border-line hover:bg-surface text-heading shadow-2xs',
 }
 
 export function Button({
@@ -69,7 +82,7 @@ export function Button({
       title={title}
       disabled={disabled || loading}
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${btnClasses[variant]} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${btnClasses[variant]} ${className}`}
     >
       {loading && <Loader2 className="w-4 h-4 animate-spin" />}
       {children}
@@ -89,7 +102,7 @@ export function Input({
       {label && <label className="block text-xs font-medium text-muted">{label}</label>}
       <input
         {...props}
-        className={`w-full px-3 py-2 rounded-lg bg-page border text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition ${
+        className={`w-full px-3 py-2 rounded-lg bg-surface-elevated border text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand transition ${
           error ? 'border-red-500' : 'border-line'
         } ${props.className ?? ''}`}
       />
@@ -100,24 +113,165 @@ export function Input({
 
 // ─── Select ───────────────────────────────────────────────────────────────────
 
+interface SelectOption {
+  value: string
+  label: string
+  disabled: boolean
+}
+
+/** Gom các <option> con thành danh sách (nhận cả mảng lồng nhau) */
+function collectOptions(children: ReactNode): SelectOption[] {
+  const out: SelectOption[] = []
+  Children.forEach(children, (child) => {
+    if (!isValidElement<{ value?: string | number; disabled?: boolean; children?: ReactNode }>(child)) return
+    if (child.type === 'option') {
+      const label = Children.toArray(child.props.children).join('')
+      out.push({ value: String(child.props.value ?? label), label, disabled: Boolean(child.props.disabled) })
+    } else {
+      out.push(...collectOptions(child.props.children))
+    }
+  })
+  return out
+}
+
+/**
+ * Ô chọn dạng dropdown tự vẽ (thay <select> gốc, vì popup gốc có thể không hiện trong modal có backdrop-blur).
+ * Giữ API cũ: truyền các <option> làm children, onChange nhận `e.target.value`.
+ */
 export function Select({
   label,
   error,
   children,
-  ...props
+  value,
+  onChange,
+  disabled,
+  className,
 }: React.SelectHTMLAttributes<HTMLSelectElement> & { label?: string; error?: string }) {
+  const options = collectOptions(children)
+  const current = String(value ?? '')
+  const selected = options.find((o) => o.value === current)
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const [rect, setRect] = useState<DOMRect | null>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  const openList = () => {
+    if (disabled || !buttonRef.current) return
+    setRect(buttonRef.current.getBoundingClientRect())
+    setActive(Math.max(0, options.findIndex((o) => o.value === current)))
+    setOpen(true)
+  }
+
+  const choose = (opt: SelectOption) => {
+    if (opt.disabled) return
+    setOpen(false)
+    buttonRef.current?.focus()
+    if (opt.value !== current) {
+      onChange?.({ target: { value: opt.value }, currentTarget: { value: opt.value } } as React.ChangeEvent<HTMLSelectElement>)
+    }
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const close = (ev: Event) => {
+      if (ev.target instanceof Node && listRef.current?.contains(ev.target)) return
+      setOpen(false)
+    }
+    window.addEventListener('mousedown', close)
+    window.addEventListener('resize', close)
+    window.addEventListener('scroll', close, true)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('resize', close)
+      window.removeEventListener('scroll', close, true)
+    }
+  }, [open])
+
+  const onKeyDown = (ev: React.KeyboardEvent) => {
+    if (!open) {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(ev.key)) {
+        ev.preventDefault()
+        openList()
+      }
+      return
+    }
+    if (ev.key === 'Escape') {
+      ev.preventDefault()
+      ev.stopPropagation()
+      setOpen(false)
+    } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault()
+      const step = ev.key === 'ArrowDown' ? 1 : -1
+      setActive((i) => (i + step + options.length) % options.length)
+    } else if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault()
+      if (options[active]) choose(options[active])
+    } else if (ev.key === 'Tab') {
+      setOpen(false)
+    }
+  }
+
+  const MAX_H = 256
+  const spaceBelow = rect ? window.innerHeight - rect.bottom : 0
+  const flipUp = rect !== null && spaceBelow < Math.min(MAX_H, options.length * 36 + 8) && rect.top > spaceBelow
+
   return (
     <div className="space-y-1">
       {label && <label className="block text-xs font-medium text-muted">{label}</label>}
-      <select
-        {...props}
-        className={`w-full px-3 py-2 rounded-lg bg-page border text-sm text-heading focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition ${
+      <button
+        ref={buttonRef}
+        type="button"
+        role="combobox"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        disabled={disabled}
+        onClick={() => (open ? setOpen(false) : openList())}
+        onKeyDown={onKeyDown}
+        className={`flex w-full items-center justify-between gap-2 px-3 py-2 rounded-lg bg-surface-elevated border text-sm text-heading text-left focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand transition disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer ${
           error ? 'border-red-500' : 'border-line'
-        } ${props.className ?? ''}`}
+        } ${className ?? ''}`}
       >
-        {children}
-      </select>
+        <span className="truncate">{selected?.label ?? ''}</span>
+        <ChevronDown className="w-4 h-4 shrink-0 text-muted" />
+      </button>
       {error && <p className="text-xs text-red-600">{error}</p>}
+      {open &&
+        rect &&
+        createPortal(
+          <div
+            ref={listRef}
+            role="listbox"
+            className="fixed z-[100] overflow-y-auto rounded-lg border border-line bg-surface-elevated p-1 shadow-xl"
+            style={{
+              left: rect.left,
+              width: rect.width,
+              maxHeight: MAX_H,
+              ...(flipUp ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.bottom + 4 }),
+            }}
+          >
+            {options.map((opt, i) => (
+              <div
+                key={opt.value}
+                role="option"
+                aria-selected={opt.value === current}
+                aria-disabled={opt.disabled}
+                onMouseEnter={() => setActive(i)}
+                onMouseDown={(ev) => {
+                  ev.preventDefault()
+                  choose(opt)
+                }}
+                className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm ${
+                  opt.disabled ? 'text-muted/60 cursor-not-allowed' : 'cursor-pointer text-heading'
+                } ${i === active ? 'bg-surface' : ''}`}
+              >
+                <span className="truncate">{opt.label}</span>
+                {opt.value === current && <Check className="w-4 h-4 shrink-0 text-brand" />}
+              </div>
+            ))}
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }
@@ -138,8 +292,8 @@ export function Modal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="w-full max-w-md bg-page border border-line rounded-xl shadow-2xl">
-        <div className="flex items-center justify-between p-5 border-b border-line bg-surface rounded-t-xl">
+      <div className="w-full max-w-md bg-surface-elevated border border-line rounded-xl shadow-2xl">
+        <div className="flex items-center justify-between p-5 border-b border-line bg-[#f8fafb] rounded-t-xl">
           <h2 className="text-base font-semibold font-heading text-heading">{title}</h2>
           <button
             onClick={onClose}

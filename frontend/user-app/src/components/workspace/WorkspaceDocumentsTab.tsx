@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowUpRight,
   BookOpen,
   ChevronRight,
@@ -10,8 +11,8 @@ import {
   X,
 } from 'lucide-react'
 import type {
-  DocumentProcessingStatus,
   DocumentScope,
+  OcrSummaryOut,
   WorkspaceDocumentItemOut,
   WorkspaceDocumentListResponse,
   WorkspaceDocumentSearchHitOut,
@@ -69,8 +70,50 @@ function ScopeBadge({ scope }: { scope: DocumentScope }) {
   )
 }
 
-function StatusBadge({ status }: { status?: DocumentProcessingStatus | null }) {
-  if (!status || status === 'INDEXED') return null
+const MAX_PAGES_IN_TOOLTIP = 20
+
+function formatPages(pages: number[]): string {
+  const shown = pages.slice(0, MAX_PAGES_IN_TOOLTIP).join(', ')
+  return pages.length > MAX_PAGES_IN_TOOLTIP ? `${shown}, …` : shown
+}
+
+/** Nhãn của tài liệu đã lập chỉ mục. Không có `summary` thì không hiện điểm và không cảnh báo. */
+function QualityBadge({ summary }: { summary?: OcrSummaryOut | null }) {
+  const reviewPages = summary?.review_pages ?? []
+  const rotatedPages = summary?.rotated_pages ?? []
+  const needsReview = reviewPages.length > 0
+  const confidence =
+    summary?.confidence != null ? `${Math.round(summary.confidence * 100)}%` : null
+  const tooltip = [
+    needsReview ? `Trang cần kiểm tra: ${formatPages(reviewPages)}` : null,
+    rotatedPages.length > 0 ? `Trang đã tự xoay: ${formatPages(rotatedPages)}` : null,
+    confidence
+      ? `Độ tin cậy ${confidence} do mô hình OCR tự đánh giá, không bảo đảm nội dung đúng.`
+      : null,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+  return (
+    <span
+      title={tooltip || 'Tài liệu đã sẵn sàng để tra cứu'}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+        needsReview
+          ? 'border-amber-200/80 bg-amber-50 text-amber-700'
+          : 'border-emerald-200/80 bg-emerald-50 text-emerald-700'
+      }`}
+    >
+      {needsReview && <AlertTriangle className="h-3 w-3 shrink-0" />}
+      {needsReview ? `Cần kiểm tra (${reviewPages.length} trang)` : 'Sẵn sàng'}
+      {confidence && <span className="opacity-75">· {confidence}</span>}
+    </span>
+  )
+}
+
+function StatusBadge({ doc }: { doc: WorkspaceDocumentItemOut }) {
+  const { status } = doc
+  if (!status) return null
+  if (status === 'INDEXED') return <QualityBadge summary={doc.ocr_summary} />
 
   if (status === 'FAILED') {
     return (
@@ -155,7 +198,7 @@ function DocumentRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  const hasAlertStatus = Boolean(doc.status && doc.status !== 'INDEXED')
+  const showChevron = !disabled && (!doc.status || doc.status === 'INDEXED')
 
   return (
     <button
@@ -188,11 +231,10 @@ function DocumentRow({
         )}
       </span>
 
-      {hasAlertStatus ? (
-        <StatusBadge status={doc.status} />
-      ) : !disabled ? (
+      <StatusBadge doc={doc} />
+      {showChevron && (
         <ChevronRight className="h-4 w-4 shrink-0 text-muted/40 transition-all group-hover:translate-x-0.5 group-hover:text-body" />
-      ) : null}
+      )}
     </button>
   )
 }
@@ -232,6 +274,15 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
     () => [...(catalog?.workspace_documents ?? []), ...(catalog?.knowledge_documents ?? [])],
     [catalog],
   )
+  const reviewPagesByContentId = useMemo(() => {
+    const map = new Map<string, Set<number>>()
+    for (const doc of allDocs) {
+      if (doc.content_id && doc.ocr_summary?.review_pages?.length) {
+        map.set(doc.content_id, new Set(doc.ocr_summary.review_pages))
+      }
+    }
+    return map
+  }, [allDocs])
   const docOptions = useMemo(
     () =>
       allDocs.filter((d) => {
@@ -485,12 +536,15 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
             )}
             {response?.results.map((hit) => {
               const page = hit.page_number ?? 1
+              const pageNeedsReview =
+                hit.page_number != null &&
+                (reviewPagesByContentId.get(hit.content_id)?.has(hit.page_number) ?? false)
               return (
                 <article
                   key={hit.chunk_id}
                   className="rounded-xl border border-line/80 bg-surface/40 p-3.5 transition-colors hover:border-line hover:bg-surface/70"
                 >
-                  <div className="mb-1.5 flex items-center gap-2">
+                  <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                     <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-heading">
                       {hit.doc_title}
                     </p>
@@ -498,6 +552,15 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
                     <span className="shrink-0 text-[11px] font-medium text-muted">
                       Trang {page}
                     </span>
+                    {pageNeedsReview && (
+                      <span
+                        title="Trang này có chỉ số OCR cần kiểm tra lại khi đối chiếu"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700"
+                      >
+                        <AlertTriangle className="h-3 w-3 shrink-0" />
+                        Trang cần kiểm tra
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs leading-relaxed text-body">
                     {highlight(snippet(hit.chunk_text, response.query), response.query)}

@@ -34,7 +34,7 @@ function Bar({
         <span>{label}</span>
         <span>{value}/{max} ({pct}%)</span>
       </div>
-      <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+      <div className="h-1.5 bg-platinum rounded-full overflow-hidden">
         <div className={`h-full rounded-full transition-all ${colorClass}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -59,33 +59,33 @@ export function SystemHealthPanel({
     : '—'
 
   return (
-    <div className="bg-white border border-slate-200/80 shadow-sm rounded-xl p-4 flex flex-col gap-3 h-full min-h-0">
+    <div className="bg-surface-elevated border border-line shadow-xs rounded-2xl p-5 flex flex-col gap-3 h-full">
       <h3 className="font-semibold font-heading text-heading text-sm">Sức khỏe hệ thống</h3>
 
-      <div className="flex-1 min-h-0 overflow-y-auto space-y-4">
+      <div className="flex-1 space-y-4">
         {/* Tiến độ xử lý tài liệu */}
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-xs text-heading font-medium">
-            <FileStack className="w-3.5 h-3.5 text-blue-600" />
+            <FileStack className="w-3.5 h-3.5 text-brand" />
             Xử lý tài liệu hồ sơ
             <span className="ml-auto text-muted font-normal">{processingApps.length} hồ sơ</span>
           </div>
           {loadingProcessing ? (
             <div className="space-y-2 animate-pulse">
-              <div className="h-5 bg-slate-100 rounded" />
-              <div className="h-5 bg-slate-100 rounded" />
+              <div className="h-5 bg-platinum rounded" />
+              <div className="h-5 bg-platinum rounded" />
             </div>
           ) : processingApps.length === 0 ? (
             <p className="text-xs text-muted">Không có hồ sơ nào đang xử lý</p>
           ) : (
             <div className="space-y-2">
-              <Bar label="Đã hoàn tất" value={indexedDocs} max={totalDocs} colorClass="bg-green-500" />
-              <Bar label="Đang xử lý" value={pendingDocs} max={totalDocs} colorClass="bg-blue-500" />
+              <Bar label="Đã hoàn tất" value={indexedDocs} max={totalDocs} colorClass="bg-sage" />
+              <Bar label="Đang xử lý" value={pendingDocs} max={totalDocs} colorClass="bg-brand" />
               <Bar
                 label={failedDocs > 0 ? '⚠ Lỗi xử lý' : 'Lỗi xử lý'}
                 value={failedDocs}
                 max={totalDocs}
-                colorClass="bg-red-500"
+                colorClass="bg-red-400"
                 labelClass={failedDocs > 0 ? 'text-red-600 font-medium' : 'text-muted'}
               />
             </div>
@@ -93,13 +93,13 @@ export function SystemHealthPanel({
         </div>
 
         {/* Kho tri thức */}
-        <div className="pt-3 border-t border-slate-100 space-y-1.5">
+        <div className="pt-3 border-t border-line space-y-1.5">
           <div className="flex items-center gap-2 text-xs text-heading font-medium">
-            <Database className="w-3.5 h-3.5 text-purple-600" />
+            <Database className="w-3.5 h-3.5 text-brand" />
             Kho tri thức
           </div>
           {loadingKb ? (
-            <div className="h-10 bg-slate-100 rounded animate-pulse" />
+            <div className="h-10 bg-platinum rounded animate-pulse" />
           ) : (
             <>
               <div className="flex items-center justify-between text-xs">

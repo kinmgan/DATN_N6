@@ -1,0 +1,146 @@
+import { Extension, Node, mergeAttributes } from '@tiptap/core'
+import { ReactNodeViewRenderer } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { AppraisalSectionNodeView } from '../AppraisalSectionNodeView'
+
+/** Các loại khối cấp cao nhất mang `blockId`, `hidden`, `conflict` (mục 0.9 của kế hoạch) */
+const BLOCK_TYPES = [
+  'paragraph',
+  'heading',
+  'bulletList',
+  'orderedList',
+  'blockquote',
+  'horizontalRule',
+  'appraisalSection',
+]
+
+function newBlockId(): string {
+  return crypto.randomUUID()
+}
+
+export const BlockMeta = Extension.create({
+  name: 'blockMeta',
+
+  addGlobalAttributes() {
+    return [
+      {
+        types: BLOCK_TYPES,
+        attributes: {
+          blockId: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: (el) => el.getAttribute('data-block-id'),
+            renderHTML: (attrs) => (attrs.blockId ? { 'data-block-id': attrs.blockId } : {}),
+          },
+          hidden: {
+            default: false,
+            keepOnSplit: false,
+            parseHTML: (el) => el.getAttribute('data-hidden') === 'true',
+            renderHTML: (attrs) => (attrs.hidden ? { 'data-hidden': 'true' } : {}),
+          },
+          conflict: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: () => null,
+            renderHTML: (attrs) => (attrs.conflict ? { 'data-conflict': 'true' } : {}),
+          },
+        },
+      },
+    ]
+  },
+
+  /** Khối cấp cao nhất thiếu hoặc trùng `blockId` thì gán mã mới */
+  addProseMirrorPlugins() {
+    const editor = this.editor
+    return [
+      /** Gợi ý "Nhấn / để chèn các khối" trên đoạn trống đang đặt con trỏ */
+      new Plugin({
+        key: new PluginKey('appraisalEmptyPlaceholder'),
+        props: {
+          decorations: (state) => {
+            const { selection } = state
+            if (!editor.isEditable || !selection.empty) return null
+            const $from = selection.$from
+            if ($from.depth !== 1 || $from.parent.type.name !== 'paragraph' || $from.parent.content.size > 0) return null
+            return DecorationSet.create(state.doc, [
+              Decoration.node($from.before(), $from.after(), {
+                class: 'appraisal-empty-focus',
+                'data-placeholder': 'Nhấn / để chèn các khối',
+              }),
+            ])
+          },
+        },
+      }),
+      new Plugin({
+        key: new PluginKey('appraisalUniqueBlockId'),
+        appendTransaction: (transactions, _old, state) => {
+          if (!transactions.some((t) => t.docChanged)) return null
+          const seen = new Set<string>()
+          const tr = state.tr
+          let changed = false
+          state.doc.forEach((node, offset) => {
+            const id = node.attrs.blockId as string | null | undefined
+            if (!BLOCK_TYPES.includes(node.type.name)) return
+            if (!id || seen.has(id)) {
+              tr.setNodeMarkup(offset, undefined, { ...node.attrs, blockId: newBlockId() })
+              changed = true
+            } else {
+              seen.add(id)
+            }
+          })
+          return changed ? tr : null
+        },
+      }),
+    ]
+  },
+})
+
+/** Khối AI: chỉ đọc, kéo thả được, nội dung dựng từ dữ liệu của server qua context */
+export const AppraisalSectionNode = Node.create({
+  name: 'appraisalSection',
+  group: 'block',
+  atom: true,
+  // Không để cả khối kéo/chọn nguyên khối khi bấm vào: nếu không thì không thể bôi đen chữ bên trong.
+  // Kéo thả đã có BlockHandle lo (tự đặt view.dragging).
+  draggable: false,
+  selectable: false,
+
+  addAttributes() {
+    return {
+      sectionId: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-section-id'),
+        renderHTML: (attrs) => ({ 'data-section-id': attrs.sectionId }),
+      },
+    }
+  },
+
+  parseHTML() {
+    return [{ tag: 'div[data-appraisal-section]' }]
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-appraisal-section': '' })]
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(AppraisalSectionNodeView)
+  },
+})
+
+/** Bộ extension khớp với schema backend: chỉ paragraph, heading 2-3, danh sách, trích dẫn, đường kẻ; mark bold/italic/underline/link */
+export function buildAppraisalExtensions() {
+  return [
+    StarterKit.configure({
+      heading: { levels: [2, 3] },
+      code: false,
+      codeBlock: false,
+      strike: false,
+      link: { openOnClick: false, protocols: ['http', 'https', 'mailto'] },
+    }),
+    BlockMeta,
+    AppraisalSectionNode,
+  ]
+}

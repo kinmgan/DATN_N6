@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { RefreshCw, ShieldCheck, UserPlus } from 'lucide-react'
+import { CheckCircle2, RefreshCw, ShieldCheck, UserCheck, UserPlus, Users, UserX } from 'lucide-react'
 
 import type { ListUsersParams, UsersOut } from '@/services/usersService'
 import { usersService } from '@/services/usersService'
@@ -79,23 +79,13 @@ export default function UsersManagementPage() {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6">
 
       {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-surface border border-line text-brand">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold font-heading text-heading leading-none">
-              Quản lý người dùng
-            </h1>
-            <p className="text-sm text-muted mt-1">
-              Tạo, chỉnh sửa và quản lý tài khoản quản trị viên và chuyên viên thẩm định
-            </p>
-          </div>
-        </div>
+        <h1 className="text-[22px] font-semibold font-heading text-heading tracking-tight">
+          Quản lý người dùng
+        </h1>
 
         <div className="flex items-center gap-2 shrink-0">
           <Button
@@ -103,9 +93,9 @@ export default function UsersManagementPage() {
             onClick={refresh}
             disabled={loading}
             title="Làm mới danh sách"
+            className="px-3"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">Làm mới</span>
           </Button>
           <Button onClick={() => setDialog({ type: 'create' })}>
             <UserPlus className="w-4 h-4" />
@@ -115,12 +105,10 @@ export default function UsersManagementPage() {
       </div>
 
       {/* ── Stats summary ── */}
-      <StatsBar users={users} total={total} />
+      <StatsBar users={users} total={total} filters={filters} onFilterChange={setFilters} />
 
-      {/* ── Filter bar ── */}
-      <div className="bg-surface border border-line rounded-xl p-4">
-        <UserFilterBar filters={filters} onChange={setFilters} />
-      </div>
+      {/* ── Filter bar (dạng pill không bọc khung) ── */}
+      <UserFilterBar filters={filters} onChange={setFilters} />
 
       {/* ── Error ── */}
       {fetchError && <ErrorAlert message={fetchError} />}
@@ -132,7 +120,7 @@ export default function UsersManagementPage() {
             <Spinner className="w-8 h-8" />
           </div>
         ) : users.length === 0 ? (
-          <div className="bg-surface border border-line rounded-xl">
+          <div className="editorial-panel">
             <EmptyState message="Không tìm thấy tài khoản nào khớp với bộ lọc." />
           </div>
         ) : (
@@ -184,31 +172,105 @@ export default function UsersManagementPage() {
 
 // ─── Stats summary bar ────────────────────────────────────────────────────────
 
-function StatsBar({ users, total }: { users: UsersOut[]; total: number }) {
+function StatsBar({
+  users,
+  total,
+  filters,
+  onFilterChange,
+}: {
+  users: UsersOut[]
+  total: number
+  filters: ListUsersParams
+  onFilterChange: (next: ListUsersParams) => void
+}) {
   const admins = users.filter((u) => u.role === 'ADMIN').length
   const analysts = users.filter((u) => u.role === 'ANALYST').length
   const active = users.filter((u) => u.is_active).length
   const inactive = users.filter((u) => !u.is_active).length
 
+  const isAll = !filters.role && (filters.is_active === undefined || filters.is_active === '')
+
   const stats = [
-    { label: 'Tổng tài khoản', value: total, color: 'text-heading' },
-    { label: 'Quản trị viên', value: admins, color: 'text-brand' },
-    { label: 'Chuyên viên', value: analysts, color: 'text-body' },
-    { label: 'Hoạt động', value: active, color: 'text-heading' },
-    { label: 'Vô hiệu', value: inactive, color: 'text-muted' },
+    {
+      label: 'Tổng tài khoản',
+      value: total,
+      icon: Users,
+      active: isAll,
+      onClick: () => onFilterChange({ ...filters, role: '', is_active: '', offset: 0 }),
+    },
+    {
+      label: 'Chuyên viên',
+      value: analysts,
+      icon: UserCheck,
+      active: filters.role === 'ANALYST',
+      onClick: () =>
+        onFilterChange({
+          ...filters,
+          role: filters.role === 'ANALYST' ? '' : 'ANALYST',
+          offset: 0,
+        }),
+    },
+    {
+      label: 'Quản trị viên',
+      value: admins,
+      icon: ShieldCheck,
+      active: filters.role === 'ADMIN',
+      onClick: () =>
+        onFilterChange({
+          ...filters,
+          role: filters.role === 'ADMIN' ? '' : 'ADMIN',
+          offset: 0,
+        }),
+    },
+    {
+      label: 'Đang hoạt động',
+      value: active,
+      icon: CheckCircle2,
+      active: filters.is_active === true,
+      onClick: () =>
+        onFilterChange({
+          ...filters,
+          is_active: filters.is_active === true ? '' : true,
+          offset: 0,
+        }),
+    },
+    {
+      label: 'Tạm khóa',
+      value: inactive,
+      icon: UserX,
+      active: filters.is_active === false,
+      onClick: () =>
+        onFilterChange({
+          ...filters,
+          is_active: filters.is_active === false ? '' : false,
+          offset: 0,
+        }),
+    },
   ]
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-      {stats.map((s) => (
-        <div
-          key={s.label}
-          className="bg-surface border border-line rounded-xl px-4 py-3 text-center"
-        >
-          <div className={`text-2xl font-bold ${s.color}`}>{s.value}</div>
-          <div className="text-xs text-muted mt-0.5">{s.label}</div>
-        </div>
-      ))}
+    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5">
+      {stats.map((s) => {
+        const Icon = s.icon
+        return (
+          <button
+            key={s.label}
+            type="button"
+            onClick={s.onClick}
+            className={`text-left rounded-2xl px-4 py-4 border transition-all cursor-pointer flex items-start justify-between gap-2 ${
+              s.active
+                ? 'bg-surface-elevated border-brand ring-1 ring-brand/20 shadow-[0_4px_14px_rgba(27,71,93,0.08)]'
+                : 'bg-surface-elevated border-[#d8e3df] hover:border-[#b5cbc4] shadow-[0_3px_12px_rgba(15,45,59,0.045)]'
+            }`}
+          >
+            <div>
+              <div className="text-[25px] leading-tight font-medium text-heading tabular-nums">{s.value}</div>
+              <div className="text-[12.5px] text-body mt-1.5">{s.label}</div>
+            </div>
+            <Icon className="w-5 h-5 stroke-[1.6] text-heading/70 mt-0.5 shrink-0" />
+          </button>
+        )
+      })}
     </div>
   )
 }

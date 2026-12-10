@@ -1,0 +1,371 @@
+{
+  "spec": {
+    "section": "Kết quả kinh doanh giữa niên độ",
+    "workspace_id": "273b911a-d786-4ed9-b490-c6d3c2038256",
+    "company": "Công ty Cổ phần Đông Hải Bến Tre (DHC)",
+    "periods": [
+      "2025-6T",
+      "2026-6T"
+    ],
+    "note": "Đáp án từ fact_sheet golden set DHC: số RIÊNG công ty mẹ, BCTC 6T/2026 soát xét tr.9, tr.33.",
+    "fields": [
+      {
+        "code": "doanh_thu_thuan",
+        "name": "Doanh thu thuần về bán hàng và cung cấp dịch vụ",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, mã số 10",
+        "truth": {
+          "2025-6T": 1571376727977,
+          "2026-6T": 1833780142228
+        }
+      },
+      {
+        "code": "loi_nhuan_gop",
+        "name": "Lợi nhuận gộp về bán hàng và cung cấp dịch vụ",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, mã số 20",
+        "truth": {
+          "2025-6T": 219980482093,
+          "2026-6T": 445217984947
+        }
+      },
+      {
+        "code": "chi_phi_lai_vay",
+        "name": "Chi phí lãi vay",
+        "data_type": "tiền (đồng)",
+        "hint": "Báo cáo kết quả hoạt động kinh doanh, dòng 'Trong đó: Chi phí lãi vay' (mã số 23)",
+        "truth": {
+          "2025-6T": 14819292571,
+          "2026-6T": 26993410299
+        }
+      }
+    ],
+    "instruction": "Chỉ dùng báo cáo tài chính giữa niên độ 6 tháng (đã soát xét); kỳ này và kỳ cùng kỳ năm trước thường nằm trên cùng một bảng."
+  },
+  "prompt": "Hãy điều tra phần \"Kết quả kinh doanh giữa niên độ\" trong hồ sơ của Công ty Cổ phần Đông Hải Bến Tre (DHC).\nLấy đúng các chỉ tiêu dưới đây cho từng kỳ có trong báo cáo tài chính của hồ sơ, trong các kỳ: 2025-6T, 2026-6T.\nChỉ dùng báo cáo tài chính giữa niên độ 6 tháng (đã soát xét); kỳ này và kỳ cùng kỳ năm trước thường nằm trên cùng một bảng.\n\n- doanh_thu_thuan: Doanh thu thuần về bán hàng và cung cấp dịch vụ (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, mã số 10.\n- loi_nhuan_gop: Lợi nhuận gộp về bán hàng và cung cấp dịch vụ (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, mã số 20.\n- chi_phi_lai_vay: Chi phí lãi vay (tiền (đồng)). Gợi ý: Báo cáo kết quả hoạt động kinh doanh, dòng 'Trong đó: Chi phí lãi vay' (mã số 23).\n\nYêu cầu trình bày:\n- Viết 2-3 câu nhận xét xu hướng.\n- Cuối câu trả lời thêm MỘT bảng Markdown đúng 4 cột: | code | period | value | source |.\n- Mỗi dòng là một chỉ tiêu ở một kỳ. Cột code dùng đúng mã ở trên.\n- Cột period chỉ dùng một trong: 2025-6T, 2026-6T (2025-6T nghĩa là 6 tháng đầu năm 2025).\n- Cột value ghi đầy đủ chữ số, đơn vị đồng, dấu chấm phân cách nghìn (ví dụ 3.631.039.418.696). Không tìm thấy thì ghi null, không ước lượng.\n- Cột source ghi ký hiệu trích dẫn [n] của nguồn chứa đúng con số đó.",
+  "runs": [
+    {
+      "run_idx": 0,
+      "total_ms": 73069.35,
+      "thread_id": "643b41ea-f663-49ea-a4b3-5d664551b69a",
+      "turn_id": "ff7af713-3ada-41ea-8297-1b0f3b0c50c2",
+      "status": "COMPLETED",
+      "termination_reason": "GOAL_REACHED",
+      "iteration_steps": 3,
+      "final_answer": "Công ty Cổ phần Đông Hải Bến Tre (DHC) ghi nhận xu hướng tăng trưởng tích cực trong doanh thu thuần và lợi nhuận gộp giữa niên độ 2026 so với cùng kỳ 2025, tuy nhiên chi phí lãi vay tăng mạnh. Cụ thể:\n\n- **Doanh thu thuần** tăng 16,7% từ 1.571.376.727.977 (2025-6T) lên 1.833.780.142.228 (2026-6T) [1].\n- **Lợi nhuận gộp** tăng 102,8% nhờ doanh thu tăng và giá vốn hàng bán ổn định, đạt 445.217.984.947 (2026-6T) so với 219.980.482.093 (2025-6T) [1].\n- **Chi phí lãi vay** tăng 82,15% do mở rộng vay vốn, đạt 26.993.410.299 (2026-6T) so với 14.819.292.571 (2025-6T) [1].\n\n| code | period   | value                  | source      |\n|------|----------|------------------------|-------------|\n| 10   | 2025-6T  | 1.571.376.727.977      | [1]         |\n| 10   | 2026-6T  | 1.833.780.142.228      | [1]         |\n| 20   | 2025-6T  | 219.980.482.093        | [1]         |\n| 20   | 2026-6T  | 445.217.984.947        | [1]         |\n| 24   | 2025-6T  | 14.819.292.571         | [1]         |\n| 24   | 2026-6T  | 26.993.410.299         | [1]         |",
+      "sources": {
+        "1": {
+          "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+          "page": 9,
+          "quotes": [
+            "| 3. Doanh thu thuần về bán hàng (10 = 01 - 02) | 10 | 22.1 | 1.833.780.142.228 | 1.571.376.727.977 |"
+          ]
+        }
+      },
+      "table_rows": 6,
+      "unparsed_rows": 0,
+      "grading": {
+        "cells": [
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025-6T",
+            "truth": 1571376727977,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2026-6T",
+            "truth": 1833780142228,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2025-6T",
+            "truth": 219980482093,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2026-6T",
+            "truth": 445217984947,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025-6T",
+            "truth": 14819292571,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2026-6T",
+            "truth": 26993410299,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          }
+        ],
+        "extras_not_scored": [
+          {
+            "code": "10",
+            "period": "2025-6T",
+            "got": "1.571.376.727.977"
+          },
+          {
+            "code": "10",
+            "period": "2026-6T",
+            "got": "1.833.780.142.228"
+          },
+          {
+            "code": "20",
+            "period": "2025-6T",
+            "got": "219.980.482.093"
+          },
+          {
+            "code": "20",
+            "period": "2026-6T",
+            "got": "445.217.984.947"
+          },
+          {
+            "code": "24",
+            "period": "2025-6T",
+            "got": "14.819.292.571"
+          },
+          {
+            "code": "24",
+            "period": "2026-6T",
+            "got": "26.993.410.299"
+          }
+        ],
+        "unknown_codes": [
+          "10",
+          "20",
+          "24"
+        ]
+      }
+    },
+    {
+      "run_idx": 1,
+      "total_ms": 193271.29,
+      "error": "{\"type\": \"error\", \"message\": \"Mô hình AI tạm gián đoạn, vui lòng thử lại\"}",
+      "thread_id": "6fe3690b-8c33-40c2-8b55-d1d4127bed40",
+      "turn_id": null,
+      "status": null,
+      "termination_reason": null,
+      "iteration_steps": null,
+      "final_answer": "",
+      "sources": {},
+      "table_rows": 0,
+      "unparsed_rows": 0,
+      "grading": {
+        "cells": [
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025-6T",
+            "truth": 1571376727977,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2026-6T",
+            "truth": 1833780142228,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2025-6T",
+            "truth": 219980482093,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2026-6T",
+            "truth": 445217984947,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025-6T",
+            "truth": 14819292571,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2026-6T",
+            "truth": 26993410299,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          }
+        ],
+        "extras_not_scored": [],
+        "unknown_codes": []
+      }
+    },
+    {
+      "run_idx": 2,
+      "total_ms": 185319.59,
+      "thread_id": "c9e0a9f9-aaa6-4625-a32f-953105b4cf2d",
+      "turn_id": "6aeafff1-f6cb-4883-b1d6-7dcd603010c6",
+      "status": "COMPLETED",
+      "termination_reason": "GOAL_REACHED",
+      "iteration_steps": 3,
+      "final_answer": "Nhận xét xu hướng:\n- Doanh thu thuần tăng 16,7% từ 1.571.376.727.977 (2025-6T) lên 1.833.780.142.228 (2026-6T) [1].\n- Lợi nhuận gộp tăng mạnh 102,3% nhờ giá vốn hàng bán chỉ tăng 2,75% [1].\n- Chi phí lãi vay tăng 82,15% do mở rộng vay ngắn hạn và lãi suất tăng [1].\n\nBảng số liệu:\n| code | period   | value                  | source |\n|------|----------|------------------------|--------|\n| 10   | 2025-6T  | 1.571.376.727.977      | [1]    |\n| 10   | 2026-6T  | 1.833.780.142.228      | [1]    |\n| 20   | 2025-6T  | 219.980.482.093        | [1]    |\n| 20   | 2026-6T  | 445.217.984.947        | [1]    |\n| 24   | 2025-6T  | 14.819.292.571         | [1]    |\n| 24   | 2026-6T  | 26.993.410.299         | [1]    |",
+      "sources": {
+        "1": {
+          "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+          "page": 9,
+          "quotes": [
+            "| 3. Doanh thu thuần về bán hàng (10 = 01 - 02) | 10 | 22.1 | 1.833.780.142.228 | 1.571.376.727.977 |"
+          ]
+        },
+        "2": {
+          "doc_title": "Báo cáo tài chính riêng 6 tháng 2026 (soát xét) - DHC",
+          "page": 39,
+          "quotes": [
+            "Trong dó: Chi phi di vay | 26.993.410.299 | 14.819.292.571 | 12.174.117.728 | 82,15 |"
+          ]
+        }
+      },
+      "table_rows": 6,
+      "unparsed_rows": 0,
+      "grading": {
+        "cells": [
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2025-6T",
+            "truth": 1571376727977,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "doanh_thu_thuan",
+            "period": "2026-6T",
+            "truth": 1833780142228,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2025-6T",
+            "truth": 219980482093,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "loi_nhuan_gop",
+            "period": "2026-6T",
+            "truth": 445217984947,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2025-6T",
+            "truth": 14819292571,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          },
+          {
+            "code": "chi_phi_lai_vay",
+            "period": "2026-6T",
+            "truth": 26993410299,
+            "got": null,
+            "verdict": "thiếu",
+            "cited": false,
+            "source_contains_value": null
+          }
+        ],
+        "extras_not_scored": [
+          {
+            "code": "10",
+            "period": "2025-6T",
+            "got": "1.571.376.727.977"
+          },
+          {
+            "code": "10",
+            "period": "2026-6T",
+            "got": "1.833.780.142.228"
+          },
+          {
+            "code": "20",
+            "period": "2025-6T",
+            "got": "219.980.482.093"
+          },
+          {
+            "code": "20",
+            "period": "2026-6T",
+            "got": "445.217.984.947"
+          },
+          {
+            "code": "24",
+            "period": "2025-6T",
+            "got": "14.819.292.571"
+          },
+          {
+            "code": "24",
+            "period": "2026-6T",
+            "got": "26.993.410.299"
+          }
+        ],
+        "unknown_codes": [
+          "10",
+          "20",
+          "24"
+        ]
+      }
+    }
+  ],
+  "summary": {
+    "total_cells": 18,
+    "counts": {
+      "thiếu": 18
+    },
+    "correct_rate": 0.0,
+    "answered_with_citation": 0,
+    "source_checked": 0,
+    "source_contains_value": 0
+  }
+}

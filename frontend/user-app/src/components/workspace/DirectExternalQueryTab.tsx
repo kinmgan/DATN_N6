@@ -256,7 +256,7 @@ export function DirectExternalQueryTab({ workspaceId }: DirectExternalQueryTabPr
                   <button
                     type="button"
                     onClick={() => setShowCicRefreshConfirm(false)}
-                    className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100"
+                    className="rounded-lg border border-amber-300 bg-surface-elevated px-3 py-1.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-100"
                   >
                     Hủy
                   </button>

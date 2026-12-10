@@ -147,7 +147,7 @@ export function ChatPromptBox({
               }
               aria-label="Gửi câu hỏi"
               className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${canSend
-                ? 'bg-brand hover:bg-brand-hover text-brand-foreground cursor-pointer shadow-2xs'
+                ? 'bg-accent text-accent-foreground hover:bg-accent-hover cursor-pointer shadow-2xs'
                 : 'bg-platinum/80 text-muted cursor-not-allowed'
                 }`}
             >

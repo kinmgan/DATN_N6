@@ -3,6 +3,7 @@
  */
 
 import { KeyRound, Pencil, Trash2 } from 'lucide-react'
+import { Badge } from '@/components/ui/primitives'
 import type { UsersOut } from '@/services/usersService'
 
 interface Props {
@@ -25,57 +26,51 @@ function formatDate(iso: string) {
 
 export function UserTable({ users, offset = 0, onEdit, onResetPassword, onDelete }: Props) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-page">
-      <table className="w-full text-sm">
+    <div className="editorial-panel overflow-x-auto">
+      <table className="editorial-table text-left">
         <thead>
-          <tr className="bg-surface text-muted text-xs uppercase tracking-wider border-b border-line">
-            <th className="px-4 py-3 text-center w-16">STT</th>
-            <th className="px-4 py-3 text-left">Tên đăng nhập</th>
-            <th className="px-4 py-3 text-left">Email</th>
-            <th className="px-4 py-3 text-left">Vai trò</th>
-            <th className="px-4 py-3 text-left">Trạng thái</th>
-            <th className="px-4 py-3 text-left">Ngày tạo</th>
-            <th className="px-4 py-3 text-right">Thao tác</th>
+          <tr>
+            <th className="text-center w-14">STT</th>
+            <th>Tên đăng nhập</th>
+            <th>Email</th>
+            <th>Vai trò</th>
+            <th>Trạng thái</th>
+            <th>Ngày tạo</th>
+            <th className="text-right">Thao tác</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-line">
+        <tbody>
           {users.map((user, index) => {
             const stt = offset + index + 1
             return (
-              <tr
-                key={user.user_id}
-                className="bg-page hover:bg-surface transition-colors"
-              >
-                {/* STT */}
-                <td className="px-4 py-3 text-center text-muted font-medium">
+              <tr key={user.user_id}>
+                <td className="text-center text-muted tabular-nums">
                   {stt}
                 </td>
 
-                {/* Username */}
-                <td className="px-4 py-3 font-medium text-heading">
+                <td className="font-medium text-heading">
                   {user.username}
                 </td>
 
-                {/* Email */}
-                <td className="px-4 py-3 text-body">{user.email}</td>
+                <td className="text-body">{user.email}</td>
 
-                {/* Role */}
-                <td className="px-4 py-3 text-body">
+                <td className="text-[13px] text-body whitespace-nowrap">
                   {user.role === 'ADMIN' ? 'Quản trị viên' : 'Chuyên viên thẩm định'}
                 </td>
 
-                {/* Status */}
-                <td className="px-4 py-3 text-body">
-                  {user.is_active ? 'Hoạt động' : 'Vô hiệu'}
+                <td className="whitespace-nowrap">
+                  {user.is_active ? (
+                    <Badge variant="emerald">Hoạt động</Badge>
+                  ) : (
+                    <Badge variant="red">Vô hiệu</Badge>
+                  )}
                 </td>
 
-                {/* Created at */}
-                <td className="px-4 py-3 text-muted whitespace-nowrap">
+                <td className="text-xs text-muted whitespace-nowrap tabular-nums">
                   {formatDate(user.created_at)}
                 </td>
 
-                {/* Actions */}
-                <td className="px-4 py-3">
+                <td>
                   <div className="flex items-center justify-end gap-1">
                     <ActionBtn
                       title="Chỉnh sửa thông tin"

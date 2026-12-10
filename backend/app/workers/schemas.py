@@ -16,7 +16,7 @@ class TaskName(StrEnum):
     INGEST_DOCUMENT = "ingest_document"
     SYNC_DMS = "sync_dms"
     SYNC_LOS = "sync_los"
-    GENERATE_OVERVIEW = "generate_overview"
+    GENERATE_APPRAISAL = "generate_appraisal"
 
 
 class BaseJobPayload(BaseModel):
@@ -29,6 +29,10 @@ class BaseJobPayload(BaseModel):
     def build_job_id(self) -> str | None:
         """Mã job_id cố định giúp ARQ chống enqueue trùng khi job đang chờ/chạy."""
         return None
+
+    def should_replace_result(self) -> bool:
+        """Khi force=True, xóa `arq:result:<job_id>` cũ để ARQ cho phép chạy lại ngay mà vẫn giữ `job_id` cố định."""
+        return bool(getattr(self, "force", False))
 
     def to_transport_dict(self) -> dict[str, Any]:
         """Serialize sang dict thuần JSON-safe trước khi đưa qua Redis."""
@@ -44,8 +48,6 @@ class IngestDocumentPayload(BaseJobPayload):
     force: bool = False
 
     def build_job_id(self) -> str | None:
-        if self.force:
-            return None
         return f"ingest:{self.content_id}"
 
 
@@ -60,8 +62,6 @@ class SyncDmsPayload(BaseJobPayload):
     force: bool = False
 
     def build_job_id(self) -> str | None:
-        if self.force:
-            return None
         target = self.workspace_id or self.application_id or "all"
         return f"sync_dms:{target}"
 
@@ -81,21 +81,24 @@ class SyncLosPayload(BaseJobPayload):
 
 
 
-class GenerateOverviewPayload(BaseJobPayload):
-    """Gói tin sinh (hoặc sinh lại) các section Overview của một workspace.
+class GenerateAppraisalPayload(BaseJobPayload):
+    """Gói tin sinh (hoặc sinh lại) MỘT section của trang thẩm định.
 
-    `job_key`: khóa chống trùng. Sinh tự động khi READY dùng `"auto"` (ARQ giữ kết quả job nên không sinh lại
-    lần hai); sinh thủ công dùng khóa theo cụm thời gian ngắn để chặn bấm đúp nhưng vẫn cho cập nhật lại sau đó.
+    Mỗi section một job để không vượt `worker_job_timeout` và để việc nạp tài liệu chen được giữa các section.
+    `job_key`: khóa chống trùng, `"auto"` cho lần sinh tự động khi READY.
+    `requested_by` trống = hệ thống tự sinh; `hint` None = giữ chỉ dẫn cũ, "" = bỏ chỉ dẫn.
     """
 
-    task_name: ClassVar[TaskName] = TaskName.GENERATE_OVERVIEW
+    task_name: ClassVar[TaskName] = TaskName.GENERATE_APPRAISAL
 
     workspace_id: uuid.UUID
-    section_ids: list[uuid.UUID]
+    section_id: uuid.UUID
     user_id: uuid.UUID
+    requested_by: uuid.UUID | None = None
+    hint: str | None = None
     job_key: str | None = None
 
     def build_job_id(self) -> str | None:
         if self.job_key is None:
             return None
-        return f"overview:{self.workspace_id}:{self.job_key}"
+        return f"appraisal:{self.workspace_id}:{self.section_id}:{self.job_key}"

@@ -14,12 +14,12 @@ export function UserWorkspaceLayout() {
   }, [fetchWorkspaces])
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-page text-body">
+    <div className="flex h-screen w-full overflow-hidden app-bg text-body print:block print:h-auto print:overflow-visible">
       <WorkspaceSidebar />
 
-      <main className="relative flex-1 h-full overflow-y-auto">
+      <main className="relative flex-1 h-full overflow-y-auto print:h-auto print:overflow-visible">
         {!isSidebarOpen && (
-          <div className="sticky top-3 left-3 z-20 inline-block pl-3 pt-1">
+          <div className="sticky top-3 left-3 z-20 inline-block pl-3 pt-1 print:hidden">
             <button
               type="button"
               onClick={toggleSidebar}

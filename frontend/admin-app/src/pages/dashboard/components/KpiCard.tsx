@@ -1,6 +1,6 @@
 /**
- * KpiCard — Thẻ số liệu gọn: icon trái, số + nhãn phải.
- * Hỗ trợ skeleton loading state.
+ * KpiCard — Thẻ số liệu: chip icon ở góc trái, mũi tên nhỏ ở góc phải, số lớn rồi nhãn.
+ * Mọi thẻ dùng chung một họ màu (chỉ đổi tông chip) để dashboard không bị "sặc sỡ".
  */
 import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
@@ -11,50 +11,38 @@ interface KpiCardProps {
   value: number | null
   sublabel?: string
   linkTo?: string
-  colorClass: string   // e.g. "text-blue-600"
-  iconBg: string       // e.g. "bg-blue-100 text-blue-600"
+  chipClass?: string
   loading?: boolean
 }
 
-export function KpiCard({
-  icon: Icon,
-  label,
-  value,
-  sublabel,
-  linkTo,
-  colorClass,
-  iconBg,
-  loading = false,
-}: KpiCardProps) {
+export function KpiCard({ icon: Icon, label, value, linkTo, loading = false }: KpiCardProps) {
   const inner = (
-    <div className="bg-white border border-slate-200/80 shadow-sm rounded-xl px-4 py-3 flex items-center gap-3 hover:border-blue-300 hover:shadow-md transition h-full">
-      <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${iconBg}`}>
-        <Icon className="w-5 h-5" />
-      </div>
-
+    <div className="group bg-surface-elevated border border-[#d8e3df] shadow-[0_3px_14px_rgba(15,45,59,0.045)] rounded-2xl px-5 py-4 h-full flex items-start justify-between gap-3 hover:border-brand/50 hover:shadow-[0_5px_18px_rgba(15,45,59,0.07)] transition">
       {loading ? (
-        <div className="space-y-2 animate-pulse flex-1">
-          <div className="h-6 w-16 bg-slate-100 rounded" />
-          <div className="h-3 w-24 bg-slate-100 rounded" />
+        <div className="space-y-2 animate-pulse py-1">
+          <div className="h-7 w-16 bg-surface rounded" />
+          <div className="h-3.5 w-24 bg-surface rounded" />
         </div>
       ) : (
-        <div className="min-w-0">
-          <div className={`text-2xl leading-none font-bold font-heading ${colorClass.split(' ')[0]}`}>
-            {value !== null ? value.toLocaleString() : '—'}
+        <div>
+          <div className="text-[28px] leading-tight font-medium font-heading text-heading tabular-nums">
+            {value !== null ? value.toLocaleString('vi-VN') : '—'}
           </div>
-          <div className="text-sm font-medium text-heading mt-1 truncate">{label}</div>
-          {sublabel && <div className="text-[11px] text-muted truncate">{sublabel}</div>}
+          <div className="text-[13.5px] text-body mt-1.5 group-hover:text-heading transition-colors">
+            {label}
+          </div>
         </div>
       )}
+
+      <Icon className="w-6 h-6 stroke-[1.6] text-heading/70 group-hover:text-brand transition-colors mt-1 shrink-0" />
     </div>
   )
 
-  if (linkTo) {
-    return (
-      <Link to={linkTo} className="block h-full">
-        {inner}
-      </Link>
-    )
-  }
-  return inner
+  return linkTo ? (
+    <Link to={linkTo} className="block h-full">
+      {inner}
+    </Link>
+  ) : (
+    inner
+  )
 }

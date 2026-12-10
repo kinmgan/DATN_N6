@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { Download, Lock, RefreshCw } from 'lucide-react'
+import { Download, RefreshCw } from 'lucide-react'
 import type { AuditLogFilter, AuditLogItem, AuditLogListResponse } from '@shared/index'
 import { AdminLayout } from '@/components/layout/AdminLayout'
 import { AuditFilterBar } from '@/components/audit/AuditFilterBar'
@@ -181,37 +181,28 @@ export default function AuditLogsPage() {
 
   return (
     <AdminLayout>
-      <div className="max-w-7xl mx-auto space-y-3">
+      <div className="max-w-7xl mx-auto space-y-5">
 
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-3">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight font-heading text-heading">
-              Nhật ký Kiểm toán
-            </h1>
-            <span
-              title="Chỉ Admin mới có quyền truy cập trang này"
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-amber-50 text-amber-700 border-amber-200"
-            >
-              <Lock className="w-3 h-3" />
-              Admin only
-            </span>
-          </div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h1 className="text-[22px] font-semibold tracking-tight font-heading text-heading">
+            Nhật ký kiểm toán
+          </h1>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleRefresh}
               disabled={loading}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border border-line bg-page text-heading hover:bg-surface transition shadow-2xs disabled:opacity-50 cursor-pointer"
+              title="Làm mới"
+              className="inline-flex items-center justify-center px-3 py-2 rounded-full text-sm font-medium border border-line bg-surface-elevated text-heading hover:bg-surface transition shadow-2xs disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-brand' : 'text-muted'}`} />
-              Làm mới
             </button>
             <button
               type="button"
               onClick={() => setExportOpen(true)}
               disabled={loading}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-brand text-brand-foreground hover:bg-brand-hover transition shadow-2xs disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium bg-brand text-brand-foreground hover:bg-brand-hover transition shadow-2xs disabled:opacity-50 cursor-pointer"
             >
               <Download className="w-4 h-4" />
               Xuất Excel

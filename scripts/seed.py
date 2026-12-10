@@ -49,8 +49,14 @@ from app.modules.external_query.models import ExternalSourceSystem  # noqa: E402
 from app.modules.identity.models import User  # noqa: E402
 from app.modules.workspace.models import SourceDocument, Workspace, WorkspaceAssignment  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from seed_overview_template import seed_overview_template  # noqa: E402
+
+async def seed_appraisal_template() -> None:
+    from app.modules.appraisal.services.template_service import AppraisalTemplateService
+
+    async with session_scope() as session:
+        tpl, created = await AppraisalTemplateService(session).seed_default_template()
+    print(f"{'✓ Đã tạo' if created else '• Đã có'} template thẩm định mặc định: {tpl.name}")
+
 
 SYSTEMS = [
     ("DMS", "Hệ thống quản lý tài liệu (DMS)", "Kho tài liệu hồ sơ vay (Cloudflare R2)"),
@@ -201,7 +207,7 @@ async def main(demo: bool) -> None:
     try:
         await seed_base()
         await seed_applications_from_manifest(create_workspace=demo)
-        await seed_overview_template()
+        await seed_appraisal_template()
     finally:
         await dispose_engine()
 

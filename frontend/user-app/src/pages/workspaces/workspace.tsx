@@ -9,10 +9,10 @@ import {
   ArrowUpRight,
   Bookmark,
   Check,
+  ClipboardList,
   FileText,
   FolderOpen,
   Landmark,
-  LayoutDashboard,
   Loader2,
   MessageSquare,
   Pencil,
@@ -233,7 +233,7 @@ export default function WorkspaceDetailPage() {
           <button
             type="button"
             onClick={() => navigate('/workspaces')}
-            className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-surface-elevated border border-red-200 text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
           >
             Quay lại màn hình chính
           </button>
@@ -358,8 +358,8 @@ export default function WorkspaceDetailPage() {
   }
 
   return (
-    <div className="flex h-full overflow-hidden">
-    <div className="min-w-0 flex-1 overflow-y-auto px-4 sm:px-8 py-10 sm:py-14">
+    <div className="flex h-full overflow-hidden print:block print:h-auto print:overflow-visible">
+    <div className="min-w-0 flex-1 overflow-y-auto px-4 sm:px-8 py-10 sm:py-14 print:overflow-visible">
       <div className="max-w-3xl mx-auto space-y-7">
         {/* 1. Header Workspace */}
         <header className="flex flex-wrap items-center justify-between gap-3">
@@ -372,7 +372,7 @@ export default function WorkspaceDetailPage() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5 shrink-0">
             {statusBadge && (
               <span
                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusBadge.className}`}
@@ -381,11 +381,12 @@ export default function WorkspaceDetailPage() {
               </span>
             )}
             <Link
-              to={`/workspaces/${encodeURIComponent(workspaceId)}/overview`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-elevated px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface transition-colors"
+              to={`/workspaces/${encodeURIComponent(workspaceId)}/appraisal`}
+              className="inline-flex items-center gap-2 rounded-xl bg-brand px-3.5 py-2 text-xs sm:text-sm font-semibold text-brand-foreground shadow-xs hover:bg-brand-hover transition-colors"
             >
-              <LayoutDashboard className="w-3.5 h-3.5" />
-              Tổng quan
+              <ClipboardList className="w-4 h-4 text-accent shrink-0" />
+              <span>Mở báo cáo thẩm định</span>
+              <ArrowUpRight className="w-3.5 h-3.5 opacity-85 shrink-0" />
             </Link>
           </div>
         </header>
@@ -803,7 +804,7 @@ export default function WorkspaceDetailPage() {
         </div>
       </div>
 
-      {/* Modal sửa ghi chú đánh dấu ngay tại màn hình Workspace Overview */}
+      {/* Modal sửa ghi chú đánh dấu ngay tại màn hình Workspace */}
       <BookmarkModal
         isOpen={editingBookmarkTarget !== null}
         target={editingBookmarkTarget}

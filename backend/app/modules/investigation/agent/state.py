@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.core.enums import TerminationReason
+from app.infrastructure.llm_gateway.types import CallTiming
 
 
 @dataclass(slots=True)
@@ -73,6 +74,44 @@ class ParsedEvidence:
     citations: list[ParsedCitation] = field(default_factory=list)
 
 
+@dataclass(frozen=True, slots=True)
+class FieldSpec:
+    """Một ô cần trích xuất trong lượt sinh section (không phụ thuộc module `appraisal`).
+
+    `layout`: "SINGLE" (một giá trị), "PERIOD" (theo kỳ), "LIST" (theo dòng `row`).
+    """
+
+    code: str
+    name: str
+    layout: str
+    data_type: str
+    hint: str | None = None
+    options: tuple[str, ...] = ()
+
+
+@dataclass(slots=True)
+class ParsedFieldValue:
+    """Một ô do agent trả về sau khi parse. `evidence` là None nếu không có trích dẫn hợp lệ."""
+
+    code: str
+    period: str | None
+    row: int | None
+    raw_value: str
+    evidence: ParsedEvidence | None = None
+    raw_snippets: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class AgentBudget:
+    """Ngân sách riêng cho một lượt (mặc định lấy từ cấu hình chat nếu không truyền)."""
+
+    max_steps: int
+    max_tool_calls: int
+    timeout_s: float
+    max_output_tokens: int | None = None  # None = settings.llm_max_tokens
+    llm_step_timeout_s: float | None = None  # None = settings.agent_llm_step_timeout_seconds
+
+
 @dataclass
 class AgentState:
     run_id: uuid.UUID
@@ -88,10 +127,24 @@ class AgentState:
     external_records: dict[str, ExternalRecordMemoryItem] = field(default_factory=dict)
     calculations: list[CalculationMemoryItem] = field(default_factory=list)
     parsed_evidences: list[ParsedEvidence] = field(default_factory=list)
+    # Chỉ dùng khi sinh section (None = chat thường, không thay đổi hành vi)
+    allowed_fields: list[FieldSpec] | None = None
+    parsed_fields: list[ParsedFieldValue] = field(default_factory=list)
+    fields_invalid: bool = False
+    max_output_tokens: int | None = None
+    llm_step_timeout_s: float | None = None
     termination: TerminationReason | None = None
     final_answer: str = ""
     verification: dict[str, Any] | None = None  # Kết quả bước VERIFYING (chỉ quan sát)
     ttft_ms: float | None = None
+    # Số đo hiệu năng (trang Hiệu năng AI): mốc từng lần gọi LLM + tổng thời gian chạy tool. Không lưu checkpoint.
+    llm_timings: list[CallTiming] = field(default_factory=list)
+    tool_ms: float = 0.0
+    # Theo dõi context (không lưu checkpoint: nạp lại thì ước lượng từ số ký tự)
+    last_prompt_tokens: int = 0  # usage.prompt_tokens của lần gọi gần nhất
+    measured_messages: int = 0  # số message đã nằm trong lần gọi đó
+    peak_prompt_tokens: int = 0
+    context_trimmed_chunks: int = 0
     trace_id: str | None = None
     parent_observation_id: str | None = None
 

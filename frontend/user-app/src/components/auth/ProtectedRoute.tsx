@@ -14,7 +14,7 @@ export function ProtectedRoute() {
 
   if (!isInitialized) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
+      <div className="min-h-screen bg-surface-elevated flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin" />
           <p className="text-sm text-slate-500">Đang kiểm tra phiên đăng nhập...</p>
@@ -41,7 +41,7 @@ export function GuestRoute() {
 
   if (!isInitialized) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
+      <div className="min-h-screen bg-surface-elevated flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin" />
       </div>
     )

@@ -37,7 +37,8 @@ if [ "$DO_DB" -eq 1 ]; then
       -c "CREATE DATABASE \"$TARGET_DB\""
     dc exec -T postgres psql -U "$PGUSER" -d "$TARGET_DB" -c "CREATE EXTENSION IF NOT EXISTS vector"
   fi
-  dc exec -T postgres pg_restore -U "$PGUSER" -d "$TARGET_DB" --clean --if-exists --no-owner < "$SRC/postgres.dump"
+  dc exec -T postgres pg_restore -U "$PGUSER" -d "$TARGET_DB" --clean --if-exists --no-owner --no-privileges < "$SRC/postgres.dump"
+  echo ">> PROD: cấp lại quyền role ứng dụng (SEC-07): docker compose --env-file $ENV_FILE -f deploy/docker-compose.prod.yml run --rm migrate"
 fi
 
 if [ "$DO_MINIO" -eq 1 ]; then

@@ -74,6 +74,8 @@ export interface TurnOut {
   run_status?: RunStatus | null
   termination_reason?: TerminationReason | null
   iteration_steps?: number | null
+  /** Lượt điều tra bị dừng / lỗi / treo còn chạy tiếp được */
+  can_resume?: boolean
   bookmark?: BookmarkOut | null
   feedback?: FeedbackOut | null
 }

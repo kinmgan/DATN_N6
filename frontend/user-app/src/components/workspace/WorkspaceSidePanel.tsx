@@ -34,6 +34,7 @@ export function WorkspaceSidePanel({
   const [mode, setMode] = useState<'search' | 'viewer'>(target ? 'viewer' : 'search')
   const [activeTab, setActiveTab] = useState<SearchTab>('documents')
   const [viewerTarget, setViewerTarget] = useState<SidePanelTarget | null>(target)
+  const [sideBySide, setSideBySide] = useState(false)
 
   // Khi parent truyền target mới (bấm trích dẫn) → chuyển sang viewer
   const [prevTarget, setPrevTarget] = useState<SidePanelTarget | null>(target)
@@ -46,6 +47,7 @@ export function WorkspaceSidePanel({
   }
 
   const backToSearch = () => {
+    setSideBySide(false)
     if (onBackToSearch) {
       onBackToSearch()
     } else {
@@ -54,11 +56,14 @@ export function WorkspaceSidePanel({
   }
 
   const inViewer = mode === 'viewer' && viewerTarget !== null
+  const expanded = sideBySide && inViewer && viewerTarget.kind === 'DOCUMENT_CHUNK'
 
   return (
     <aside
       aria-label="Tra cứu nguồn"
-      className="flex h-full w-[480px] shrink-0 flex-col border-l border-line bg-surface-elevated xl:w-[600px]"
+      className={`print:hidden flex h-full shrink-0 flex-col border-l border-line bg-surface-elevated ${
+        expanded ? 'w-[min(1200px,92vw)] max-w-full' : 'w-[480px] xl:w-[600px]'
+      }`}
     >
       {/* Search mode luôn được mount (ẩn khi ở viewer) để giữ nguyên kết quả tìm kiếm */}
       <div className={inViewer ? 'hidden' : 'flex h-full min-h-0 flex-col'}>
@@ -122,6 +127,8 @@ export function WorkspaceSidePanel({
           highlightChunkId={viewerTarget.chunkId ?? null}
           highlightBoxes={viewerTarget.boundingBoxes ?? null}
           quoteSnippet={viewerTarget.quoteSnippet ?? null}
+          sideBySide={sideBySide}
+          onSideBySideChange={setSideBySide}
           onBackToSearch={backToSearch}
           onClose={onClose}
         />

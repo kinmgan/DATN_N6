@@ -36,92 +36,95 @@ function formatDate(d: string | null | undefined): string {
 
 export function KnowledgeDocumentTable({ items, onViewDetail, onEditCategory, onDelete }: Props) {
   return (
-    <div className="bg-surface border border-line rounded-xl overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-page border-b border-line text-xs font-semibold text-muted uppercase tracking-wider">
-            <tr>
-              <th className="px-4 py-3">Tài liệu</th>
-              <th className="px-4 py-3">Danh mục</th>
-              <th className="px-4 py-3">Phiên bản</th>
-              <th className="px-4 py-3">Hiệu lực</th>
-              <th className="px-4 py-3">Trạng thái</th>
-              <th className="px-4 py-3 text-right">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {items.map((doc) => {
-              const ver = doc.latest_version
-              const statusInfo = ver ? STATUS_BADGE[ver.content.status] : null
+    <div className="editorial-panel overflow-x-auto">
+      <table className="editorial-table text-left">
+        <thead>
+          <tr>
+            <th>Tên tài liệu</th>
+            <th>Danh mục</th>
+            <th>Phiên bản</th>
+            <th>Hiệu lực</th>
+            <th>Trạng thái</th>
+            <th className="text-right">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((doc) => {
+            const ver = doc.latest_version
+            const statusInfo = ver ? STATUS_BADGE[ver.content.status] : null
 
-              return (
-                <tr key={doc.doc_id} className="hover:bg-page/60 transition-colors">
-                  <td className="px-4 py-3.5 max-w-xs">
+            return (
+              <tr key={doc.doc_id}>
+                <td className="max-w-sm">
+                  <button
+                    type="button"
+                    onClick={() => onViewDetail(doc)}
+                    className="font-medium text-heading hover:text-brand text-left line-clamp-2 cursor-pointer transition-colors"
+                  >
+                    {ver?.title ?? '(Chưa có phiên bản)'}
+                  </button>
+                  {ver && (
+                    <div className="text-xs text-muted mt-1 tabular-nums">
+                      {formatFileType(ver.content.mime_type)} · {(ver.content.file_size_bytes / 1024).toFixed(1)} KB
+                      {ver.content.page_count ? ` · ${ver.content.page_count} trang` : ''}
+                    </div>
+                  )}
+                </td>
+                <td className="text-[13px] text-body">
+                  {doc.category_title}
+                </td>
+                <td className="text-body whitespace-nowrap tabular-nums">
+                  <span className="font-medium text-heading">{ver ? `v${ver.version_number}` : '—'}</span>
+                  {doc.version_count > 1 && (
+                    <span className="text-xs text-muted ml-1">({doc.version_count} bản)</span>
+                  )}
+                </td>
+                <td className="text-xs text-body whitespace-nowrap tabular-nums">
+                  <div>{formatDate(ver?.effective_date)}</div>
+                  {ver?.expiry_date && (
+                    <div className="text-muted mt-0.5">đến {formatDate(ver.expiry_date)}</div>
+                  )}
+                </td>
+                <td className="whitespace-nowrap">
+                  {statusInfo ? (
+                    <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td className="text-right whitespace-nowrap">
+                  <div className="inline-flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => onViewDetail(doc)}
-                      className="font-medium text-heading hover:text-brand text-left line-clamp-2 cursor-pointer"
+                      className="p-1.5 rounded-full text-muted hover:text-brand hover:bg-surface cursor-pointer transition-colors"
+                      title="Chi tiết & Phiên bản"
                     >
-                      {ver?.title ?? '(Chưa có phiên bản)'}
+                      <Eye className="w-4 h-4" />
                     </button>
-                    {ver && (
-                      <div className="text-xs text-muted mt-0.5">
-                        {formatFileType(ver.content.mime_type)} • {(ver.content.file_size_bytes / 1024).toFixed(1)} KB
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <Badge variant="zinc">{doc.category_title}</Badge>
-                  </td>
-                  <td className="px-4 py-3.5 text-body">
-                    {ver ? `v${ver.version_number}` : '—'}
-                    <span className="text-xs text-muted ml-1">({doc.version_count} bản)</span>
-                  </td>
-                  <td className="px-4 py-3.5 text-xs text-body whitespace-nowrap">
-                    <div>Từ: {formatDate(ver?.effective_date)}</div>
-                    <div className="text-muted">Đến: {formatDate(ver?.expiry_date)}</div>
-                  </td>
-                  <td className="px-4 py-3.5">
-                    {statusInfo ? (
-                      <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onViewDetail(doc)}
-                        className="p-1.5 rounded-md text-muted hover:text-brand hover:bg-surface cursor-pointer"
-                        title="Chi tiết & Phiên bản"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onEditCategory(doc)}
-                        className="p-1.5 rounded-md text-muted hover:text-heading hover:bg-surface cursor-pointer"
-                        title="Đổi danh mục"
-                      >
-                        <FolderEdit className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(doc)}
-                        className="p-1.5 rounded-md text-muted hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                        title="Xóa tài liệu"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+                    <button
+                      type="button"
+                      onClick={() => onEditCategory(doc)}
+                      className="p-1.5 rounded-full text-muted hover:text-heading hover:bg-surface cursor-pointer transition-colors"
+                      title="Đổi danh mục"
+                    >
+                      <FolderEdit className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDelete(doc)}
+                      className="p-1.5 rounded-full text-muted hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                      title="Xóa tài liệu"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
     </div>
   )
 }

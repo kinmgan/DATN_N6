@@ -49,7 +49,24 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me-in-prod"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+    # SEC-02: khoá tạm khi đăng nhập sai nhiều lần (đếm trên Redis)
+    login_throttle_enabled: bool = True
+    login_max_failures: int = 5  # theo (username, IP)
+    login_ip_max_failures: int = 20  # theo IP, mọi username
+    login_window_seconds: int = 900
+    login_lockout_seconds: int = 900
     pii_redaction_enabled: bool = True  # Che giấu PII/secrets trong logs và Langfuse traces
+
+    # ---- SSO Microsoft (Entra ID) -------------------------------------
+    # Đăng nhập bằng id_token Microsoft; vẫn cấp JWT nội bộ nên phân quyền/logout giữ nguyên.
+    # Không tự tạo tài khoản: chỉ user admin đã tạo sẵn (khớp email lần đầu, sau đó khớp tid+oid).
+    sso_microsoft_enabled: bool = False
+    ms_client_id: str = ""  # Application (client) ID của app đăng ký trên Entra; token phải có aud = giá trị này
+    # `tid` được phép, cách nhau dấu phẩy. Tài khoản Microsoft cá nhân dùng tid cố định
+    # 9188040d-6c67-4c5b-b112-36a304b66dad; tổ chức thì dùng Tenant ID của tổ chức đó.
+    ms_allowed_tenant_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    ms_authority_host: str = "https://login.microsoftonline.com"
+    ms_jwks_cache_seconds: int = 86400
 
     # ---- PostgreSQL (quan hệ + pgvector) -------------------------------
     database_url: str = "postgresql+asyncpg://credit:credit@localhost:5434/credit"
@@ -79,7 +96,12 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.2
     llm_top_p: float = 0.9
     llm_max_tokens: int = 2048
+    # Context window của mô hình (khớp --max-model-len của vLLM; Qwen3-14B gốc là 32768). 0 = không chặn
+    llm_context_window: int = 65536
     llm_enable_thinking: bool | None = None  # Qwen3/vLLM: chỉ gửi chat_template_kwargs khi khác None
+    # Đo TTFT / first text / last text: `chat()` chạy ở chế độ stream rồi gom lại (kết quả giữ nguyên).
+    # Tắt nếu nhà cung cấp không stream được kèm tools -> về đường gọi không stream, chỉ còn tổng thời gian.
+    llm_timing_enabled: bool = True
 
     # ---- Embedding (OpenAI-compatible; đầu ra PHẢI 1024 chiều khớp vector(1024))
     embedding_base_url: str = "https://openrouter.ai/api/v1"
@@ -93,6 +115,9 @@ class Settings(BaseSettings):
     langfuse_host: str = "http://localhost:3000"
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
+    # Địa chỉ Langfuse mà TRÌNH DUYỆT của admin truy cập được (langfuse_host có thể là địa chỉ nội bộ).
+    # Rỗng = không hiện link "Mở Langfuse" ở trang Hiệu năng AI.
+    langfuse_public_url: str = ""
 
     # ---- Nguồn ngoài (DMS / CIC / T24 / LOS) ---------------------------
     external_mode: ExternalMode = "mock"  # mặc định cho cả 4 hệ thống
@@ -110,6 +135,14 @@ class Settings(BaseSettings):
     external_retry_backoff_seconds: float = 0.5
     breaker_failure_threshold: int = 5
     breaker_reset_seconds: float = 30.0
+    # AI-04: hạn mức số lần gọi LIVE mỗi (workspace, hệ thống) trong ngày (giờ VN). 0 = không giới hạn.
+    # Đọc cache không tính. Lần lỗi/timeout đã gửi đi vẫn tính (đã tiêu tài nguyên / có thể bị tính phí).
+    external_daily_quota_cic: int = 5
+    external_daily_quota_t24: int = 20
+    external_max_concurrency: int = 4  # số request đồng thời tối đa tới 1 nguồn (mỗi process)
+    # AI-09: hệ thống có được TỰ gọi CIC khi chưa có snapshot (agent + kéo sẵn khi đồng bộ hồ sơ)? Để trống = có ở dev/test/eval, KHÔNG ở prod
+    # (chuyên viên phải xác nhận; CIC thật có phí và cần mục đích + sự đồng ý của khách hàng).
+    agent_cic_auto_fetch: bool | None = None
     seed_dir: Path = Field(
         default_factory=lambda: (
             Path("seed")
@@ -129,6 +162,12 @@ class Settings(BaseSettings):
     agent_max_steps: int = 6  # Tối đa 6 vòng suy luận LLM
     agent_max_tool_calls: int = 7  # Ngân sách tối đa 7 lần gọi tool trong 1 Run
     agent_timeout_seconds: float = 120.0
+    # Phần context chừa thêm (ngoài llm_max_tokens) vì số token chỉ là ước lượng
+    agent_context_reserve_tokens: int = 2048
+    # Trần cho MỘT lần gọi LLM trong loop (gồm cả retry của SDK); `agent_timeout_seconds` chỉ xét giữa các bước
+    agent_llm_step_timeout_seconds: float = 90.0
+    # AI-03: checkpoint trạng thái agent trên Redis để chạy tiếp; 0 = tắt
+    agent_checkpoint_ttl_seconds: int = 3600
 
     # ---- Intent Gate (Call 1 - Gatekeeper) -----------------------------
     enable_intent_gate: bool = True
@@ -147,6 +186,8 @@ class Settings(BaseSettings):
     ocr_render_dpi: int = 200  # DPI khi dựng ảnh trang PDF để OCR (200 DPI tối ưu tốc độ/chất lượng)
     ocr_max_image_side: int = 4000  # giới hạn cạnh ảnh (px) đủ cho trang A4
     ocr_min_confidence: float = 0.50  # bỏ dòng OCR có độ tin cậy thấp hơn
+    ocr_review_confidence_threshold: float = 0.80  # trang OCR điểm thấp hơn -> "Cần kiểm tra"
+    ocr_review_dropped_ratio: float = 0.10  # tỉ lệ dòng bị bỏ cao hơn -> "Cần kiểm tra"
     ocr_min_text_chars_per_page: int = 50  # trang PDF ít chữ hơn ngưỡng -> coi là scan, chạy OCR
     ocr_max_pages: int = 300
     ocr_detect_tables: bool = True
@@ -156,16 +197,24 @@ class Settings(BaseSettings):
     worker_job_timeout_seconds: int = 1800
     worker_enable_sync_cron: bool = False  # bật polling LOS/DMS
 
-    # ---- Overview (trang Tổng quan hồ sơ) ------------------------------
-    overview_max_concurrency: int = 1  # số section sinh song song trong 1 job (LLM local chậm)
-    overview_turn_stale_minutes: int = 15  # turn PROCESSING quá hạn coi là treo ("Lỗi, thử lại")
+    # ---- Trang thẩm định -----------------------------------------------
+    appraisal_max_steps: int = 12  # ngân sách riêng của lượt sinh section trang thẩm định
+    appraisal_max_tool_calls: int = 16
+    appraisal_timeout_seconds: float = 360.0
+    appraisal_max_tokens: int = 8192  # 20-40 ô kèm trích dẫn vượt xa llm_max_tokens của chat
+    appraisal_llm_step_timeout_seconds: float = 240.0  # sinh vài nghìn token vượt trần 90 giây của chat
+    appraisal_turn_stale_minutes: int = 15  # turn PROCESSING quá hạn coi là treo
 
-    @field_validator("cors_origins", mode="before")
+    @field_validator("cors_origins", "ms_allowed_tenant_ids", mode="before")
     @classmethod
     def _split_csv(cls, v):  # cho phép CORS_ORIGINS="a,b"
         if isinstance(v, str) and not v.strip().startswith("["):
             return [s.strip() for s in v.split(",") if s.strip()]
         return v
+
+    @property
+    def cic_auto_fetch_enabled(self) -> bool:
+        return self.env != "prod" if self.agent_cic_auto_fetch is None else self.agent_cic_auto_fetch
 
     @model_validator(mode="after")
     def _guard_prod(self) -> Settings:
@@ -181,6 +230,8 @@ class Settings(BaseSettings):
             errors.append("DATABASE_URL còn mật khẩu mặc định 'credit'")
         if self.debug:
             errors.append("DEBUG phải là false")
+        if self.sso_microsoft_enabled and (not self.ms_client_id or not self.ms_allowed_tenant_ids):
+            errors.append("SSO_MICROSOFT_ENABLED=true cần MS_CLIENT_ID và MS_ALLOWED_TENANT_IDS")
         if not self.cors_origins:
             errors.append("CORS_ORIGINS đang rỗng")
         for origin in self.cors_origins:

@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Database, FolderKanban, RefreshCw, Search, Upload } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Clock, Database, RefreshCw, Upload } from 'lucide-react'
 import { CategoryManagerModal } from '@/components/knowledge/CategoryManagerModal'
 import { DeleteKnowledgeModal } from '@/components/knowledge/DeleteKnowledgeModal'
 import { DocumentDetailModal } from '@/components/knowledge/DocumentDetailModal'
@@ -37,6 +37,7 @@ export default function KnowledgeOpsPage() {
   const [categories, setCategories] = useState<KnowledgeCategoryOut[]>([])
   const [documents, setDocuments] = useState<KnowledgeDocumentListItemOut[]>([])
   const [total, setTotal] = useState(0)
+  const [summary, setSummary] = useState({ total: 0, indexed: 0, processing: 0, failed: 0 })
   const [loading, setLoading] = useState(false)
   const [fetchError, setFetchError] = useState('')
   const [dialog, setDialog] = useState<DialogState>(null)
@@ -69,9 +70,30 @@ export default function KnowledgeOpsPage() {
     }
   }, [])
 
+  const fetchSummary = useCallback(async () => {
+    try {
+      const [allRes, indexedRes, pendingRes, extractedRes, failedRes] = await Promise.all([
+        knowledgeService.listDocuments({ limit: 1 }),
+        knowledgeService.listDocuments({ status: 'INDEXED', limit: 1 }),
+        knowledgeService.listDocuments({ status: 'PENDING', limit: 1 }),
+        knowledgeService.listDocuments({ status: 'TEXT_EXTRACTED', limit: 1 }),
+        knowledgeService.listDocuments({ status: 'FAILED', limit: 1 }),
+      ])
+      setSummary({
+        total: allRes.total,
+        indexed: indexedRes.total,
+        processing: pendingRes.total + extractedRes.total,
+        failed: failedRes.total,
+      })
+    } catch {
+      // Giữ số liệu cũ nếu lỗi mạng tạm thời
+    }
+  }, [])
+
   useEffect(() => {
     fetchCategories()
-  }, [fetchCategories])
+    fetchSummary()
+  }, [fetchCategories, fetchSummary])
 
   useEffect(() => {
     fetchDocuments(filters)
@@ -99,6 +121,7 @@ export default function KnowledgeOpsPage() {
 
   const refreshAll = () => {
     fetchCategories()
+    fetchSummary()
     fetchDocuments(filters)
   }
 
@@ -113,32 +136,22 @@ export default function KnowledgeOpsPage() {
   const totalPages = Math.max(1, Math.ceil(total / limit))
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Header gọn sạch, không icon đóng hộp hay dòng mô tả rập khuôn */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-surface border border-line text-brand">
-            <Database className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold font-heading text-heading leading-none">
-              Quản lý Kho tri thức
-            </h1>
-            <p className="text-sm text-muted mt-1">
-              Quản lý danh mục, tài liệu pháp lý, phiên bản hiệu lực và lập chỉ mục tìm kiếm
-            </p>
-          </div>
-        </div>
+        <h1 className="text-[22px] font-semibold font-heading text-heading tracking-tight">
+          Kho tri thức
+        </h1>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
-          <Button variant="outline" onClick={refreshAll} disabled={loading} title="Làm mới">
+          <Button variant="outline" onClick={refreshAll} disabled={loading} title="Làm mới" className="px-3">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </Button>
           <Button variant="outline" onClick={() => setDialog({ type: 'search' })}>
-            <Search className="w-4 h-4" /> Thử tìm kiếm
+            Thử tìm kiếm
           </Button>
           <Button variant="outline" onClick={() => setDialog({ type: 'categories' })}>
-            <FolderKanban className="w-4 h-4" /> Danh mục ({categories.length})
+            Danh mục ({categories.length})
           </Button>
           <Button onClick={() => setDialog({ type: 'upload' })}>
             <Upload className="w-4 h-4" /> Tải lên tài liệu
@@ -146,7 +159,78 @@ export default function KnowledgeOpsPage() {
         </div>
       </div>
 
-      {/* Bộ lọc */}
+      {/* Thẻ chỉ số mượn bố cục bản mẫu: Số lớn đặt trước · Nhãn gọn dưới · Icon nét mảnh không đóng hộp */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          {
+            label: 'Tổng tài liệu',
+            value: summary.total,
+            icon: Database,
+            active: !filters.status,
+            onClick: () => setFilters({ ...filters, status: '', offset: 0 }),
+          },
+          {
+            label: 'Sẵn sàng tra cứu',
+            value: summary.indexed,
+            icon: CheckCircle2,
+            active: filters.status === 'INDEXED',
+            onClick: () =>
+              setFilters({
+                ...filters,
+                status: filters.status === 'INDEXED' ? '' : 'INDEXED',
+                offset: 0,
+              }),
+          },
+          {
+            label: 'Đang xử lý',
+            value: summary.processing,
+            icon: Clock,
+            active: filters.status === 'PENDING' || filters.status === 'TEXT_EXTRACTED',
+            onClick: () =>
+              setFilters({
+                ...filters,
+                status: filters.status === 'PENDING' ? '' : 'PENDING',
+                offset: 0,
+              }),
+          },
+          {
+            label: 'Lỗi xử lý',
+            value: summary.failed,
+            icon: AlertTriangle,
+            active: filters.status === 'FAILED',
+            onClick: () =>
+              setFilters({
+                ...filters,
+                status: filters.status === 'FAILED' ? '' : 'FAILED',
+                offset: 0,
+              }),
+          },
+        ].map((card) => {
+          const Icon = card.icon
+          return (
+            <button
+              key={card.label}
+              type="button"
+              onClick={card.onClick}
+              className={`text-left rounded-2xl px-5 py-4 border transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                card.active
+                  ? 'bg-surface-elevated border-brand ring-1 ring-brand/20 shadow-[0_4px_14px_rgba(27,71,93,0.08)]'
+                  : 'bg-surface-elevated border-[#d8e3df] hover:border-[#b5cbc4] shadow-[0_3px_12px_rgba(15,45,59,0.045)]'
+              }`}
+            >
+              <div>
+                <div className="text-[26px] leading-tight font-medium text-heading tabular-nums">
+                  {card.value}
+                </div>
+                <div className="text-[13px] text-body mt-1.5">{card.label}</div>
+              </div>
+              <Icon className="w-5 h-5 stroke-[1.6] text-heading/70 mt-1 shrink-0" />
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Bộ lọc dạng pill thoáng */}
       <KnowledgeFilterBar filters={filters} categories={categories} onChange={setFilters} />
 
       {fetchError && <ErrorAlert message={fetchError} />}
@@ -157,7 +241,7 @@ export default function KnowledgeOpsPage() {
           <Spinner />
         </div>
       ) : documents.length === 0 ? (
-        <div className="bg-surface border border-line rounded-xl">
+        <div className="bg-surface-elevated border border-line rounded-xl shadow-2xs">
           <EmptyState message="Chưa có tài liệu tri thức nào phù hợp với bộ lọc." />
         </div>
       ) : (

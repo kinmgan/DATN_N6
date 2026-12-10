@@ -102,6 +102,33 @@ class ExternalQueryRecordRepository(BaseRepository[ExternalQueryRecord]):
         row = await self.session.scalar(stmt)
         return row if isinstance(row, ExternalQueryRecord) else None
 
+    async def lock_and_count_calls_since(
+        self, *, workspace_id: uuid.UUID, system_code: str, since: datetime
+    ) -> int:
+        """Khoá (workspace, nguồn) tới hết transaction rồi đếm số lần đã gọi live từ `since`.
+
+        Advisory lock chống 2 request cùng đọc "còn hạn mức" rồi cùng gọi. Mỗi dòng trong bảng là một lần
+        gọi live (đọc cache không ghi dòng); dòng `not_sent` (circuit breaker chặn) không tính.
+        """
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(func.hashtext(f"extq:{workspace_id}:{system_code}")))
+        )
+        stmt = (
+            select(func.count())
+            .select_from(ExternalQueryRecord)
+            .join(
+                ExternalSourceSystem,
+                ExternalSourceSystem.external_source_system_id == ExternalQueryRecord.external_source_system_id,
+            )
+            .where(
+                ExternalSourceSystem.system_code == system_code.upper(),
+                ExternalQueryRecord.workspace_id == workspace_id,
+                ExternalQueryRecord.queried_at >= since,
+                ExternalQueryRecord.response_result["not_sent"].astext.is_distinct_from("true"),
+            )
+        )
+        return int(await self.session.scalar(stmt) or 0)
+
     async def update(self, *a, **k):  # type: ignore[override]
         raise NotImplementedError("external_query_records là append-only")
 

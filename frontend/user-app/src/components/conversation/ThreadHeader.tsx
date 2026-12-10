@@ -2,13 +2,10 @@ import type { ThreadDetailOut } from '@shared/index'
 import {
   ArrowLeft,
   Check,
-  Clock,
-  FolderOpen,
   Loader2,
   Pencil,
   Search,
   X,
-  LayoutDashboard,
 } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -22,8 +19,6 @@ export interface ThreadHeaderProps {
   onRenameThread?: (newTitle: string) => Promise<void> | void
   isSidePanelOpen?: boolean
   onToggleSidePanel?: () => void
-  isOverviewOpen?: boolean
-  onToggleOverview?: () => void
 }
 
 function formatDateTime(isoDate?: string | null): string {
@@ -34,7 +29,7 @@ function formatDateTime(isoDate?: string | null): string {
   const minutes = String(date.getMinutes()).padStart(2, '0')
   const day = date.getDate()
   const month = date.getMonth() + 1
-  return `${hours}:${minutes} · ${day} thg ${month}`
+  return `${hours}:${minutes}, ${day} thg ${month}`
 }
 
 export function ThreadHeader({
@@ -45,8 +40,6 @@ export function ThreadHeader({
   onRenameThread,
   isSidePanelOpen = false,
   onToggleSidePanel,
-  isOverviewOpen = false,
-  onToggleOverview,
 }: ThreadHeaderProps) {
   const navigate = useNavigate()
   const isSidebarOpen = useWorkspaceStore((state) => state.isSidebarOpen)
@@ -114,7 +107,7 @@ export function ThreadHeader({
 
   return (
     <header
-      className={`shrink-0 h-16 border-b border-line/80 bg-surface-elevated/95 backdrop-blur-xs flex items-center justify-between gap-4 transition-all ${
+      className={`shrink-0 h-16 theme-sage bg-sage/45 flex items-center justify-between gap-4 transition-all ${
         isSidebarOpen ? 'px-4 sm:px-6' : 'pl-14 pr-4 sm:pl-16 sm:pr-6'
       }`}
     >
@@ -202,47 +195,20 @@ export function ThreadHeader({
             )}
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-muted truncate">
-            {workspaceTitle && (
-              <span className="inline-flex items-center gap-1 truncate max-w-[200px] sm:max-w-xs">
-                <FolderOpen className="w-3 h-3 text-accent shrink-0" />
-                <span className="truncate">{workspaceTitle}</span>
-              </span>
-            )}
-            {workspaceTitle && updatedTime && <span aria-hidden="true">·</span>}
-            {updatedTime && (
-              <span className="inline-flex items-center gap-1 shrink-0">
-                <Clock className="w-3 h-3 shrink-0" />
-                <span>Cập nhật {updatedTime}</span>
-              </span>
-            )}
-          </div>
+          <p className="text-xs text-muted truncate">
+            {[workspaceTitle, updatedTime].filter(Boolean).join(', ')}
+          </p>
         </div>
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {onToggleOverview && (
-          <button
-            type="button"
-            onClick={onToggleOverview}
-            aria-pressed={isOverviewOpen}
-            title="Tổng quan hồ sơ"
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
-              isOverviewOpen
-                ? 'bg-brand text-brand-foreground border-brand shadow-2xs'
-                : 'bg-surface-elevated text-heading border-line hover:bg-surface hover:border-silver shadow-2xs'
-            }`}
-          >
-            <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-            <span>Tổng quan</span>
-          </button>
-        )}
         {onToggleSidePanel && (
           <button
             type="button"
             onClick={onToggleSidePanel}
             aria-pressed={isSidePanelOpen}
             title="Tra cứu nguồn (Ctrl+K)"
+            aria-label="Tra cứu nguồn"
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
               isSidePanelOpen
                 ? 'bg-brand text-brand-foreground border-brand shadow-2xs'
@@ -250,16 +216,7 @@ export function ThreadHeader({
             }`}
           >
             <Search className="w-3.5 h-3.5 shrink-0" />
-            <span>Tra cứu nguồn</span>
-            <kbd
-              className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-sans font-medium border ${
-                isSidePanelOpen
-                  ? 'bg-white/15 border-white/25 text-brand-foreground'
-                  : 'bg-surface border-line/80 text-muted'
-              }`}
-            >
-              Ctrl K
-            </kbd>
+            <span className="hidden sm:inline">Tra cứu nguồn</span>
           </button>
         )}
       </div>

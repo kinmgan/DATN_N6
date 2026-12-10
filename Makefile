@@ -3,7 +3,7 @@ SHELL := /bin/bash
 
 COMPOSE     := docker compose --env-file backend/.env -f deploy/docker-compose.yml
 COMPOSE_DEV := $(COMPOSE) -f deploy/docker-compose.dev.yml
-PY          ?= $(shell if [ -x .venv/Scripts/python.exe ]; then echo "$(CURDIR)/.venv/Scripts/python.exe"; elif [ -x .venv/bin/python ]; then echo "$(CURDIR)/.venv/bin/python"; else echo python; fi)
+PY          ?= $(shell if [ -x backend/.venv/Scripts/python.exe ]; then echo "$(CURDIR)/backend/.venv/Scripts/python.exe"; elif [ -x backend/.venv/bin/python ]; then echo "$(CURDIR)/backend/.venv/bin/python"; elif [ -x .venv/Scripts/python.exe ]; then echo "$(CURDIR)/.venv/Scripts/python.exe"; elif [ -x .venv/bin/python ]; then echo "$(CURDIR)/.venv/bin/python"; else echo python; fi)
 BACKEND     := cd backend &&
 
 help: ## Liệt kê lệnh

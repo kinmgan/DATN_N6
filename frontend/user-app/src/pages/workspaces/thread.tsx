@@ -12,7 +12,6 @@ import {
 } from '@/components/conversation/FeedbackModal'
 import { ThreadHeader } from '@/components/conversation/ThreadHeader'
 import { TurnMessageList } from '@/components/conversation/TurnMessageList'
-import { OverviewSidePanel } from '@/components/overview/OverviewSidePanel'
 import { citationToSidePanelTarget } from '@/components/investigation/citationUtils'
 import { ChatPromptBox } from '@/components/workspace/ChatPromptBox'
 import {
@@ -53,6 +52,7 @@ export default function ThreadDetailPage() {
     loadThread,
     renameThread,
     sendMessage,
+    resumeTurn,
     cancelActiveTurn,
     saveTurnBookmark,
     removeTurnBookmark,
@@ -72,16 +72,12 @@ export default function ThreadDetailPage() {
     isOpen: boolean
     target: SidePanelTarget | null
   }>({ isOpen: false, target: null })
-  // Khung Tổng quan và khung Tra cứu nguồn dùng chung vị trí bên phải: chỉ mở một khung tại một thời điểm
-  const [isOverviewOpen, setIsOverviewOpen] = useState(false)
-  const [promptPrefill, setPromptPrefill] = useState<{ id: number; text: string } | null>(null)
 
   // Phím tắt Ctrl+K / Cmd+K: bật/tắt Split Side Panel (chế độ tra cứu)
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        setIsOverviewOpen(false)
         setSidePanelState((s) => ({ isOpen: !s.isOpen, target: null }))
       }
     }
@@ -132,10 +128,32 @@ export default function ThreadDetailPage() {
     return () => window.clearTimeout(timer)
   }, [targetTurnIdFromQuery, activeThread])
 
+  // Lượt AI chạy nền ở backend: khi quay lại trang mà lượt còn PROCESSING (không còn stream SSE),
+  // thăm dò định kỳ cho tới khi xong. Dừng sau 10 phút để không lặp vô hạn với lượt mồ côi.
+  const hasProcessingTurn =
+    activeThread?.turns.some(
+      (turn) => turn.status === 'PROCESSING' || turn.status === 'RECEIVED',
+    ) ?? false
+  useEffect(() => {
+    if (!workspaceId || !threadId || !hasProcessingTurn || isSendingTurn) return
+    const startedAt = Date.now()
+    const timer = window.setInterval(() => {
+      if (Date.now() - startedAt > 10 * 60 * 1000) {
+        window.clearInterval(timer)
+        return
+      }
+      void loadThread(workspaceId, threadId).catch(() => {
+        // Lỗi tạm thời: thử lại ở lần thăm dò sau
+      })
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [workspaceId, threadId, hasProcessingTurn, isSendingTurn, loadThread])
+
   const isMountedRef = useRef(false)
 
   // Dọn dẹp trạng thái Thread hiện tại khi thực sự rời khỏi màn hình hội thoại
-  // (Tránh việc React StrictMode chạy mount -> cleanup -> remount làm abort luồng SSE vừa tạo)
+  // (Tránh việc React StrictMode chạy mount -> cleanup -> remount làm abort luồng SSE vừa tạo).
+  // Abort ở đây chỉ đóng kết nối SSE; backend vẫn chạy tiếp lượt AI ở task nền.
   useEffect(() => {
     isMountedRef.current = true
     return () => {
@@ -180,27 +198,20 @@ export default function ThreadDetailPage() {
       setActionError('Không thể mở nguồn trích dẫn này (thiếu thông tin tài liệu hoặc bản ghi).')
       return
     }
-    setIsOverviewOpen(false)
     setSidePanelState({ isOpen: true, target })
-  }
-
-  function handleAskAboutOverviewSelection(sel: { text: string; source: string }) {
-    const quote = sel.text.length > 1000 ? `${sel.text.slice(0, 1000).trimEnd()}…` : sel.text
-    const header = sel.source
-      ? `Về đoạn sau trong mục "${sel.source}" của trang Tổng quan:`
-      : 'Về đoạn sau trong trang Tổng quan:'
-    setPromptPrefill((prev) => ({
-      id: (prev?.id ?? 0) + 1,
-      text: `${header}
-"${quote}"
-
-Câu hỏi: `,
-    }))
   }
 
   function handleCancelTurn() {
     if (!workspaceId || !threadId) return
     void cancelActiveTurn(workspaceId, threadId)
+  }
+
+  function handleResumeTurn(turn: TurnOut) {
+    if (!workspaceId || !threadId) return
+    setActionError(null)
+    void resumeTurn(workspaceId, threadId, turn.turn_id).catch(() => {
+      // Lý do đã được lưu vào sendTurnError trong store
+    })
   }
 
   async function handleRenameThread(newTitle: string) {
@@ -306,7 +317,7 @@ Câu hỏi: `,
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden bg-page">
+    <div className="h-full flex flex-col overflow-hidden print:block print:h-auto print:overflow-visible">
       {/* Tầng 1: Header cố định phía trên */}
       <ThreadHeader
         workspaceId={workspaceId}
@@ -316,21 +327,15 @@ Câu hỏi: `,
         onRenameThread={handleRenameThread}
         isSidePanelOpen={sidePanelState.isOpen}
         onToggleSidePanel={() => {
-          setIsOverviewOpen(false)
           setSidePanelState((s) => ({ isOpen: !s.isOpen, target: null }))
-        }}
-        isOverviewOpen={isOverviewOpen}
-        onToggleOverview={() => {
-          setSidePanelState({ isOpen: false, target: null })
-          setIsOverviewOpen((open) => !open)
         }}
       />
 
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex min-h-0 overflow-hidden print:block print:overflow-visible">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden print:block print:overflow-visible">
 
       {/* Tầng 2: Vùng danh sách tin nhắn cuộn độc lập */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-8 pt-7 pb-10">
+      <div className="flex-1 overflow-y-auto px-4 sm:px-8 pt-7 pb-10 print:overflow-visible">
         <div className="max-w-[820px] mx-auto">
           {isLoadingThread && !activeThread ? (
             <div className="py-20 flex flex-col items-center justify-center gap-3 text-sm text-muted">
@@ -349,7 +354,7 @@ Câu hỏi: `,
                   onClick={() => {
                     void loadThread(workspaceId, threadId).catch(() => {})
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-surface-elevated border border-red-200 text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Thử lại</span>
@@ -376,6 +381,7 @@ Câu hỏi: `,
               activeToolName={activeToolName}
               stepsLog={stepsLog}
               onCancelTurn={handleCancelTurn}
+              onResumeTurn={handleResumeTurn}
               onOpenBookmarkModal={handleOpenBookmarkModal}
               onToggleThumbsUp={handleToggleThumbsUp}
               onOpenFeedbackModal={handleOpenFeedbackModal}
@@ -389,7 +395,7 @@ Câu hỏi: `,
       </div>
 
       {/* Tầng 3: Thanh nhập câu hỏi nổi (Floating Composer) */}
-      <div className="shrink-0 bg-gradient-to-t from-page via-page/95 to-transparent px-4 sm:px-8 pt-2 pb-5">
+      <div className="print:hidden shrink-0 px-4 sm:px-8 pt-2 pb-5">
         <div className="max-w-[820px] mx-auto space-y-2.5">
           {(sendTurnError || actionError) && (
             <div
@@ -418,7 +424,6 @@ Câu hỏi: `,
             placeholder="Nhập câu hỏi thẩm định tiếp theo..."
             autoFocus
             focusTrigger={threadId}
-            prefill={promptPrefill}
             isSubmitting={isSendingTurn}
             statusText={statusMessage}
             disabled={Boolean(threadError && !activeThread)}
@@ -429,14 +434,6 @@ Câu hỏi: `,
       </div>
 
       </div>
-
-      {isOverviewOpen && (
-        <OverviewSidePanel
-          workspaceId={workspaceId}
-          onClose={() => setIsOverviewOpen(false)}
-          onAskAboutSelection={handleAskAboutOverviewSelection}
-        />
-      )}
 
       {sidePanelState.isOpen && (
         <WorkspaceSidePanel

@@ -29,8 +29,10 @@ from app.modules.investigation.agent.quote_utils import repair_quote_snippet
 from app.modules.investigation.agent.state import (
     ChunkMemoryItem,
     ExternalRecordMemoryItem,
+    FieldSpec,
     ParsedCitation,
     ParsedEvidence,
+    ParsedFieldValue,
 )
 
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL | re.IGNORECASE)
@@ -76,12 +78,24 @@ class EvidenceItemSchema(BaseModel):
     citations: list[CitationItemSchema] = Field(default_factory=list)
 
 
+class FieldItemSchema(BaseModel):
+    """Một ô do LLM trả về trong `fields`. Kiểu lỏng: LLM hay ghi số thay vì chuỗi, không để lỗi kiểu làm hỏng cả JSON."""
+
+    code: str = ""
+    period: str | int | None = None
+    row: int | str | None = None
+    value: bool | str | int | float | None = None
+    citations: list[CitationItemSchema] = Field(default_factory=list)
+
+
 class AgentFinalOutputSchema(BaseModel):
     """Schema Pydantic cho JSON kết luận cuối cùng của Agent."""
 
     final_answer: str
     insufficient_evidence: bool = False
     evidences: list[EvidenceItemSchema] = Field(default_factory=list)
+    # Từng phần tử được validate riêng bằng FieldItemSchema, một ô sai không làm hỏng cả lượt
+    fields: list[Any] = Field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -93,6 +107,108 @@ class ParsedAgentOutput:
     evidences: list[ParsedEvidence] = field(default_factory=list)
     is_valid_json: bool = False
     dropped_citation_ids: list[str] = field(default_factory=list)
+    fields: list[ParsedFieldValue] = field(default_factory=list)
+    # True khi đang sinh section (allowed_fields khác None) mà JSON thiếu `fields` hoặc hỏng
+    fields_invalid: bool = False
+
+
+_PERIOD_RE = re.compile(r"^\d{4}(-6T|-Q[1-4])?$")
+
+
+def _select_field_items(
+    raw_items: list[Any],
+    allowed_fields: list[FieldSpec],
+) -> list[tuple[FieldItemSchema, FieldSpec, str | None, int | None]]:
+    """Lọc các ô hợp lệ: đúng mã trong `allowed_fields`, kỳ đúng định dạng, có dòng nếu là LIST.
+
+    Ô trùng (cùng mã, kỳ, dòng) chỉ giữ lần đầu. Ô bị loại được bỏ im lặng (không đoán lại từ văn bản).
+    """
+    specs = {spec.code.strip().lower(): spec for spec in allowed_fields}
+    selected: list[tuple[FieldItemSchema, FieldSpec, str | None, int | None]] = []
+    seen: set[tuple[str, str | None, int | None]] = set()
+
+    for raw in raw_items:
+        try:
+            item = FieldItemSchema.model_validate(raw)
+        except ValidationError:
+            continue
+
+        spec = specs.get(item.code.strip().lower())
+        if spec is None:
+            continue
+
+        period = None if item.period is None else str(item.period).strip() or None
+        row: int | None = None
+        if item.row is not None and str(item.row).strip() != "":
+            try:
+                row = int(str(item.row).strip())
+            except ValueError:
+                row = None
+
+        if spec.layout == "SINGLE":
+            period, row = None, None
+        elif spec.layout == "PERIOD":
+            if period is None or not _PERIOD_RE.match(period):
+                continue
+            row = None
+        elif spec.layout == "LIST":
+            if row is None or row < 0:
+                continue
+            if period is not None and not _PERIOD_RE.match(period):
+                continue
+        else:
+            continue
+
+        key = (spec.code, period, row)
+        if key in seen:
+            continue
+        seen.add(key)
+        selected.append((item, spec, period, row))
+
+    return selected
+
+
+def _ground_field_values(
+    selected: list[tuple[FieldItemSchema, FieldSpec, str | None, int | None]],
+    chunk_lookup: dict[str, ChunkMemoryItem],
+    record_lookup: dict[str, ExternalRecordMemoryItem],
+) -> list[ParsedFieldValue]:
+    """Mỗi ô thành một `ParsedEvidence` (qua đúng `_filter_and_ground_evidences`).
+
+    Ô không có trích dẫn hợp lệ vẫn được giữ, `evidence` = None. Snippet gốc của LLM được giữ
+    cạnh bản đã sửa để chuẩn hóa/kiểm khớp ở bước sau.
+    """
+    values: list[ParsedFieldValue] = []
+    for item, spec, period, row in selected:
+        if item.value is None:
+            raw_value = ""
+        elif isinstance(item.value, bool):
+            raw_value = "true" if item.value else "false"
+        else:
+            raw_value = str(item.value).strip()
+        location = spec.name
+        if row is not None:
+            location += f" (dòng {row})"
+        if period is not None:
+            location += f" {period}"
+        evidence_schema = EvidenceItemSchema(
+            extracted_content=f"{location}: {raw_value}",
+            citations=item.citations,
+        )
+        grounded, _dropped = _filter_and_ground_evidences(
+            [evidence_schema], chunk_lookup, record_lookup
+        )
+        values.append(
+            ParsedFieldValue(
+                code=spec.code,
+                period=period,
+                row=row,
+                raw_value=raw_value,
+                evidence=grounded[0] if grounded else None,
+                raw_snippets=[(c.quote_snippet or "").strip() for c in item.citations],
+            )
+        )
+    return values
 
 
 def strip_thinking_tags(raw_text: str) -> str:
@@ -485,6 +601,7 @@ def parse_agent_final_output(
     raw_text: str,
     working_memory: dict[str, ChunkMemoryItem] | None = None,
     external_records: dict[str, ExternalRecordMemoryItem] | None = None,
+    allowed_fields: list[FieldSpec] | None = None,
 ) -> ParsedAgentOutput:
     """Phân tích phản hồi cuối cùng của Agent và thực thi Guardrail chống bịa nguồn trích dẫn đa hình.
 
@@ -492,10 +609,12 @@ def parse_agent_final_output(
         raw_text: Chuỗi phản hồi thô từ LLM ở bước kết luận cuối cùng.
         working_memory: Tập các `ChunkMemoryItem` thu thập được từ `search_documents` trong phiên.
         external_records: Tập các `ExternalRecordMemoryItem` thu thập được từ `query_cic` / `query_t24` trong phiên.
+        allowed_fields: Danh sách ô được phép trả về `fields` (chỉ khi sinh section). `None` = chat, bỏ qua `fields`.
 
     Returns:
         `ParsedAgentOutput` chứa `final_answer` sạch, cờ `insufficient_evidence`,
         danh sách `evidences` đã đối chiếu `working_memory` & `external_records`, và cờ `is_valid_json`.
+        Khi có `allowed_fields`: thêm `fields` và `fields_invalid`.
     """
     memory = working_memory or {}
     ext_memory = external_records or {}
@@ -529,12 +648,26 @@ def parse_agent_final_output(
 
             final_answer = _normalize_inline_citations(final_answer, grounded_evidences)
 
+            field_values: list[ParsedFieldValue] = []
+            fields_invalid = False
+            if allowed_fields is not None:
+                if "fields" not in extracted_dict:
+                    fields_invalid = True
+                else:
+                    field_values = _ground_field_values(
+                        _select_field_items(schema.fields, allowed_fields),
+                        chunk_lookup,
+                        record_lookup,
+                    )
+
             return ParsedAgentOutput(
                 final_answer=final_answer,
                 insufficient_evidence=bool(schema.insufficient_evidence),
                 evidences=grounded_evidences,
                 is_valid_json=True,
                 dropped_citation_ids=dropped_ids,
+                fields=field_values,
+                fields_invalid=fields_invalid,
             )
         except ValidationError:
             pass
@@ -556,4 +689,6 @@ def parse_agent_final_output(
         evidences=fallback_evidences,
         is_valid_json=False,
         dropped_citation_ids=[],
+        fields=[],
+        fields_invalid=allowed_fields is not None,
     )

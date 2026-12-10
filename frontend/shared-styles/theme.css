@@ -1,0 +1,115 @@
+/* ============================================================================
+ * Design tokens dùng chung cho user-app và admin-app.
+ * Nền dùng tông kem rất nhạt (tint của #EEE5C2) cho sạch; #EEE5C2 gốc là --color-cream.
+ * Bảng màu: Kem #EEE5C2 · Vàng #FAD564 · Xanh chanh #D3DC7C · Xanh sage #8EBD9D · Xanh teal #1B475D
+ * Font khai báo riêng trong từng app. Giữ nguyên tên token để class cũ (bg-page, text-heading...) vẫn chạy.
+ * ============================================================================ */
+@theme {
+  /* Bảng gốc (dùng trực tiếp: bg-cream, bg-sunshine, bg-lime, bg-sage, bg-teal) */
+  --color-cream: #eee5c2;
+  --color-sunshine: #fad564;
+  --color-lime: #d3dc7c;
+  --color-sage: #8ebd9d;
+  --color-teal: #1b475d;
+  /* Bong bóng tin nhắn người dùng: xanh bạc hà nhạt (pha từ sage), tách khỏi nền trắng */
+  --color-bubble-user: #d8ebe2;
+  --color-bubble-user-line: #b6d7c6;
+
+  /* Nền: page = kem; surface = vùng chìm; surface-elevated = thẻ/card nổi lên khỏi nền */
+  --color-page: #fbfcf7;
+  --color-surface: #f3f6ec;
+  --color-surface-elevated: #ffffff;
+  --color-platinum: #e8f0df;
+
+  /* Chủ đạo: teal đậm */
+  --color-brand: #1b475d;
+  --color-brand-hover: #143648;
+  --color-brand-foreground: #f7faf0;
+
+  /* Chữ (tương phản ≥ 4.5:1 trên nền kem) */
+  --color-heading: #0f2d3b;
+  --color-body: #2b4f60;
+  --color-muted: #46646f;
+
+  /* Viền & trung tính */
+  --color-line: #e5e9da;
+  --color-silver-light: #e8eedd;
+  --color-silver: #86aa96;
+
+  /* Điểm nhấn: vàng nắng */
+  --color-accent: #fad564;
+  --color-accent-hover: #e9bd3c;
+  --color-accent-foreground: #14323f;
+  --color-champagne-light: #fef5d0;
+  --color-bronze: #d3dc7c;
+
+  /* Điểm nhấn phụ: xanh sage / chanh (tên "earth" giữ để tương thích) */
+  --color-earth-soft: #f1f5df;
+  --color-earth-sand: #d3dc7c;
+  --color-earth-taupe: #4f7f69;
+}
+
+/* Vùng nền teal đậm (sidebar, header tối...): thêm class `theme-teal` vào phần tử,
+ * mọi token bên trong tự đảo sang bản tối nên không cần sửa từng class. */
+.theme-teal {
+  --color-surface: #1b475d;
+  --color-surface-elevated: #245a73;
+  --color-platinum: #2f6c86;
+  --color-line: #2f6075;
+  --color-heading: #ffffff;
+  --color-body: #f0f6f1;
+  --color-muted: #c9e0d2;
+  --color-brand: #fad564;
+  --color-brand-hover: #e9bd3c;
+  --color-brand-foreground: #14323f;
+}
+
+/* Nền khối chat: trắng sạch + gradient rất nhẹ ở góc (vàng nắng, sage, teal, xanh chanh), cố định khi cuộn. */
+.app-bg {
+  background-color: var(--color-page);
+  background-image:
+    radial-gradient(900px 520px at 8% -8%, rgb(250 213 100 / 0.16), transparent 65%),
+    radial-gradient(900px 560px at 95% -10%, rgb(142 189 157 / 0.26), transparent 65%),
+    radial-gradient(800px 520px at 0% 108%, rgb(27 71 93 / 0.09), transparent 65%),
+    radial-gradient(700px 500px at 75% 112%, rgb(211 220 124 / 0.16), transparent 65%);
+  background-attachment: fixed;
+}
+
+/* Gradient teal -> sage cho nút gửi của khối chat. */
+.brand-gradient {
+  background-image: linear-gradient(135deg, #1b475d 0%, #2c6a72 55%, #5f9f89 100%);
+  color: #faf6e4;
+}
+
+/* Sidebar xanh chanh #D3DC7C: chữ teal đậm, mục đang chọn là viên thuốc trắng. */
+.theme-lime {
+  --color-surface: #d3dc7c;
+  --color-surface-elevated: #ffffff;
+  --color-platinum: #e4ebaa;
+  --color-line: rgb(27 71 93 / 0.14);
+  --color-heading: #0f2d3b;
+  --color-body: #1d4254;
+  --color-muted: #3b5f4d;
+}
+
+/* Dải tiêu đề kem #EEE5C2: phẳng, ấm, đối trọng với sidebar teal lạnh. Chữ teal đậm. */
+.theme-cream {
+  --color-surface: #e6dcb2;
+  --color-surface-elevated: #fffdf6;
+  --color-platinum: #e0d5a4;
+  --color-line: rgb(27 71 93 / 0.15);
+  --color-heading: #0f2d3b;
+  --color-body: #1d4254;
+  --color-muted: #3f5f62;
+}
+
+/* Thanh header xanh sage #8EBD9D của khối chat: chữ teal rất đậm để đủ tương phản. */
+.theme-sage {
+  --color-surface: #a6cdb4;
+  --color-surface-elevated: #f4faf5;
+  --color-platinum: #7fb08f;
+  --color-line: rgb(27 71 93 / 0.18);
+  --color-heading: #0a2632;
+  --color-body: #123646;
+  --color-muted: #1f4b52;
+}

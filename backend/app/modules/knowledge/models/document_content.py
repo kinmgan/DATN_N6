@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, Integer, String, Text, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import CHAR
 
@@ -22,6 +23,7 @@ class DocumentContent(Base):
     __table_args__ = (
         CheckConstraint("file_size_bytes >= 0", name="ck_document_contents_size"),
         CheckConstraint("page_count >= 0", name="ck_document_contents_pages"),
+        CheckConstraint("processing_version >= 0", name="ck_document_contents_processing_version"),
     )
 
     content_id: Mapped[uuid.UUID] = mapped_column(
@@ -42,6 +44,10 @@ class DocumentContent(Base):
         server_default=text("'PENDING'"),
     )
     text_ocr_uri: Mapped[str | None] = mapped_column(Text)  # MinIO, null đến khi trích xuất xong
+    # Số lần xử lý (OCR + chunk + embed) đã hoàn tất; tăng mỗi lần ingest lại, đưa vào fingerprint tổng quan.
+    processing_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    # Tóm tắt chất lượng OCR của lần xử lý hiện hành (xem `build_ocr_summary`); NULL = chưa có dữ liệu.
+    ocr_summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     chunks: Mapped[list[DocumentChunk]] = relationship(  # noqa: F821
         back_populates="content", lazy="raise", cascade="all, delete-orphan", passive_deletes=True

@@ -38,12 +38,24 @@ class BadRequestError(AppError):
     status_code, code = 400, "BAD_REQUEST"
 
 
+class UnprocessableError(AppError):
+    status_code, code = 422, "UNPROCESSABLE"
+
+
 class UnauthorizedError(AppError):
     status_code, code = 401, "UNAUTHORIZED"
 
 
 class ForbiddenError(AppError):
     status_code, code = 403, "FORBIDDEN"
+
+
+class TooManyRequestsError(AppError):
+    status_code, code = 429, "TOO_MANY_REQUESTS"
+
+    def __init__(self, message: str = "", *, retry_after: int):
+        super().__init__(message, details={"retry_after_seconds": retry_after})
+        self.headers = {"Retry-After": str(retry_after)}
 
 
 class ExternalSourceError(AppError):
@@ -61,6 +73,18 @@ class ExternalSourceError(AppError):
 
 class CircuitOpenError(ExternalSourceError):
     code = "EXTERNAL_SOURCE_CIRCUIT_OPEN"
+
+
+class ExternalQuotaExceededError(ExternalSourceError):
+    """Hết hạn mức gọi nguồn ngoài trong ngày (AI-04). Không có request nào được gửi đi."""
+
+    status_code, code = 429, "EXTERNAL_QUOTA_EXCEEDED"
+
+
+class CicConfirmationRequiredError(AppError):
+    """Agent cần dữ liệu CIC chưa có snapshot, nhưng không được tự gọi (AI-09)."""
+
+    status_code, code = 409, "CIC_CONFIRMATION_REQUIRED"
 
 
 class ReadOnlyViolationError(AppError):
@@ -88,7 +112,11 @@ def install_exception_handlers(app: FastAPI) -> None:
     async def _app_error(_: Request, exc: AppError):
         if exc.status_code >= 500:
             logger.exception("app_error", extra={"code": exc.code})
-        return JSONResponse(_payload(exc.code, exc.message, exc.details), status_code=exc.status_code)
+        return JSONResponse(
+            _payload(exc.code, exc.message, exc.details),
+            status_code=exc.status_code,
+            headers=getattr(exc, "headers", None),
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError):

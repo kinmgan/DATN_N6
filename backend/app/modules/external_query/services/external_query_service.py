@@ -3,16 +3,19 @@ from __future__ import annotations
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.exceptions import (
     BadRequestError,
+    CicConfirmationRequiredError,
     CircuitOpenError,
+    ExternalQuotaExceededError,
     ExternalSourceError,
     ForbiddenError,
     NotFoundError,
@@ -86,6 +89,8 @@ def _summarize_t24_accounts(accounts_list: list[dict[str, Any]]) -> dict[str, An
 
 logger = logging.getLogger(__name__)
 
+_VN_TZ = timezone(timedelta(hours=7))  # mốc "ngày" của hạn mức (không phụ thuộc tzdata)
+
 
 @dataclass(frozen=True)
 class AgentCicResult:
@@ -156,6 +161,11 @@ def _filter_t24_accounts_by_date(
         new_acc["transactions"] = kept
         filtered.append(new_acc)
     return filtered, _summarize_t24_accounts(filtered)
+
+
+def _not_sent(exc: Exception) -> dict[str, bool]:
+    """Circuit breaker mở: không có request nào rời hệ thống -> không tính vào hạn mức."""
+    return {"not_sent": True} if isinstance(exc, CircuitOpenError) else {}
 
 
 class ExternalQueryService:
@@ -311,6 +321,26 @@ class ExternalQueryService:
             response_status=response_status,
         )
 
+    async def _check_daily_quota(self, workspace_id: uuid.UUID, system_code: str) -> None:
+        """AI-04: chặn trước khi gọi Gateway nếu hồ sơ đã dùng hết hạn mức trong ngày."""
+        quota = getattr(get_settings(), f"external_daily_quota_{system_code.lower()}")
+        if quota <= 0:
+            return
+        day_start = datetime.now(_VN_TZ).replace(hour=0, minute=0, second=0, microsecond=0)
+        used = await self.records.lock_and_count_calls_since(
+            workspace_id=workspace_id, system_code=system_code, since=day_start
+        )
+        if used >= quota:
+            logger.warning(
+                "external_quota_exceeded",
+                extra={"system": system_code, "workspace_id": str(workspace_id), "used": used},
+            )
+            raise ExternalQuotaExceededError(
+                system_code,
+                f"Hồ sơ đã dùng hết hạn mức tra cứu {system_code} hôm nay ({quota} lần). "
+                "Vui lòng dùng dữ liệu đã lưu hoặc thử lại vào ngày mai.",
+            )
+
     async def _record_failure(
         self,
         *,
@@ -335,6 +365,9 @@ class ExternalQueryService:
                 response_result=payload,
                 response_status=status,
             )
+            # Commit ngay: người gọi sẽ ném lỗi, `get_session` rollback và làm mất dòng nhật ký
+            # (mất vết kiểm toán, đồng thời lần gọi lỗi không được tính vào hạn mức).
+            await self.session.commit()
         except Exception:
             if user_id is not None:
                 raise
@@ -431,6 +464,7 @@ class ExternalQueryService:
         run_id: uuid.UUID | None,
     ) -> tuple[ExternalQueryRecord, DirectCicQueryOut]:
         """Gọi Gateway CIC thật, ghi bản ghi (actor = user_id hoặc run_id) và dựng DTO (is_cached=False)."""
+        await self._check_daily_quota(workspace_id, "CIC")
         try:
             report_obj = await self.gateway.cic.get_credit_report(lookup_tax)
         except ExternalSourceError as exc:
@@ -440,7 +474,7 @@ class ExternalQueryService:
                 lookup_key=lookup_tax,
                 user_id=user_id,
                 run_id=run_id,
-                payload={"error": str(exc), "tax_code": lookup_tax},
+                payload={"error": str(exc), "tax_code": lookup_tax, **_not_sent(exc)},
                 status=self._error_status(exc),
             )
             raise
@@ -513,6 +547,7 @@ class ExternalQueryService:
     ) -> tuple[ExternalQueryRecord, DirectT24QueryOut]:
         """Gọi Gateway T24 thật, LUÔN lấy & lưu full snapshot (start=None, end=None); sau đó lọc ngày
         in-memory để trả về đúng khoảng yêu cầu (is_cached=False)."""
+        await self._check_daily_quota(workspace_id, "T24")
         try:
             accounts_raw = await self.gateway.t24.get_accounts(lookup_cif, start=None, end=None)
         except ExternalSourceError as exc:
@@ -522,7 +557,7 @@ class ExternalQueryService:
                 lookup_key=lookup_cif,
                 user_id=user_id,
                 run_id=run_id,
-                payload={"error": str(exc), "cif_code": lookup_cif},
+                payload={"error": str(exc), "cif_code": lookup_cif, **_not_sent(exc)},
                 status=self._error_status(exc),
             )
             raise
@@ -696,7 +731,8 @@ class ExternalQueryService:
     ) -> dict[str, str]:
         """Dùng cho ARQ Worker: kéo sẵn snapshot CIC (theo MST) và T24 (theo CIF) nếu chưa có.
         Best-effort: lỗi nguồn ngoài chỉ được ghi nhận trong kết quả, không ném ra ngoài.
-        Giá trị: FETCHED | SKIPPED_CACHED | SKIPPED_NO_TAX_CODE | SKIPPED_NO_CIF | FAILED.
+        Giá trị: FETCHED | SKIPPED_CACHED | SKIPPED_NEEDS_CONFIRMATION (chỉ CIC) | SKIPPED_NO_TAX_CODE
+        | SKIPPED_NO_CIF | FAILED.
         """
         ctx = await self.get_workspace_context(workspace_id)
         result: dict[str, str] = {}
@@ -711,6 +747,9 @@ class ExternalQueryService:
             is not None
         ):
             result["CIC"] = "SKIPPED_CACHED"
+        elif not get_settings().cic_auto_fetch_enabled:
+            # AI-09: không kéo sẵn CIC khi chưa có người xác nhận (mặc định ở prod).
+            result["CIC"] = "SKIPPED_NEEDS_CONFIRMATION"
         else:
             try:
                 await self.query_cic_direct(
@@ -780,6 +819,9 @@ class ExternalQueryService:
                 response_status=cached.response_status or "SUCCESS",
                 is_cached=True,
             )
+
+        if not get_settings().cic_auto_fetch_enabled:
+            raise CicConfirmationRequiredError("Chưa có dữ liệu CIC cho hồ sơ này, cần chuyên viên xác nhận tra cứu.")
 
         ctx = await self.get_workspace_context(workspace_id)
         record, out = await self._fetch_cic_live(

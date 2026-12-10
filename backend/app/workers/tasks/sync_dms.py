@@ -17,7 +17,7 @@ import uuid
 from pathlib import PurePosixPath
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.config import get_settings
 from app.core.enums import DocumentProcessingStatus, UserRole, WorkspaceStatus
@@ -30,12 +30,13 @@ from app.infrastructure.redis import (
     publish_workspace_event,
     set_document_error,
     set_workspace_sync_state,
+    touch_ingest_heartbeat,
 )
+from app.modules.appraisal.services.page_bootstrap import enqueue_appraisal_on_ready
 from app.modules.external_query.services.external_query_service import ExternalQueryService
 from app.modules.identity.models import User
 from app.modules.knowledge.models import DocumentContent
 from app.modules.knowledge.services.content_service import ContentService
-from app.modules.overview.services.overview_service import enqueue_overview_on_ready
 from app.modules.workspace.models import SourceDocument, Workspace, WorkspaceAssignment
 from app.workers.schemas import IngestDocumentPayload, SyncDmsPayload
 from app.workers.tasks.ingest_document import workspace_documents_processed
@@ -298,6 +299,19 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
                             for cid, st in status_by_cid.items()
                             if st != DocumentProcessingStatus.INDEXED
                         ]
+                        failed_to_reset = [
+                            cid for cid in to_ingest if status_by_cid.get(cid) == DocumentProcessingStatus.FAILED
+                        ]
+                        if failed_to_reset:
+                            await session.execute(
+                                update(DocumentContent)
+                                .where(DocumentContent.content_id.in_(failed_to_reset))
+                                .values(status=DocumentProcessingStatus.PENDING)
+                            )
+                            await session.flush()
+                            for cid in failed_to_reset:
+                                status_by_cid[cid] = DocumentProcessingStatus.PENDING
+                                await touch_ingest_heartbeat(cid, "retry_queued")
                     else:
                         to_ingest = [cid for cid, st in status_by_cid.items() if st not in _DONE]
 
@@ -445,9 +459,9 @@ async def sync_dms(ctx: dict[str, Any], payload: dict[str, Any] | None = None) -
     for ev in events_to_publish:
         await publish_workspace_event(ev)
 
-    # Sau COMMIT mới sinh Overview (worker phải thấy READY). enqueue_overview_on_ready không ném lỗi.
+    # Sau COMMIT mới sinh trang thẩm định (worker phải thấy READY). enqueue_appraisal_on_ready không ném lỗi.
     for ready_ws_id in became_ready:
-        await enqueue_overview_on_ready(ready_ws_id)
+        await enqueue_appraisal_on_ready(ready_ws_id)
 
     # 5. Sau COMMIT mới enqueue (worker ingest phải thấy bản ghi).
     enqueued_count = 0

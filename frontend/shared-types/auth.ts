@@ -5,6 +5,10 @@ export interface LoginRequest {
   password: string
 }
 
+export interface MicrosoftSsoRequest {
+  id_token: string
+}
+
 export interface UserOut {
   user_id: string
   username: string
