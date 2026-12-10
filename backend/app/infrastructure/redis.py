@@ -23,7 +23,10 @@ logger = logging.getLogger(__name__)
 WORKSPACE_EVENTS_CHANNEL = "credit:workspace_events"
 DOC_ERROR_KEY_PREFIX = "credit:doc_error:"
 WS_SYNC_STATE_KEY_PREFIX = "credit:ws_sync:"
+INGEST_HEARTBEAT_KEY_PREFIX = "credit:ingest_hb:"
+ARQ_RESULT_KEY_PREFIX = "arq:result:"
 DEFAULT_STATE_TTL = 86400  # 24 giờ
+DEFAULT_INGEST_HEARTBEAT_TTL = 360  # 6 phút
 
 _arq_pool: ArqRedis | None = None
 
@@ -54,9 +57,33 @@ async def enqueue_task(function: str, *args: Any, job_id: str | None = None, **k
     return await pool.enqueue_job(function, *args, _job_id=job_id, **kwargs)
 
 
+async def clear_arq_job_result(job_id: str) -> None:
+    """Xóa kết quả lưu tạm `arq:result:<job_id>` của lần chạy trước để ARQ cho phép enqueue lại cùng `job_id`."""
+    if not job_id:
+        return
+    try:
+        await get_redis().delete(f"{ARQ_RESULT_KEY_PREFIX}{job_id}")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def touch_ingest_heartbeat(
+    content_id: uuid.UUID | str,
+    detail: str = "queued",
+    ttl: int = DEFAULT_INGEST_HEARTBEAT_TTL,
+) -> None:
+    """Gia hạn heartbeat xử lý tài liệu trên Redis để `reap_stuck_ingests` biết tài liệu đang được điều phối."""
+    try:
+        await get_redis().set(f"{INGEST_HEARTBEAT_KEY_PREFIX}{content_id}", detail, ex=ttl)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 async def enqueue_job_payload(payload: BaseJobPayload, *, job_id: str | None = None):
     """Đẩy gói tin chuẩn hóa (Pydantic schema) cho ARQ worker."""
     resolved_job_id = job_id if job_id is not None else payload.build_job_id()
+    if resolved_job_id and payload.should_replace_result():
+        await clear_arq_job_result(resolved_job_id)
     return await enqueue_task(
         payload.task_name.value,
         payload.to_transport_dict(),

@@ -30,6 +30,10 @@ class BaseJobPayload(BaseModel):
         """Mã job_id cố định giúp ARQ chống enqueue trùng khi job đang chờ/chạy."""
         return None
 
+    def should_replace_result(self) -> bool:
+        """Khi force=True, xóa `arq:result:<job_id>` cũ để ARQ cho phép chạy lại ngay mà vẫn giữ `job_id` cố định."""
+        return bool(getattr(self, "force", False))
+
     def to_transport_dict(self) -> dict[str, Any]:
         """Serialize sang dict thuần JSON-safe trước khi đưa qua Redis."""
         return self.model_dump(mode="json")
@@ -44,8 +48,6 @@ class IngestDocumentPayload(BaseJobPayload):
     force: bool = False
 
     def build_job_id(self) -> str | None:
-        if self.force:
-            return None
         return f"ingest:{self.content_id}"
 
 
@@ -60,8 +62,6 @@ class SyncDmsPayload(BaseJobPayload):
     force: bool = False
 
     def build_job_id(self) -> str | None:
-        if self.force:
-            return None
         target = self.workspace_id or self.application_id or "all"
         return f"sync_dms:{target}"
 

@@ -36,9 +36,12 @@ def test_ingest_document_payload_roundtrip_and_job_id():
     restored = IngestDocumentPayload.model_validate(transport)
     assert restored == payload
 
-    # force=True bỏ job_id cố định để cho phép đẩy lại job ngay lập tức
+    # force=True vẫn giữ job_id cố định để cron reap_stuck_ingests nhận diện job đang chờ trong queue,
+    # đồng bật should_replace_result() để xóa arq:result cũ trước khi enqueue lại.
     forced = IngestDocumentPayload(content_id=cid, force=True)
-    assert forced.build_job_id() is None
+    assert forced.build_job_id() == f"ingest:{cid}"
+    assert forced.should_replace_result() is True
+    assert payload.should_replace_result() is False
 
 
 def test_payload_forbids_unknown_fields():
@@ -53,7 +56,12 @@ def test_sync_payloads_job_ids_and_defaults():
     ws_id = uuid.uuid4()
     dms_ws = SyncDmsPayload(workspace_id=ws_id)
     assert dms_ws.build_job_id() == f"sync_dms:{ws_id}"
+    assert dms_ws.should_replace_result() is False
     assert SyncDmsPayload.model_validate(dms_ws.to_transport_dict()) == dms_ws
+
+    dms_forced = SyncDmsPayload(workspace_id=ws_id, force=True)
+    assert dms_forced.build_job_id() == f"sync_dms:{ws_id}"
+    assert dms_forced.should_replace_result() is True
 
     los_default = SyncLosPayload()
     assert los_default.build_job_id() == "sync_los:all"
@@ -68,11 +76,32 @@ async def test_enqueue_job_payload_dispatches_to_arq():
     cid = uuid.uuid4()
     payload = IngestDocumentPayload(content_id=cid)
 
-    with patch("app.infrastructure.redis.enqueue_task", new_callable=AsyncMock) as mock_enqueue:
+    with (
+        patch("app.infrastructure.redis.clear_arq_job_result", new_callable=AsyncMock) as mock_clear_res,
+        patch("app.infrastructure.redis.enqueue_task", new_callable=AsyncMock) as mock_enqueue,
+    ):
         await enqueue_job_payload(payload)
+        mock_clear_res.assert_not_awaited()
         mock_enqueue.assert_awaited_once_with(
             "ingest_document",
             {"content_id": str(cid), "force": False},
+            job_id=f"ingest:{cid}",
+        )
+
+
+async def test_enqueue_job_payload_force_clears_previous_result_and_keeps_job_id():
+    cid = uuid.uuid4()
+    payload = IngestDocumentPayload(content_id=cid, force=True)
+
+    with (
+        patch("app.infrastructure.redis.clear_arq_job_result", new_callable=AsyncMock) as mock_clear_res,
+        patch("app.infrastructure.redis.enqueue_task", new_callable=AsyncMock) as mock_enqueue,
+    ):
+        await enqueue_job_payload(payload)
+        mock_clear_res.assert_awaited_once_with(f"ingest:{cid}")
+        mock_enqueue.assert_awaited_once_with(
+            "ingest_document",
+            {"content_id": str(cid), "force": True},
             job_id=f"ingest:{cid}",
         )
 

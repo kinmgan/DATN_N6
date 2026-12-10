@@ -26,6 +26,7 @@ from app.infrastructure.redis import (
     enqueue_job_payload,
     publish_workspace_event,
     set_workspace_sync_state,
+    touch_ingest_heartbeat,
 )
 from app.infrastructure.storage import StorageClient, get_storage
 from app.modules.credit.models import CreditApplication
@@ -467,6 +468,7 @@ class WorkspaceService:
 
             if source_doc.content_id is not None:
                 await clear_document_error(source_doc.content_id)
+                await touch_ingest_heartbeat(source_doc.content_id, "retry_queued")
                 await self.session.execute(
                     update(DocumentContent)
                     .where(DocumentContent.content_id == source_doc.content_id)
@@ -510,6 +512,7 @@ class WorkspaceService:
             for cid in cids:
                 if cid:
                     await clear_document_error(cid)
+                    await touch_ingest_heartbeat(cid, "retry_queued")
         await self.session.flush()
 
         await set_workspace_sync_state(
