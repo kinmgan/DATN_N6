@@ -3,7 +3,7 @@
  * URL: /appraisal-templates/:templateId
  */
 
-import { ArrowLeft, CheckCircle2, Plus } from 'lucide-react'
+import { ArrowLeft, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { FieldFormModal } from '@/components/appraisal-templates/FieldFormModal'
@@ -85,15 +85,21 @@ export default function AppraisalTemplateDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-semibold font-heading text-heading">{template.name}</h1>
-            {template.is_active ? <Badge variant="emerald">Đang kích hoạt</Badge> : <Badge>Chưa kích hoạt</Badge>}
+            {template.is_active ? <Badge variant="emerald">Đang áp dụng</Badge> : <Badge>Bản lưu</Badge>}
           </div>
           <div className="flex gap-2">
             {!template.is_active && (
               <Button
                 variant="outline"
-                onClick={() => confirm(`Kích hoạt “${template.name}”?`, () => appraisalTemplatesService.activate(template.template_id))}
+                className="!rounded-lg font-semibold text-brand border-brand/30 hover:bg-[#eef5f3] hover:border-brand/50"
+                onClick={() =>
+                  confirm(
+                    `Áp dụng “${template.name}”? Mẫu đang áp dụng hiện tại sẽ chuyển về Bản lưu; các hồ sơ đã có trang giữ nguyên nội dung.`,
+                    () => appraisalTemplatesService.activate(template.template_id),
+                  )
+                }
               >
-                <CheckCircle2 className="w-4 h-4" /> Kích hoạt
+                Áp dụng mẫu này
               </Button>
             )}
             <Button onClick={() => setDialog({ type: 'page' })}><Plus className="w-4 h-4" /> Thêm trang</Button>
@@ -101,7 +107,7 @@ export default function AppraisalTemplateDetailPage() {
         </div>
         {template.is_active && (
           <p className="text-xs text-muted">
-            Template đang kích hoạt: thay đổi áp dụng cho hồ sơ mới; hồ sơ đã có trang hiện nhãn “Template đã đổi” ở section bị ảnh hưởng.
+            Mẫu đang áp dụng: thay đổi áp dụng cho hồ sơ mới; hồ sơ đã có trang hiện nhãn “Template đã đổi” ở section bị ảnh hưởng.
           </p>
         )}
       </div>

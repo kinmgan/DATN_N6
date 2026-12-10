@@ -3,7 +3,7 @@
  * URL: /appraisal-templates
  */
 
-import { ArrowRight, CheckCircle2, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowRight, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { TemplateFormModal } from '@/components/appraisal-templates/TemplateFormModal'
@@ -44,7 +44,7 @@ export default function AppraisalTemplatesPage() {
   const clone = (t: TemplateOut) =>
     run(() => appraisalTemplatesService.create({ name: `${t.name} (bản sao)`, description: t.description, clone_from: t.template_id }))
   const activate = (t: TemplateOut) => {
-    if (!window.confirm(`Kích hoạt “${t.name}”? Template đang kích hoạt sẽ được tắt; các hồ sơ đã có trang giữ nguyên nội dung.`)) return
+    if (!window.confirm(`Áp dụng “${t.name}”? Mẫu đang áp dụng hiện tại sẽ chuyển về Bản lưu; các hồ sơ đã có trang giữ nguyên nội dung.`)) return
     void run(() => appraisalTemplatesService.activate(t.template_id))
   }
   const remove = (t: TemplateOut) => {
@@ -96,7 +96,7 @@ export default function AppraisalTemplatesPage() {
           </div>
         ) : (
           <div className="rounded-2xl bg-[#fffbeb] border border-[#fde68a] px-4 py-3 text-xs text-[#b45309] font-medium">
-            Chưa có template nào được kích hoạt. Vui lòng chọn &ldquo;Kích hoạt&rdquo; một mẫu bên dưới.
+            Chưa có template nào được áp dụng. Vui lòng chọn &ldquo;Áp dụng&rdquo; một mẫu bên dưới.
           </div>
         )
       )}
@@ -132,7 +132,7 @@ export default function AppraisalTemplatesPage() {
                     {t.description && <p className="text-xs text-muted mt-0.5">{t.description}</p>}
                   </td>
                   <td className="whitespace-nowrap">
-                    {t.is_active ? <Badge variant="emerald">Đang kích hoạt</Badge> : <span className="text-xs text-muted">Bản lưu</span>}
+                    {t.is_active ? <Badge variant="emerald">Đang áp dụng</Badge> : <Badge>Bản lưu</Badge>}
                   </td>
                   <td className="text-right text-heading tabular-nums">{t.page_count}</td>
                   <td className="text-right text-heading tabular-nums">{t.section_count}</td>
@@ -140,10 +140,15 @@ export default function AppraisalTemplatesPage() {
                     {new Date(t.updated_at).toLocaleString('vi-VN', { hour12: false })}
                   </td>
                   <td>
-                    <div className="flex justify-end gap-1">
+                    <div className="flex items-center justify-end gap-1">
                       {!t.is_active && (
-                        <Button variant="outline" onClick={() => activate(t)} title="Kích hoạt" className="text-xs py-1 px-3">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#047857]" /> Kích hoạt
+                        <Button
+                          variant="outline"
+                          onClick={() => activate(t)}
+                          title="Áp dụng mẫu này cho các hồ sơ mới"
+                          className="!rounded-lg text-xs py-1.5 px-3 font-semibold text-brand border-brand/30 hover:bg-[#eef5f3] hover:border-brand/50 mr-1"
+                        >
+                          Áp dụng
                         </Button>
                       )}
                       <Button variant="ghost" onClick={() => setDialog({ type: 'edit', template: t })} title="Sửa tên và mô tả" className="px-2.5"><Pencil className="w-4 h-4" /></Button>
