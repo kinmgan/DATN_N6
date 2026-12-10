@@ -37,7 +37,7 @@ export default function ErrorsTab({ params, refreshToken }: TabProps) {
   }))
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <FetchError message={errors.error ?? summary.error} />
 
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -104,12 +104,12 @@ export default function ErrorsTab({ params, refreshToken }: TabProps) {
         ) : (
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs text-muted border-b border-line">
-                <th className="py-2 font-medium">Hệ thống</th>
-                <th className="py-2 font-medium text-right">Số lần gọi</th>
-                <th className="py-2 font-medium text-right">Lỗi (FAILED)</th>
-                <th className="py-2 font-medium text-right">Quá thời gian</th>
-                <th className="py-2 font-medium text-right">Tỷ lệ lỗi</th>
+              <tr className="text-left text-xs text-heading bg-[#eef5f2] [&>th:first-child]:rounded-l-lg [&>th:last-child]:rounded-r-lg">
+                <th className="py-2.5 px-3 font-semibold">Hệ thống</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Số lần gọi</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Lỗi (FAILED)</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Quá thời gian</th>
+                <th className="py-2.5 px-3 font-semibold text-right">Tỷ lệ lỗi</th>
               </tr>
             </thead>
             <tbody>

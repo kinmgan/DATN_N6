@@ -44,7 +44,7 @@ export default function FeedbackTab({ params, refreshToken, onOpenTurn }: Props)
   const total = list.data?.total ?? 0
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <FetchError message={summary.error ?? trend.error ?? list.error} />
 
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-3">
@@ -131,7 +131,7 @@ export default function FeedbackTab({ params, refreshToken, onOpenTurn }: Props)
                 type="button"
                 disabled={offset <= 0}
                 onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                className="px-3 py-1 rounded-md border border-line bg-page disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                className="px-3.5 py-1 rounded-full border border-[#cfdcd7] bg-surface-elevated hover:bg-surface disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
               >
                 Trước
               </button>
@@ -139,7 +139,7 @@ export default function FeedbackTab({ params, refreshToken, onOpenTurn }: Props)
                 type="button"
                 disabled={offset + PAGE_SIZE >= total}
                 onClick={() => setOffset(offset + PAGE_SIZE)}
-                className="px-3 py-1 rounded-md border border-line bg-page disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                className="px-3.5 py-1 rounded-full border border-[#cfdcd7] bg-surface-elevated hover:bg-surface disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
               >
                 Sau
               </button>

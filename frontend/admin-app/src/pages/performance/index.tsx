@@ -10,7 +10,6 @@ import { useSearchParams } from 'react-router'
 import { RefreshCw } from 'lucide-react'
 import type { PerformanceOrigin } from '@shared/index'
 import { AdminLayout } from '@/components/layout/AdminLayout'
-import { Button } from '@/components/ui/primitives'
 import { TurnDetailDrawer } from '@/components/performance/TurnDetailDrawer'
 import { performanceService } from '@/services/performanceService'
 import {
@@ -83,16 +82,26 @@ export default function PerformancePage() {
     <AdminLayout>
       <div className="max-w-7xl mx-auto space-y-5">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <h1 className="text-[22px] font-semibold tracking-tight font-heading text-heading">Hiệu năng AI</h1>
-          <Button variant="outline" onClick={() => setRefreshToken((t) => t + 1)} title="Làm mới" className="px-3">
+          <button
+            type="button"
+            onClick={() => setRefreshToken((t) => t + 1)}
+            title="Làm mới"
+            aria-label="Làm mới"
+            className="inline-flex items-center justify-center px-3 py-2 rounded-full border border-line bg-surface-elevated text-muted hover:text-heading hover:bg-surface transition shadow-2xs cursor-pointer"
+          >
             <RefreshCw className="w-4 h-4" />
-          </Button>
+          </button>
         </div>
 
-        {/* Bộ lọc chung dạng pill thoáng */}
+        {/* Bộ lọc chung dạng pill */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <div className="inline-flex rounded-full border border-[#cfdcd7] bg-surface-elevated p-0.5 shadow-2xs" role="group" aria-label="Khoảng thời gian">
+          <div
+            className="inline-flex rounded-full border border-[#cfdcd7] bg-surface-elevated p-0.5 shadow-2xs"
+            role="group"
+            aria-label="Khoảng thời gian"
+          >
             {RANGE_OPTIONS.map((r) => (
               <button
                 key={r.value}
@@ -113,10 +122,10 @@ export default function PerformancePage() {
             aria-label="Nguồn lượt"
             className="px-4 py-1.5 rounded-full bg-surface-elevated border border-[#cfdcd7] text-sm text-heading shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand/15 cursor-pointer"
           >
-              {ORIGIN_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
+            {ORIGIN_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
             ))}
           </select>
 
@@ -131,8 +140,10 @@ export default function PerformancePage() {
                     type="button"
                     onClick={() => toggleModel(m)}
                     aria-pressed={active}
-                    className={`px-2.5 py-1 rounded-full text-xs border cursor-pointer transition ${
-                      active ? 'bg-brand text-brand-foreground border-brand' : 'bg-surface-elevated text-body border-line hover:bg-surface'
+                    className={`px-3 py-1 rounded-full text-xs border cursor-pointer transition ${
+                      active
+                        ? 'bg-brand text-brand-foreground border-brand'
+                        : 'bg-surface-elevated text-body border-[#cfdcd7] hover:bg-surface'
                     }`}
                   >
                     {m}

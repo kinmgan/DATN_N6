@@ -1,10 +1,12 @@
 /**
  * Thẻ KPI độ trễ của trang Hiệu năng AI.
- *  - `PercentileCard`: hiện p50 và p95 cùng cỡ chữ (p95 đậm hơn) cho TTFT / First text / Last text.
- *  - `TotalTimeCard`: p95 là số lớn duy nhất; p99 nhỏ, nhạt ở dưới để không phân tán.
+ *  - P95 là số chính (lớn) — đây là con số admin cần nhìn đầu tiên.
+ *  - P50 (và P99 với "Tổng thời gian") là số phụ, nhỏ, nằm dưới một đường kẻ mảnh để ai cần thì xem.
+ *  Cả bốn thẻ dùng chung một khung nên luôn thẳng hàng, cao bằng nhau.
  */
 import type { LucideIcon } from 'lucide-react'
 import type { Percentiles } from '@shared/index'
+import { CARD_CLASS } from './ui'
 import { formatMs } from './format'
 
 interface BaseProps {
@@ -14,35 +16,8 @@ interface BaseProps {
   hint: string
   stats: Percentiles | undefined
   loading: boolean
-}
-
-function CardShell({
-  icon: Icon,
-  label,
-  hint,
-  loading,
-  children,
-  footer,
-}: Omit<BaseProps, 'stats'> & { children: React.ReactNode; footer: React.ReactNode }) {
-  return (
-    <div className="bg-surface-elevated border border-[#d8e3df] shadow-[0_3px_12px_rgba(15,45,59,0.045)] rounded-2xl px-5 py-4 flex flex-col gap-3" title={hint}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[13.5px] font-medium text-body">{label}</span>
-        <Icon className="w-5 h-5 stroke-[1.6] text-heading/70 shrink-0" />
-      </div>
-      {loading ? (
-        <div className="space-y-2 animate-pulse">
-          <div className="h-8 w-28 bg-surface rounded" />
-          <div className="h-3 w-20 bg-surface rounded" />
-        </div>
-      ) : (
-        <>
-          {children}
-          <div className="text-[11px] text-muted">{footer}</div>
-        </>
-      )}
-    </div>
-  )
+  /** Các số phụ hiển thị dưới p95. Mặc định chỉ p50. */
+  secondary?: ('p50' | 'p99')[]
 }
 
 function sampleText(stats: Percentiles | undefined): string {
@@ -50,33 +25,51 @@ function sampleText(stats: Percentiles | undefined): string {
   return `${stats.count.toLocaleString('vi-VN')} lượt có số đo`
 }
 
-export function PercentileCard({ stats, ...rest }: BaseProps) {
+function Secondary({ label, value }: { label: string; value: number | null | undefined }) {
   return (
-    <CardShell {...rest} footer={sampleText(stats)}>
-      <div className="flex items-end gap-6">
-        <div>
-          <div className="text-[11px] font-medium text-muted uppercase tracking-wide">p50</div>
-          <div className="text-2xl leading-tight font-semibold text-body">{formatMs(stats?.p50)}</div>
-        </div>
-        <div>
-          <div className="text-[11px] font-medium text-muted uppercase tracking-wide">p95</div>
-          <div className="text-2xl leading-tight font-bold text-heading">{formatMs(stats?.p95)}</div>
-        </div>
-      </div>
-    </CardShell>
+    <div className="flex items-baseline gap-1.5">
+      <span className="text-[11px] font-medium uppercase tracking-wide text-muted">{label}</span>
+      <span className="text-sm font-medium text-body tabular-nums">{formatMs(value)}</span>
+    </div>
   )
 }
 
-export function TotalTimeCard({ stats, ...rest }: BaseProps) {
+export function PercentileCard({ icon: Icon, label, hint, stats, loading, secondary = ['p50'] }: BaseProps) {
   return (
-    <CardShell {...rest} footer={sampleText(stats)}>
-      <div>
-        <div className="text-[11px] font-medium text-muted uppercase tracking-wide">p95</div>
-        <div className="text-3xl leading-tight font-bold text-heading">{formatMs(stats?.p95)}</div>
-        <div className="mt-1 text-xs text-silver">
-          p99 <span className="tabular-nums">{formatMs(stats?.p99)}</span>
-        </div>
+    <div className={`${CARD_CLASS} px-5 py-4 flex flex-col`} title={hint}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13.5px] font-medium text-body">{label}</span>
+        <Icon className="w-5 h-5 stroke-[1.6] text-heading/70 shrink-0" />
       </div>
-    </CardShell>
+
+      {loading ? (
+        <div className="space-y-3 animate-pulse mt-4">
+          <div className="h-9 w-28 bg-surface rounded" />
+          <div className="h-4 w-20 bg-surface rounded" />
+        </div>
+      ) : (
+        <>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-[30px] leading-none font-semibold font-heading text-heading tabular-nums">
+              {formatMs(stats?.p95)}
+            </span>
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted">p95</span>
+          </div>
+
+          <div className="mt-3 pt-3 border-t border-line flex items-center gap-x-5 gap-y-1 flex-wrap min-h-[2.25rem]">
+            {secondary.map((key) => (
+              <Secondary key={key} label={key} value={stats?.[key]} />
+            ))}
+          </div>
+
+          <div className="mt-2 text-[11px] text-muted">{sampleText(stats)}</div>
+        </>
+      )}
+    </div>
   )
+}
+
+/** "Tổng thời gian": ngoài p50, hiện thêm p99 để thấy đuôi chậm nhất. */
+export function TotalTimeCard(props: Omit<BaseProps, 'secondary'>) {
+  return <PercentileCard {...props} secondary={['p50', 'p99']} />
 }

@@ -1,5 +1,5 @@
 /** Tab 1 – Độ trễ: 4 thẻ KPI, p95 ba mốc theo thời gian, phân rã thinking / sinh text / tool. */
-import { Flag, Hourglass, MessageSquareText, Timer } from 'lucide-react'
+import { Flag, Hourglass, Info, MessageSquareText, Timer } from 'lucide-react'
 import { performanceService } from '@/services/performanceService'
 import { BreakdownBarChart, P95LineChart } from '@/components/performance/LatencyCharts'
 import { PercentileCard, TotalTimeCard } from '@/components/performance/PercentileCard'
@@ -18,10 +18,10 @@ export default function LatencyTab({ params, refreshToken }: TabProps) {
   const hasSeries = (series.data?.items.length ?? 0) > 0
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <FetchError message={summary.error ?? series.error} />
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <PercentileCard
           icon={Timer}
           label="TTFT (first token)"
@@ -53,13 +53,16 @@ export default function LatencyTab({ params, refreshToken }: TabProps) {
       </section>
 
       {s?.diagnosis && s.turns > 0 && (
-        <p className="text-sm text-body bg-champagne-light/60 border border-accent/30 rounded-lg px-4 py-2.5">
-          <span className="font-semibold text-heading">Chẩn đoán: </span>
-          {DIAGNOSIS_TEXT[s.diagnosis]}
-        </p>
+        <div className="flex items-start gap-2.5 text-sm text-body bg-surface-elevated border border-[#d8e3df] rounded-2xl px-5 py-3 shadow-[0_3px_12px_rgba(15,45,59,0.045)]">
+          <Info className="w-4 h-4 stroke-[1.8] text-heading/70 mt-0.5 shrink-0" />
+          <p>
+            <span className="font-semibold text-heading">Chẩn đoán: </span>
+            {DIAGNOSIS_TEXT[s.diagnosis]}
+          </p>
+        </div>
       )}
 
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <ChartCard
           title="Độ trễ p95 theo thời gian"
           subtitle="TTFT, First text và Last text; khoảng cách giữa các đường cho biết chậm ở thinking hay ở sinh text."
@@ -88,7 +91,7 @@ export default function LatencyTab({ params, refreshToken }: TabProps) {
         </ChartCard>
       </section>
 
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <SmallStat label="Số lượt hỏi trong kỳ" value={s ? s.turns.toLocaleString('vi-VN') : '—'} />
         <SmallStat label="Số bước điều tra trung bình" value={s?.avg_steps ?? '—'} hint="Trung bình iteration_steps của các lượt có chạy agent" />
         <SmallStat label="Tỷ lệ thành công" value={formatPercent(s?.success_rate)} hint="Hoàn thành + ngoài phạm vi, trên các lượt đã kết thúc" />

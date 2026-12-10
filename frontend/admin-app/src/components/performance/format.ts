@@ -80,16 +80,16 @@ export const DIAGNOSIS_TEXT: Record<PerformanceDiagnosis, string> = {
 
 /** Màu các mốc / thành phần thời gian dùng chung cho biểu đồ. */
 export const CHART_COLORS = {
-  ttft: '#9aa4b2',
-  firstText: '#c5a55a',
-  lastText: '#1e2530',
-  thinking: '#c5a55a',
-  generating: '#1e2530',
-  tool: '#9aa4b2',
+  ttft: '#8fb5a8',
+  firstText: '#2f8f7b',
+  lastText: '#0f2d3b',
+  thinking: '#0f2d3b',
+  generating: '#2f8f7b',
+  tool: '#a9c7bc',
   good: '#16a34a',
   bad: '#dc2626',
-  grid: '#e3e7ed',
-  axis: '#697586',
+  grid: '#e6eeeb',
+  axis: '#5b707d',
 } as const
 
 /** Mã lý do của đánh giá "Chưa tốt" (FeedbackReason) -> nhãn tiếng Việt. */

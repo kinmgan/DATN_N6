@@ -62,11 +62,11 @@ export default function TurnsTab({ params, refreshToken, onOpenTurn }: Props) {
   const total = list.data?.total ?? 0
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <FetchError message={list.error} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-line overflow-hidden">
+        <div className="inline-flex rounded-full border border-[#cfdcd7] bg-surface-elevated p-0.5 shadow-2xs">
           {FILTERS.map((f) => (
             <button
               key={f.value}
@@ -75,8 +75,8 @@ export default function TurnsTab({ params, refreshToken, onOpenTurn }: Props) {
                 setTurnFilter(f.value)
                 setOffset(0)
               }}
-              className={`px-3.5 py-1.5 text-sm cursor-pointer transition ${
-                turnFilter === f.value ? 'bg-brand text-brand-foreground font-semibold' : 'bg-page text-body hover:bg-surface'
+              className={`px-3.5 py-1.5 rounded-full text-xs cursor-pointer transition ${
+                turnFilter === f.value ? 'bg-brand text-brand-foreground font-semibold' : 'text-body hover:text-heading'
               }`}
             >
               {f.label}
@@ -91,7 +91,7 @@ export default function TurnsTab({ params, refreshToken, onOpenTurn }: Props) {
               setSort(e.target.value as PerformanceSortField)
               setOffset(0)
             }}
-            className="px-2.5 py-1.5 rounded-lg bg-page border border-line text-sm text-heading focus:outline-none focus:ring-2 focus:ring-brand/30"
+            className="px-4 py-1.5 rounded-full bg-surface-elevated border border-[#cfdcd7] text-sm text-heading shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand/15 cursor-pointer"
           >
             {SORTS.map((s) => (
               <option key={s.value} value={s.value}>
@@ -115,17 +115,17 @@ export default function TurnsTab({ params, refreshToken, onOpenTurn }: Props) {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs text-muted border-b border-line">
-                  <th className="py-2 pr-3 font-medium">Thời gian</th>
-                  <th className="py-2 pr-3 font-medium">Câu hỏi</th>
-                  <th className="py-2 pr-3 font-medium hidden xl:table-cell">Model</th>
-                  <th className="py-2 pr-3 font-medium text-right">TTFT</th>
-                  <th className="py-2 pr-3 font-medium text-right">First text</th>
-                  <th className="py-2 pr-3 font-medium text-right">Last text</th>
-                  <th className="py-2 pr-3 font-medium text-right">Tổng</th>
-                  <th className="py-2 pr-3 font-medium text-right">Bước</th>
-                  <th className="py-2 pr-3 font-medium">Trạng thái</th>
-                  <th className="py-2 font-medium text-right">Langfuse</th>
+                <tr className="text-left text-xs text-heading bg-[#eef5f2] [&>th:first-child]:rounded-l-lg [&>th:last-child]:rounded-r-lg">
+                  <th className="py-2.5 pr-3 first:pl-3 font-semibold">Thời gian</th>
+                  <th className="py-2.5 pr-3 first:pl-3 font-semibold">Câu hỏi</th>
+                  <th className="py-2.5 pr-3 first:pl-3 font-semibold hidden xl:table-cell">Model</th>
+                  <th className="py-2.5 pr-3 first:pl-3 font-semibold text-right">TTFT</th>
+                  <th className="py-2.5 pr-3 first:pl-3 font-semibold text-right">First text</th>
+                  <th className="py-2.5 pr-3 first:pl-3 font-semibold text-right">Last text</th>
+                  <th className="py-2.5 pr-3 first:pl-3 font-semibold text-right">Tổng</th>
+                  <th className="py-2.5 pr-3 first:pl-3 font-semibold text-right">Bước</th>
+                  <th className="py-2.5 pr-3 first:pl-3 font-semibold">Trạng thái</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Langfuse</th>
                 </tr>
               </thead>
               <tbody>
@@ -189,7 +189,7 @@ export default function TurnsTab({ params, refreshToken, onOpenTurn }: Props) {
                 type="button"
                 disabled={offset <= 0}
                 onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                className="px-3 py-1 rounded-md border border-line bg-page disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                className="px-3.5 py-1 rounded-full border border-[#cfdcd7] bg-surface-elevated hover:bg-surface disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
               >
                 Trước
               </button>
@@ -197,7 +197,7 @@ export default function TurnsTab({ params, refreshToken, onOpenTurn }: Props) {
                 type="button"
                 disabled={offset + PAGE_SIZE >= total}
                 onClick={() => setOffset(offset + PAGE_SIZE)}
-                className="px-3 py-1 rounded-md border border-line bg-page disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                className="px-3.5 py-1 rounded-full border border-[#cfdcd7] bg-surface-elevated hover:bg-surface disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
               >
                 Sau
               </button>

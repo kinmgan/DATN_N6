@@ -3,6 +3,10 @@ import type { ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { ErrorAlert } from '@/components/ui/primitives'
 
+/** Khung thẻ chung của admin portal: bo lớn, viền xanh nhạt, bóng rất nhẹ. */
+export const CARD_CLASS =
+  'bg-surface-elevated border border-[#d8e3df] rounded-2xl shadow-[0_3px_12px_rgba(15,45,59,0.045)]'
+
 export function ChartCard({
   title,
   subtitle,
@@ -17,11 +21,11 @@ export function ChartCard({
   className?: string
 }) {
   return (
-    <section className={`bg-surface-elevated border border-line rounded-xl p-4 ${className}`}>
-      <div className="flex items-start justify-between gap-2 mb-3">
+    <section className={`${CARD_CLASS} px-5 py-4 ${className}`}>
+      <div className="flex items-start justify-between gap-2 mb-4">
         <div>
-          <h3 className="text-sm font-semibold font-heading text-heading">{title}</h3>
-          {subtitle && <p className="text-xs text-muted mt-0.5">{subtitle}</p>}
+          <h3 className="text-[15px] font-semibold font-heading text-heading">{title}</h3>
+          {subtitle && <p className="text-xs text-muted mt-1 leading-relaxed">{subtitle}</p>}
         </div>
         {loading && <Loader2 className="w-4 h-4 animate-spin text-muted shrink-0" />}
       </div>
@@ -52,9 +56,9 @@ export function FetchError({ message }: { message: string | null }) {
 
 export function SmallStat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
-    <div className="bg-surface-elevated border border-line rounded-xl px-4 py-3" title={hint}>
-      <div className="text-xs text-muted">{label}</div>
-      <div className="text-xl font-bold font-heading text-heading mt-0.5">{value}</div>
+    <div className={`${CARD_CLASS} px-5 py-3.5`} title={hint}>
+      <div className="text-xs text-body">{label}</div>
+      <div className="text-xl font-medium font-heading text-heading mt-1 tabular-nums">{value}</div>
     </div>
   )
 }

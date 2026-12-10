@@ -41,7 +41,7 @@ export function P95LineChart({ items, bucket }: Props) {
       <LineChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
         <CartesianGrid stroke={CHART_COLORS.grid} strokeDasharray="3 3" vertical={false} />
         <XAxis dataKey="label" {...axisProps} minTickGap={24} />
-        <YAxis {...axisProps} tickFormatter={msTick} width={56} />
+        <YAxis {...axisProps} tickFormatter={msTick} width={76} />
         <Tooltip formatter={(value) => formatMs(Number(value))} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
         <Line type="monotone" dataKey="ttft" name="TTFT (p95)" stroke={CHART_COLORS.ttft} strokeWidth={2} dot={false} connectNulls />
@@ -64,7 +64,7 @@ export function BreakdownBarChart({ items, bucket }: Props) {
       <BarChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
         <CartesianGrid stroke={CHART_COLORS.grid} strokeDasharray="3 3" vertical={false} />
         <XAxis dataKey="label" {...axisProps} minTickGap={24} />
-        <YAxis {...axisProps} tickFormatter={msTick} width={56} />
+        <YAxis {...axisProps} tickFormatter={msTick} width={76} />
         <Tooltip formatter={(value) => formatMs(Number(value))} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
         <Bar dataKey="thinking" name="Thinking" stackId="t" fill={CHART_COLORS.thinking} />
