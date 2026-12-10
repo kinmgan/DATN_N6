@@ -6,7 +6,7 @@ import type {
   FeedbackReason,
 } from '@shared/index'
 import { useQuery } from '@tanstack/react-query'
-import { AlertCircle, ArrowLeft, History, Loader2, Printer, RefreshCw } from 'lucide-react'
+import { AlertCircle, ClipboardList, History, Loader2, MessageSquare, Printer, RefreshCw } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { AppraisalEditor, type SaveState } from '@/components/appraisal/AppraisalEditor'
@@ -227,24 +227,31 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const anyBusy = page.data ? Object.keys(page.data.sections).some((id) => isBusy(id)) : false
 
   return (
-    <div className="h-full flex overflow-hidden bg-surface-elevated appraisal-print-root">
+    <div className="h-full flex overflow-hidden bg-surface-elevated appraisal-print-root print:block">
       <div className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-8 py-6 appraisal-print-root">
         <div className="max-w-5xl mx-auto space-y-5">
           <header className="flex flex-wrap items-end justify-between gap-3 appraisal-noprint">
-            <div className="min-w-0 space-y-1">
-              <Link to={`/workspaces/${encodeURIComponent(workspaceId)}`} className="inline-flex items-center gap-1 text-xs text-muted hover:text-heading transition-colors">
-                <ArrowLeft className="w-3.5 h-3.5" />
-                Quay lại hồ sơ
-              </Link>
+            <div className="min-w-0 space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-accent/50 bg-champagne-light px-2.5 py-0.5 text-xs font-semibold text-heading">
+                <ClipboardList className="w-3.5 h-3.5 text-brand shrink-0" />
+                <span>Báo cáo thẩm định tín dụng</span>
+              </div>
               <h1 className="text-2xl font-semibold tracking-tight text-heading truncate">
-                Thẩm định · {workspaceQuery.data?.title ?? 'Hồ sơ'}
+                {workspaceQuery.data?.title ?? 'Hồ sơ thẩm định'}
               </h1>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {!readOnly && page.data && (
                 <span className={`text-xs ${saveState === 'error' ? 'text-red-600' : 'text-muted'}`}>{SAVE_TEXT[saveState]}</span>
               )}
               {readOnly && page.data && <span className="text-xs rounded-full border border-line bg-surface px-2 py-0.5 text-muted">Hồ sơ đã đóng · chỉ đọc</span>}
+              <Link
+                to={`/workspaces/${encodeURIComponent(workspaceId)}`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-heading hover:bg-platinum/60 transition-colors"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-brand" />
+                <span>Hỏi đáp & Tra cứu</span>
+              </Link>
               <button type="button" onClick={() => setHistoryOpen((o) => !o)} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-elevated px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface cursor-pointer">
                 <History className="w-3.5 h-3.5" /> Lịch sử
               </button>

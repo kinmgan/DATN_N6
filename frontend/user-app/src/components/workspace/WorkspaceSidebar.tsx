@@ -2,6 +2,8 @@ import type { ThreadOut } from '@shared/index'
 import {
   AlertCircle,
   Check,
+  ClipboardList,
+  FileText,
   Folder,
   FolderOpen,
   Loader2,
@@ -48,25 +50,52 @@ export function WorkspaceSidebar() {
     isSidebarOpen,
     toggleSidebar,
     fetchWorkspaces,
+    fetchWorkspaceThreads,
     reset,
   } = useWorkspaceStore()
 
   const [editingThreadId, setEditingThreadId] = useState<string | null>(null)
   const [draftThreadTitle, setDraftThreadTitle] = useState('')
   const [savingThreadId, setSavingThreadId] = useState<string | null>(null)
-  const [threadSearchQuery, setThreadSearchQuery] = useState('')
-  const [visibleThreadsCount, setVisibleThreadsCount] = useState(INITIAL_VISIBLE_THREADS)
+  const [threadFilterState, setThreadFilterState] = useState<{
+    workspaceId?: string
+    query: string
+    visibleCount: number
+  }>({
+    workspaceId: activeWorkspaceId,
+    query: '',
+    visibleCount: INITIAL_VISIBLE_THREADS,
+  })
+
+  const threadSearchQuery =
+    threadFilterState.workspaceId === activeWorkspaceId ? threadFilterState.query : ''
+  const visibleThreadsCount =
+    threadFilterState.workspaceId === activeWorkspaceId
+      ? threadFilterState.visibleCount
+      : INITIAL_VISIBLE_THREADS
 
   useEffect(() => {
-    setThreadSearchQuery('')
-    setVisibleThreadsCount(INITIAL_VISIBLE_THREADS)
-  }, [activeWorkspaceId])
+    if (!activeWorkspaceId) return
+    const state = useWorkspaceStore.getState()
+    if (
+      state.threadsByWorkspace[activeWorkspaceId] === undefined &&
+      !state.loadingThreadsByWorkspace[activeWorkspaceId]
+    ) {
+      void fetchWorkspaceThreads(activeWorkspaceId).catch(() => {
+        // Bỏ qua lỗi phụ ở Sidebar
+      })
+    }
+  }, [activeWorkspaceId, fetchWorkspaceThreads])
 
   const searchParams = new URLSearchParams(location.search)
   const activeThreadId = routeThreadId ?? searchParams.get('threadId')
 
   function handleSelectWorkspace(workspaceId: string) {
-    navigate(`/workspaces/${workspaceId}`, {
+    navigate(`/workspaces/${encodeURIComponent(workspaceId)}/appraisal`)
+  }
+
+  function handleOpenWorkspaceHub(workspaceId: string) {
+    navigate(`/workspaces/${encodeURIComponent(workspaceId)}`, {
       state: { focusPrompt: true },
     })
   }
@@ -127,12 +156,12 @@ export function WorkspaceSidebar() {
   return (
     <aside
       aria-label="Thanh điều hướng Không gian thẩm định"
-      className={`theme-teal shrink-0 h-full bg-surface border-r border-line/60 flex flex-col transition-all duration-200 ease-in-out overflow-hidden ${isSidebarOpen ? 'w-72' : 'w-0 border-r-0'
+      className={`print:hidden theme-teal shrink-0 h-full bg-surface border-r border-line/60 flex flex-col transition-all duration-200 ease-in-out overflow-hidden ${isSidebarOpen ? 'w-72' : 'w-0 border-r-0'
         }`}
     >
       <div className="w-72 h-full flex flex-col">
         {/* Phần 1 — Header Sidebar */}
-        <div className="h-16 px-4 flex items-center justify-between shrink-0 border-b border-line">
+        <div className="h-16 px-4 flex items-center justify-between shrink-0">
           <button
             type="button"
             onClick={() => navigate('/workspaces')}
@@ -161,14 +190,9 @@ export function WorkspaceSidebar() {
         {/* Phần 2 — Danh sách Workspace ("Không gian thẩm định") */}
         <div className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
           <div className="px-2 pb-1.5 flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+            <span className="text-sm font-semibold text-muted">
               Không gian thẩm định
             </span>
-            {workspaces.length > 0 && (
-              <span className="text-xs font-medium text-heading bg-platinum/70 px-2 py-0.5 rounded-full tabular-nums">
-                {workspaces.length}
-              </span>
-            )}
           </div>
 
           {isLoadingWorkspaces && workspaces.length === 0 ? (
@@ -199,6 +223,14 @@ export function WorkspaceSidebar() {
             <ul className="space-y-1">
               {workspaces.map((ws) => {
                 const isActive = activeWorkspaceId === ws.workspace_id
+                const encodedWsId = encodeURIComponent(ws.workspace_id)
+                const isAppraisalActive =
+                  isActive &&
+                  location.pathname.startsWith(`/workspaces/${encodedWsId}/appraisal`)
+                const isHubActive =
+                  isActive &&
+                  (location.pathname === `/workspaces/${encodedWsId}` ||
+                    location.pathname === `/workspaces/${encodedWsId}/`)
                 const threads = threadsByWorkspace[ws.workspace_id] ?? []
                 const isLoadingThreads = Boolean(loadingThreadsByWorkspace[ws.workspace_id])
                 const displayTitle = formatWorkspaceDisplayTitle(ws.title)
@@ -244,9 +276,9 @@ export function WorkspaceSidebar() {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation()
-                          handleSelectWorkspace(ws.workspace_id)
+                          handleOpenWorkspaceHub(ws.workspace_id)
                         }}
-                        title="Tạo cuộc trò chuyện mới trong dự án"
+                        title="Hỏi đáp & tạo cuộc trò chuyện mới"
                         aria-label={`Tạo cuộc trò chuyện mới trong ${ws.title}`}
                         className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-muted hover:text-heading transition-opacity cursor-pointer shrink-0"
                       >
@@ -254,9 +286,37 @@ export function WorkspaceSidebar() {
                       </button>
                     </div>
 
-                    {/* Accordion: Xổ danh sách cuộc trò chuyện con khi Workspace đang được chọn */}
+                    {/* Accordion: Chức năng chính & danh sách cuộc trò chuyện khi Workspace đang mở */}
                     {isActive && (
                       <div className="mt-1.5 ml-5 pl-3 border-l border-line space-y-1 py-1">
+                        {/* Lối vào cố định: Báo cáo thẩm định (nổi bật) & Hỏi đáp / Tra cứu */}
+                        <div className="space-y-1 pb-1.5 mb-1 border-b border-line/70">
+                          <button
+                            type="button"
+                            onClick={() => handleSelectWorkspace(ws.workspace_id)}
+                            className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[13px] text-left transition-colors cursor-pointer ${
+                              isAppraisalActive
+                                ? 'bg-brand text-brand-foreground font-semibold shadow-2xs'
+                                : 'bg-brand/15 text-brand border border-brand/30 hover:bg-brand/25 font-semibold'
+                            }`}
+                          >
+                            <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">Báo cáo thẩm định</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleOpenWorkspaceHub(ws.workspace_id)}
+                            className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[13px] text-left transition-colors cursor-pointer ${
+                              isHubActive
+                                ? 'bg-platinum/80 text-brand font-semibold'
+                                : 'text-body hover:text-heading hover:bg-platinum/40'
+                            }`}
+                          >
+                            <FileText className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                            <span className="truncate">Hỏi đáp & Tra cứu hồ sơ</span>
+                          </button>
+                        </div>
                         {/* Ô lọc nhanh khi có nhiều cuộc trò chuyện */}
                         {threads.length >= 5 && (
                           <div className="relative mb-1.5">
@@ -265,8 +325,11 @@ export function WorkspaceSidebar() {
                               type="text"
                               value={threadSearchQuery}
                               onChange={(e) => {
-                                setThreadSearchQuery(e.target.value)
-                                setVisibleThreadsCount(INITIAL_VISIBLE_THREADS)
+                                setThreadFilterState({
+                                  workspaceId: activeWorkspaceId,
+                                  query: e.target.value,
+                                  visibleCount: INITIAL_VISIBLE_THREADS,
+                                })
                               }}
                               placeholder="Lọc cuộc trò chuyện..."
                               aria-label="Lọc cuộc trò chuyện"
@@ -276,8 +339,11 @@ export function WorkspaceSidebar() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setThreadSearchQuery('')
-                                  setVisibleThreadsCount(INITIAL_VISIBLE_THREADS)
+                                  setThreadFilterState({
+                                    workspaceId: activeWorkspaceId,
+                                    query: '',
+                                    visibleCount: INITIAL_VISIBLE_THREADS,
+                                  })
                                 }}
                                 aria-label="Xóa bộ lọc"
                                 className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 rounded text-muted hover:text-heading cursor-pointer"
@@ -408,9 +474,12 @@ export function WorkspaceSidebar() {
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      setVisibleThreadsCount(
-                                        (prev) => prev + LOAD_MORE_THREADS_STEP,
-                                      )
+                                      setThreadFilterState({
+                                        workspaceId: activeWorkspaceId,
+                                        query: threadSearchQuery,
+                                        visibleCount:
+                                          visibleThreadsCount + LOAD_MORE_THREADS_STEP,
+                                      })
                                     }
                                     className="px-2 py-1 text-xs font-medium text-muted hover:text-heading text-left transition-colors cursor-pointer"
                                   >
@@ -421,7 +490,11 @@ export function WorkspaceSidebar() {
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      setVisibleThreadsCount(INITIAL_VISIBLE_THREADS)
+                                      setThreadFilterState({
+                                        workspaceId: activeWorkspaceId,
+                                        query: threadSearchQuery,
+                                        visibleCount: INITIAL_VISIBLE_THREADS,
+                                      })
                                     }
                                     className="px-2 py-1 text-xs text-muted hover:text-heading transition-colors cursor-pointer shrink-0"
                                   >
@@ -442,7 +515,7 @@ export function WorkspaceSidebar() {
         </div>
 
         {/* Phần 3 — Footer Tài khoản (Góc dưới cùng bên trái) */}
-        <div className="px-4 py-3.5 border-t border-line shrink-0">
+        <div className="px-4 py-3.5 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex items-center gap-3">
               <div className="w-9 h-9 rounded-full bg-brand text-brand-foreground flex items-center justify-center text-sm font-bold shrink-0">
