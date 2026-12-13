@@ -1,6 +1,6 @@
 import type { LoginRequest, TokenResponse, UserOut } from '@shared/index'
 import { create } from 'zustand'
-import { ACCESS_TOKEN_KEY } from '@/lib/api-client'
+import { ACCESS_TOKEN_KEY, setUnauthorizedHandler } from '@/lib/api-client'
 import { authService } from '@/services/auth.service'
 
 interface AuthState {
@@ -82,3 +82,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ user: null, token: null, isInitialized: true })
   },
 }))
+
+setUnauthorizedHandler(() => {
+  useAuthStore.setState({ user: null, token: null, isInitialized: true })
+})
