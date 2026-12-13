@@ -1601,11 +1601,11 @@ async def test_agent_loop_and_service_end_to_end_with_5_tools_and_polymorphic_db
 
 
 def test_build_default_tools_splits_documents_and_knowledge():
-    """Đảm bảo `build_default_tools` trả về đủ 6 tool với `search_documents` và `search_knowledge` tách biệt."""
+    """Đảm bảo `build_default_tools` trả về đủ 7 tool với `search_documents` và `search_knowledge` tách biệt."""
     tools = build_default_tools(uuid.uuid4())
     tool_map = {t.name: t for t in tools}
 
-    assert len(tools) == 6
+    assert len(tools) == 7
     assert set(tool_map.keys()) == {
         "list_documents",
         "search_documents",
@@ -1613,6 +1613,7 @@ def test_build_default_tools_splits_documents_and_knowledge():
         "query_cic",
         "query_t24",
         "calculate",
+        "read_handbook",
     }
 
     doc_props = tool_map["search_documents"].parameters["properties"]

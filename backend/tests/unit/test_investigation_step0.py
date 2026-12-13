@@ -37,6 +37,8 @@ from app.modules.investigation.services.investigation_service import (
 )
 from tests.fakes.llm import FakeLLMGateway
 
+HANDBOOK_INDEX = "### [MỤC LỤC CẨM NANG NGHIỆP VỤ (đọc bằng công cụ read_handbook)]\n  M04 §2.1 Hạn mức"
+
 
 def test_shared_prefix_prompt_exact_match_and_immutability():
     """Kịch bản 1: Kiểm thử SharedPrefixPrompt giữa Call 1 (Intent Gate) và Call 2 (Agent Loop Bước 0)."""
@@ -284,6 +286,11 @@ def _install_in_memory_repos(monkeypatch: pytest.MonkeyPatch):
         ConversationThreadRepository, "get_by_id_and_workspace", fake_get_thread
     )
     monkeypatch.setattr(ConversationThreadRepository, "touch", fake_touch_thread)
+
+    async def fake_handbook_index(self):
+        return HANDBOOK_INDEX
+
+    monkeypatch.setattr(InvestigationService, "load_handbook_index", fake_handbook_index)
     monkeypatch.setattr(
         InteractionTurnRepository, "list_recent_completed_by_thread", fake_list_recent
     )
@@ -372,11 +379,14 @@ async def test_investigate_step0_success_lifecycle(monkeypatch: pytest.MonkeyPat
     call1_msgs = fake_llm.calls[0]["messages"]
     call2_msgs = fake_llm.calls[1]["messages"]
     assert len(call1_msgs) == len(call2_msgs) + 1
-    assert call1_msgs[: len(call2_msgs)] == call2_msgs
+    # System + lịch sử giống hệt; mục lục cẩm nang chỉ nối SAU câu hỏi ở Call 2 nên tiền tố vẫn dùng chung
+    assert call1_msgs[: len(call2_msgs) - 1] == call2_msgs[:-1]
+    question = call1_msgs[len(call2_msgs) - 1]["content"]
+    assert call2_msgs[-1]["content"] == f"{question}\n\n{HANDBOOK_INDEX}"
     assert fake_llm.calls[0]["params"]["enable_thinking"] is False
     assert "enable_thinking" not in fake_llm.calls[1]["params"]  # SEC-09: theo settings.llm_enable_thinking
     assert fake_llm.calls[1]["method"] == "chat"
-    assert len(fake_llm.calls[1]["tools"]) == 6
+    assert len(fake_llm.calls[1]["tools"]) == 7
 
     # 3. Xác nhận trạng thái DB và Langfuse trace_id sau khi hoàn tất Bước 0
     final_ev = collected_events[-1]

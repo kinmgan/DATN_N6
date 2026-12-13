@@ -40,6 +40,10 @@ class AgentCheckpoint:
     messages: list[dict[str, Any]]
     step: int
     tool_calls_count: int
+    calculate_calls: int = 0
+    plan_steps: list[dict[str, Any]] | None = None
+    plan_attempted: bool = False
+    plan_reminded: bool = False
     working_memory: dict[str, ChunkMemoryItem] = field(default_factory=dict)
     external_records: dict[str, ExternalRecordMemoryItem] = field(default_factory=dict)
     calculations: list[CalculationMemoryItem] = field(default_factory=list)
@@ -72,6 +76,10 @@ class AgentCheckpoint:
         )
         state.step = self.step
         state.tool_calls_count = self.tool_calls_count
+        state.calculate_calls = self.calculate_calls
+        state.plan_steps = self.plan_steps
+        state.plan_attempted = self.plan_attempted
+        state.plan_reminded = self.plan_reminded
         state.working_memory = dict(self.working_memory)
         state.external_records = dict(self.external_records)
         state.calculations = list(self.calculations)
@@ -93,6 +101,10 @@ def _serialize(state: AgentState, turn_id: uuid.UUID, steps_log: Sequence[dict[s
             "messages": state.messages,
             "step": state.step,
             "tool_calls_count": state.tool_calls_count,
+            "calculate_calls": state.calculate_calls,
+            "plan_steps": state.plan_steps,
+            "plan_attempted": state.plan_attempted,
+            "plan_reminded": state.plan_reminded,
             "working_memory": {k: asdict(v) for k, v in state.working_memory.items()},
             "external_records": {k: asdict(v) for k, v in state.external_records.items()},
             "calculations": [asdict(c) for c in state.calculations],
@@ -115,6 +127,10 @@ def _deserialize(raw: str) -> AgentCheckpoint | None:
         messages=data["messages"],
         step=data["step"],
         tool_calls_count=data["tool_calls_count"],
+        calculate_calls=data.get("calculate_calls", 0),
+        plan_steps=data.get("plan_steps"),
+        plan_attempted=data.get("plan_attempted", False),
+        plan_reminded=data.get("plan_reminded", False),
         working_memory={
             k: ChunkMemoryItem(
                 **{

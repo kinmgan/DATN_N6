@@ -54,7 +54,7 @@ def _chunk() -> ChunkMemoryItem:
 async def test_loop_collects_fields_when_allowed():
     chunk = _chunk()
     payload = {
-        "final_answer": "Doanh thu 2025 đạt 1234.5 tỷ đồng [1].",
+        "final_answer": "Doanh thu 2025 đạt 1234.5 tỷ đồng.",
         "evidences": [],
         "fields": [
             {
@@ -97,7 +97,7 @@ async def test_loop_marks_fields_invalid_when_key_missing_and_does_not_repair_wi
 async def test_chat_loop_leaves_fields_untouched():
     chunk = _chunk()
     payload = {
-        "final_answer": "Doanh thu 2025 đạt 1234.5 tỷ đồng [1].",
+        "final_answer": "Doanh thu 2025 đạt 1234.5 tỷ đồng.",
         "evidences": [],
         "fields": [{"code": "revenue", "period": "2025", "value": "1", "citations": []}],
     }

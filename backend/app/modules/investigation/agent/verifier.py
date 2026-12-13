@@ -4,7 +4,8 @@ Với mỗi câu có ký hiệu trích dẫn `[n]`: số trong câu phải có t
 hoặc kết quả `calculate` của phiên. Câu không có `[n]` bị bỏ qua (có câu hợp lệ không có nguồn số).
 Việc kiểm tra/sửa `quote_snippet` thuộc về parser (`repair_quote_snippet`), không lặp lại ở đây.
 
-Không gọi LLM, không chặn, không sửa `final_answer`; kết quả chỉ để ghi log / metadata đo tỷ lệ.
+Không gọi LLM. Vòng lặp dùng `unsupported_numbers` để cho model một lượt sửa, còn sót thì gắn cảnh báo vào câu
+(`annotate_unsupported_numbers`). `wrong_source_numbers` (số có trong nguồn khác) chỉ ghi nhận.
 Nguồn CIC/T24 chỉ có `summary_quote` ngắn nên không kiểm số theo nguồn đó (đếm là `unverifiable_sources`).
 """
 
@@ -26,6 +27,8 @@ from app.modules.investigation.agent.state import (
 )
 
 _CITATION_NUM_RE = re.compile(r"\[(\d+)\]")
+# Mã mục cẩm nang ("P02 §1.3", "M04 2.1") không phải số liệu
+_SECTION_REF_RE = re.compile(r"\b[A-Z]\d{2}\s*§?\s*\d+(?:\.\d+)*|§\s*\d+(?:\.\d+)*")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
@@ -54,6 +57,7 @@ def verify_final_answer(
     evidences: list[ParsedEvidence],
     working_memory: dict[str, ChunkMemoryItem],
     calculations: list[Any],
+    external_numbers: list[float] | None = None,
 ) -> VerificationReport:
     """Kiểm chứng từng cặp (câu, `[n]`) và quote_snippet; không bao giờ ném lỗi ra ngoài."""
     report = VerificationReport()
@@ -94,7 +98,9 @@ def verify_final_answer(
         other_numbers = [
             n for uid, nums in chunk_numbers.items() if uid not in doc_sources for n in nums
         ]
-        for value in extract_numbers(sentence):
+        # Số có trong kết quả CIC/T24 của phiên: có nguồn nhưng trích sai chỗ, không phải số bịa
+        other_numbers.extend(external_numbers or [])
+        for value in extract_numbers(_SECTION_REF_RE.sub(" ", sentence)):
             if is_trivial_number(value):
                 continue
             report.checked_numbers += 1
@@ -107,3 +113,40 @@ def verify_final_answer(
                 report.unsupported_numbers.append(record)
 
     return report
+
+
+UNVERIFIED_MARK = "⚠️"
+
+
+def format_vn_number(value: float) -> str:
+    """Số theo kiểu Việt Nam: nghìn bằng dấu chấm, thập phân bằng dấu phẩy (bỏ số 0 thừa)."""
+    if value == int(value):
+        return f"{int(value):,}".replace(",", ".")
+    text = f"{value:,.4f}".rstrip("0").rstrip(".")
+    return text.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def annotate_unsupported_numbers(final_answer: str, unsupported: list[dict[str, Any]]) -> str:
+    """Gắn cảnh báo vào cuối dòng chứa số không đối chiếu được với nguồn (trong ô cuối nếu là dòng bảng)."""
+    if not final_answer or not unsupported:
+        return final_answer
+    lines = final_answer.split("\n")
+    marks: dict[int, list[str]] = {}
+    for item in unsupported:
+        sentence = str(item.get("sentence") or "").strip()
+        if not sentence:
+            continue
+        for idx, line in enumerate(lines):
+            if sentence in line or line.strip() and line.strip() in sentence:
+                label = format_vn_number(float(item["number"]))
+                if label not in marks.setdefault(idx, []):
+                    marks[idx].append(label)
+                break
+    for idx, labels in marks.items():
+        note = f" {UNVERIFIED_MARK} *chưa đối chiếu được với nguồn: {'; '.join(labels)}*"
+        line = lines[idx].rstrip()
+        if line.startswith("|") and line.endswith("|") and len(line) > 1:
+            lines[idx] = line[:-1].rstrip() + note + " |"
+        else:
+            lines[idx] = line + note
+    return "\n".join(lines)

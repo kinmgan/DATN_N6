@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -37,21 +38,40 @@ from app.infrastructure.observability import get_telemetry
 from app.modules.investigation.agent.context_budget import (
     MIN_TOOL_ROUND_TOKENS,
     build_llm_view,
+    calibrate_tool_ratio,
     estimate_context_tokens,
     estimate_tokens,
+    estimate_tool_tokens,
     fit_search_view,
 )
 from app.modules.investigation.agent.parser import (
     ParsedAgentOutput,
     parse_agent_final_output,
 )
+from app.modules.investigation.agent.planner import (
+    PLAN_EXECUTE_PROMPT,
+    PLAN_MAX_TOKENS,
+    PLAN_PROMPT,
+    PLANNING_TRIGGER_TOOLS,
+    build_progress_note,
+    build_unfinished_plan_note,
+    parse_plan,
+    render_plan,
+    should_remind_unfinished,
+)
 from app.modules.investigation.agent.prompts import (
     FORCE_FINAL_SYNTHESIS_PROMPT,
     JSON_REPAIR_PROMPT,
     SYSTEM_PROMPT,
+    TRUNCATED_REPAIR_PREFIX,
+    UNGROUNDED_ANSWER_NOTICE,
+    UNGROUNDED_RETRY_PROMPT,
+    UNSUPPORTED_NUMBERS_RETRY_PREFIX,
+    UNSUPPORTED_NUMBERS_RETRY_SUFFIX,
     build_field_output_instruction,
     build_shared_prefix_messages,
 )
+from app.modules.investigation.agent.quote_utils import extract_numbers
 from app.modules.investigation.agent.safety import wrap_untrusted_tool_content
 from app.modules.investigation.agent.state import (
     AgentState,
@@ -59,16 +79,28 @@ from app.modules.investigation.agent.state import (
     ChunkMemoryItem,
     ExternalRecordMemoryItem,
 )
-from app.modules.investigation.agent.verifier import verify_final_answer
+from app.modules.investigation.agent.verifier import (
+    annotate_unsupported_numbers,
+    format_vn_number,
+    verify_final_answer,
+)
 from app.modules.investigation.tools.base_tool import BaseTool, ToolResult
 from app.modules.investigation.tools.query_cic import CIC_NEEDS_CONFIRMATION
 
 logger = logging.getLogger(__name__)
 
+CALCULATE_TOOL = "calculate"
+HANDBOOK_TOOL = "read_handbook"
+# Số mục cẩm nang tối đa mỗi lượt: chặn việc đọc cả mục lục cùng lúc (đốt hết ngân sách tra cứu)
+MAX_HANDBOOK_READS_PER_STEP = 4
+# Phản hồi rỗng (không chữ, không gọi tool) là lỗi thoáng qua của nhà cung cấp: gọi lại tối đa từng này lần
+MAX_EMPTY_RESPONSE_RETRIES = 2
+
 _TOOL_DISPLAY_MESSAGES: dict[str, str] = {
     "list_documents": "Đang tra cứu danh mục tài liệu...",
     "search_documents": "Đang tìm kiếm thông tin trong hồ sơ doanh nghiệp...",
     "search_knowledge": "Đang tra cứu quy định và kho tri thức nội bộ...",
+    "read_handbook": "Đang đọc cẩm nang nghiệp vụ...",
     "query_cic": "Đang truy vấn báo cáo tín dụng trên hệ thống CIC...",
     "query_t24": "Đang tra cứu số dư và dòng tiền trên Core Banking T24...",
     "calculate": "Đang thực hiện phép tính tài chính...",
@@ -214,6 +246,18 @@ def _ingest_tool_sources(state: AgentState, sources: list[dict[str, Any]]) -> No
             )
 
 
+_EXTERNAL_TOOLS = frozenset({"query_cic", "query_t24"})
+
+
+def _external_numbers(state: AgentState) -> list[float]:
+    """Mọi số trong kết quả `query_cic` / `query_t24` của phiên (để không báo nhầm là số không có nguồn)."""
+    numbers: list[float] = []
+    for msg in state.messages:
+        if msg.get("role") == "tool" and msg.get("name") in _EXTERNAL_TOOLS:
+            numbers.extend(extract_numbers(str(msg.get("content") or "")))
+    return numbers
+
+
 def _run_verification(state: AgentState) -> dict[str, Any] | None:
     """Bước VERIFYING nhẹ (chỉ quan sát): kiểm chứng trích dẫn, ghi `state.verification` + log.
 
@@ -228,6 +272,7 @@ def _run_verification(state: AgentState) -> dict[str, Any] | None:
             state.parsed_evidences,
             state.working_memory,
             state.calculations,
+            external_numbers=_external_numbers(state),
         )
     except Exception:  # pragma: no cover - verifier không bao giờ làm hỏng nghiệp vụ
         logger.warning("agent_verification_failed", exc_info=True)
@@ -245,6 +290,32 @@ def _run_verification(state: AgentState) -> dict[str, Any] | None:
         "phase": "verifying",
         "message": "Đang kiểm chứng số liệu và trích dẫn...",
     }
+
+
+# Số dòng tối đa liệt kê trong lời nhắc sửa số liệu
+_MAX_UNSUPPORTED_LISTED = 8
+
+
+def _unsupported_numbers(state: AgentState) -> list[dict[str, Any]]:
+    """Số trong câu trả lời chat không có trong nguồn được trích lẫn kết quả `calculate` (theo bộ kiểm chứng)."""
+    if state.allowed_fields is not None or not state.verification:
+        return []
+    return list(state.verification.get("unsupported_numbers") or [])
+
+
+def _unsupported_retry_prompt(items: list[dict[str, Any]]) -> str:
+    listed = [
+        f"- {format_vn_number(float(it['number']))} trong câu: \"{str(it.get('sentence') or '')[:160]}\""
+        for it in items[:_MAX_UNSUPPORTED_LISTED]
+    ]
+    return UNSUPPORTED_NUMBERS_RETRY_PREFIX + "\n".join(listed) + UNSUPPORTED_NUMBERS_RETRY_SUFFIX
+
+
+def _annotate_unsupported(state: AgentState) -> None:
+    """Còn số không đối chiếu được (hết lượt sửa / hết ngân sách): gắn cảnh báo ngay tại dòng chứa số."""
+    items = _unsupported_numbers(state)
+    if items:
+        state.final_answer = annotate_unsupported_numbers(state.final_answer, items)
 
 
 def _start_tool_span(
@@ -302,8 +373,41 @@ def _context_limits(max_output_tokens: int | None = None) -> tuple[int, int] | N
     return hard - s.agent_context_reserve_tokens, hard
 
 
+# Khoảng chừa khi tính trần đầu ra của lần gọi kết luận (số token prompt chỉ là ước lượng)
+_FINAL_OUTPUT_MARGIN_TOKENS = 512
+
+
+def _final_output_tokens(state: AgentState) -> int:
+    """Trần đầu ra cho lần gọi kết luận (không gửi tool): nới lên `agent_final_max_tokens` nếu context còn chỗ."""
+    s = get_settings()
+    base = state.max_output_tokens or s.llm_max_tokens
+    wanted = max(base, s.agent_final_max_tokens)
+    if s.llm_context_window <= 0:
+        return wanted
+    room = s.llm_context_window - estimate_context_tokens(state, []) - _FINAL_OUTPUT_MARGIN_TOKENS
+    return max(base, min(wanted, room))
+
+
+_CITATION_MARK_RE = re.compile(r"\[\d+\]")
+
+
+def _is_ungrounded(state: AgentState, parsed: ParsedAgentOutput) -> bool:
+    """Câu trả lời chat có đánh số trích dẫn nhưng không còn bằng chứng hợp lệ nào (chunk_id bịa/không tồn tại)."""
+    return (
+        state.allowed_fields is None
+        and not parsed.evidences
+        and bool(_CITATION_MARK_RE.search(parsed.final_answer or ""))
+    )
+
+
+def _is_truncated(res: ChatResult) -> bool:
+    return (res.finish_reason or "").lower() == "length"
+
+
 def _record_usage(state: AgentState, res: ChatResult, sent_messages: int) -> None:
     prompt_tokens = res.usage.prompt_tokens
+    if prompt_tokens > 0:
+        calibrate_tool_ratio(state, prompt_tokens, sent_messages)
     state.last_prompt_tokens = prompt_tokens
     state.measured_messages = sent_messages
     state.peak_prompt_tokens = max(state.peak_prompt_tokens, prompt_tokens)
@@ -330,7 +434,9 @@ def _prepare_tool_message(
         view, dropped = fit_search_view(
             tool_name,
             view,
-            measure=lambda v: estimate_tokens(wrap_untrusted_tool_content(tool_name, v)),
+            measure=lambda v: estimate_tool_tokens(
+                wrap_untrusted_tool_content(tool_name, v), state.tool_chars_per_token
+            ),
             soft_tokens=limits[0] - used,
             hard_tokens=limits[1] - used,
         )
@@ -479,15 +585,74 @@ class AgentLoop:
                     }
                 )
 
-                for tc in res.tool_calls:
-                    # Kiểm tra ngân sách gọi tool trước mỗi lần thực thi
-                    if state.tool_calls_count >= state.max_tool_calls:
-                        skipped_payload = {
-                            "error": (
-                                "Đã chạm giới hạn số lần gọi công cụ tối đa trong phiên điều tra "
-                                f"({state.max_tool_calls}). Không thể thực thi thêm '{tc.name}'."
+                # Pha 1: chia ngân sách gọi tool theo thứ tự; phần vượt ngân sách bị bỏ qua (trả lỗi cho LLM).
+                # `calculate` có ngân sách riêng, không ăn vào ngân sách tra cứu.
+                lookup_left = max(0, state.max_tool_calls - state.lookup_calls)
+                calc_left = max(0, state.max_calculate_calls - state.calculate_calls)
+                runnable: list[tuple[int, Any, dict[str, Any], Any]] = []
+                handbook_left = MAX_HANDBOOK_READS_PER_STEP
+                handbook_skipped: set[int] = set()
+                for idx, tc in enumerate(res.tool_calls):
+                    is_calc = tc.name == CALCULATE_TOOL
+                    if tc.name == HANDBOOK_TOOL:
+                        if handbook_left <= 0:
+                            handbook_skipped.add(idx)
+                            continue
+                        handbook_left -= 1
+                    if is_calc:
+                        if calc_left <= 0:
+                            continue
+                        calc_left -= 1
+                    else:
+                        if lookup_left <= 0:
+                            continue
+                        lookup_left -= 1
+                    tc_args = tc.arguments if isinstance(tc.arguments, dict) else {}
+                    yield {
+                        "type": "step",
+                        "step": state.step,
+                        "phase": "tool_execution",
+                        "tool": tc.name,
+                        "message": _build_tool_execution_message(tc.name, tc_args),
+                    }
+                    tool_span = _start_tool_span(state, tc.name, tc_args)
+                    state.tool_calls_count += 1
+                    if is_calc:
+                        state.calculate_calls += 1
+                    runnable.append((idx, tc, tc_args, tool_span))
+
+                # Pha 2: các tool đều read-only và tự mở session riêng -> chạy đồng thời
+                outcomes: dict[int, ToolResult] = {}
+                if runnable:
+                    t_batch = time.perf_counter()
+                    try:
+                        results = await asyncio.gather(
+                            *(self._execute_single_tool(tc.name, args) for _, tc, args, _ in runnable)
+                        )
+                    finally:
+                        state.tool_ms += (time.perf_counter() - t_batch) * 1000.0
+                    for (idx, _tc, _args, tool_span), tool_res in zip(runnable, results, strict=True):
+                        outcomes[idx] = tool_res
+                        _end_tool_span(tool_span, tool_res)
+
+                # Pha 3: ghi kết quả tuần tự đúng thứ tự tool_calls (working_memory và cắt context phụ thuộc thứ tự)
+                for idx, tc in enumerate(res.tool_calls):
+                    tool_res = outcomes.get(idx)
+                    if tool_res is None:
+                        if idx in handbook_skipped:
+                            message = (
+                                f"Mỗi lượt chỉ đọc tối đa {MAX_HANDBOOK_READS_PER_STEP} mục cẩm nang. Chỉ đọc các mục "
+                                "liên quan trực tiếp tới câu hỏi; đọc thêm ở lượt sau nếu thật sự cần."
                             )
-                        }
+                        else:
+                            limit = (
+                                state.max_calculate_calls if tc.name == CALCULATE_TOOL else state.max_tool_calls
+                            )
+                            message = (
+                                "Đã chạm giới hạn số lần gọi công cụ tối đa trong phiên điều tra "
+                                f"({limit}). Không thể thực thi thêm '{tc.name}'."
+                            )
+                        skipped_payload = {"error": message}
                         state.messages.append(
                             {
                                 "role": "tool",
@@ -497,25 +662,6 @@ class AgentLoop:
                             }
                         )
                         continue
-
-                    tc_args = tc.arguments if isinstance(tc.arguments, dict) else {}
-                    yield {
-                        "type": "step",
-                        "step": state.step,
-                        "phase": "tool_execution",
-                        "tool": tc.name,
-                        "message": _build_tool_execution_message(tc.name, tc_args),
-                    }
-
-                    tool_span = _start_tool_span(state, tc.name, tc_args)
-                    t_tool = time.perf_counter()
-                    try:
-                        tool_res = await self._execute_single_tool(tc.name, tc_args)
-                    finally:
-                        state.tool_ms += (time.perf_counter() - t_tool) * 1000.0
-                    state.tool_calls_count += 1
-
-                    _end_tool_span(tool_span, tool_res)
 
                     if (
                         tc.name == "query_cic"
@@ -541,12 +687,46 @@ class AgentLoop:
                         }
                     )
 
+                # Lập kế hoạch một lần, ngay sau lượt đọc cẩm nang đầu tiên; sau đó nối tiến độ mỗi lượt
+                read_guide = any(
+                    tc.name in PLANNING_TRIGGER_TOOLS and idx in outcomes and not outcomes[idx].is_error
+                    for idx, tc in enumerate(res.tool_calls)
+                )
+                if read_guide and not state.plan_attempted and get_settings().agent_planning_enabled:
+                    async for ev in self._make_plan(state, tool_specs):
+                        yield ev
+                elif state.plan_steps and outcomes:
+                    state.messages.append({"role": "user", "content": build_progress_note(state)})
+
                 # Ranh giới bước: mọi tool_calls đã có kết quả nên trạng thái đủ để chạy tiếp
                 if self.on_checkpoint is not None:
                     await self.on_checkpoint(state)
                 continue
 
             # Trường hợp B: LLM không gọi Tool nữa -> Phản hồi kết luận cuối cùng
+            if not (res.content or "").strip() and not _is_truncated(res):
+                # Rỗng hoàn toàn: gọi lại cùng ngữ cảnh (không tính là một bước); vẫn rỗng thì coi như LLM gián đoạn
+                state.step -= 1
+                state.empty_responses += 1
+                logger.warning(
+                    "agent_empty_response",
+                    extra={"run_id": str(state.run_id), "attempt": state.empty_responses},
+                )
+                if state.empty_responses > MAX_EMPTY_RESPONSE_RETRIES:
+                    raise AgentLLMError("Mô hình trả về phản hồi rỗng nhiều lần")
+                continue
+            # Kế hoạch còn phép tính chưa làm và còn ngân sách -> nhắc một lần rồi cho chạy tiếp
+            if (
+                should_remind_unfinished(state)
+                and not _is_truncated(res)
+                and state.check_limits() is None
+                and self._context_has_room(state, tool_specs, MIN_TOOL_ROUND_TOKENS)
+            ):
+                state.plan_reminded = True
+                state.messages.append({"role": "assistant", "content": res.content or ""})
+                state.messages.append({"role": "user", "content": build_unfinished_plan_note(state)})
+                continue
+
             parsed = parse_agent_final_output(
                 res.content,
                 state.working_memory,
@@ -554,22 +734,41 @@ class AgentLoop:
                 allowed_fields=state.allowed_fields,
             )
 
-            # Nếu đã có gọi tool, còn ngân sách bước, nhưng LLM trả lệch JSON (hoặc thiếu/hỏng `fields`) -> nhắc chuẩn hóa 1 nhịp
+            truncated = _is_truncated(res)
+            # Nếu đã có gọi tool, còn ngân sách bước, nhưng LLM trả lệch JSON (hoặc thiếu/hỏng `fields`) -> nhắc chuẩn hóa 1 nhịp.
+            # Câu trả lời bị cắt vì quá dài thì luôn viết lại (không gọi tool nên không tính ngân sách tool/bước).
             if (
                 (not parsed.is_valid_json or parsed.fields_invalid)
                 and state.tool_calls_count > 0
                 and state.check_limits() is None
                 and self._context_has_room(state, tool_specs, estimate_tokens(res.content or ""))
-            ):
+            ) or (truncated and self._fits_hard_limit(state, res.content or "")):
                 parsed = await self._attempt_json_repair(
                     state,
                     raw_assistant_content=res.content,
                     initial_parsed=parsed,
+                    truncated=truncated,
                 )
             else:
                 state.messages.append(
                     {"role": "assistant", "content": res.content or ""}
                 )
+
+            ungrounded = _is_ungrounded(state, parsed)
+            if (
+                ungrounded
+                and not state.grounding_retried
+                and state.check_limits() is None
+                and self._context_has_room(state, tool_specs, MIN_TOOL_ROUND_TOKENS)
+            ):
+                # Trích dẫn bịa: bắt tra cứu lại một lần (câu trả lời đã được nối vào lịch sử ở trên)
+                state.grounding_retried = True
+                logger.warning("agent_ungrounded_answer_retry", extra={"run_id": str(state.run_id)})
+                state.messages.append({"role": "user", "content": UNGROUNDED_RETRY_PROMPT})
+                continue
+            if ungrounded:
+                parsed.final_answer = UNGROUNDED_ANSWER_NOTICE
+                parsed.insufficient_evidence = True
 
             state.final_answer = parsed.final_answer
             state.parsed_evidences = parsed.evidences
@@ -579,6 +778,23 @@ class AgentLoop:
             verify_event = _run_verification(state)
             if verify_event is not None:
                 yield verify_event
+
+            unsupported = _unsupported_numbers(state)
+            if (
+                unsupported
+                and not state.verify_retried
+                and state.check_limits() is None
+                and self._context_has_room(state, tool_specs, MIN_TOOL_ROUND_TOKENS)
+            ):
+                # Một lượt sửa: model tra lại / tính lại hoặc bỏ các số không có nguồn rồi trả lời lại
+                state.verify_retried = True
+                logger.warning(
+                    "agent_unsupported_numbers_retry",
+                    extra={"run_id": str(state.run_id), "count": len(unsupported)},
+                )
+                state.messages.append({"role": "user", "content": _unsupported_retry_prompt(unsupported)})
+                continue
+            _annotate_unsupported(state)
 
             if parsed.insufficient_evidence:
                 state.termination = TerminationReason.INSUFFICIENT_EVIDENCE
@@ -591,6 +807,42 @@ class AgentLoop:
                 yield {"type": "token", "delta": state.final_answer}
             return
 
+    async def _make_plan(
+        self, state: AgentState, tool_specs: list[dict[str, Any]]
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Gọi model (không gửi tool) để lập kế hoạch; lỗi hay JSON hỏng thì bỏ qua, vòng lặp chạy như cũ."""
+        state.plan_attempted = True
+        if state.check_limits() is not None or not self._context_has_room(state, [], PLAN_MAX_TOKENS):
+            return
+        yield {
+            "type": "step",
+            "step": state.step,
+            "phase": "planning",
+            "message": "Đang lập kế hoạch thẩm định theo cẩm nang...",
+        }
+        planning_messages = [*state.messages, {"role": "user", "content": PLAN_PROMPT}]
+        try:
+            res = await self._chat(
+                planning_messages,
+                **self._build_llm_kwargs(state, name=f"agent_plan_step_{state.step}", max_tokens=PLAN_MAX_TOKENS),
+            )
+        except AgentLLMError:
+            logger.warning("agent_plan_failed", extra={"run_id": str(state.run_id)}, exc_info=True)
+            return
+        _record_usage(state, res, len(planning_messages))
+        steps = parse_plan(res.content)
+        if not steps:
+            logger.warning("agent_plan_unparsable", extra={"run_id": str(state.run_id)})
+            return
+        state.plan_steps = steps
+        state.messages.extend(
+            [
+                {"role": "user", "content": PLAN_PROMPT},
+                {"role": "assistant", "content": render_plan(steps)},
+                {"role": "user", "content": PLAN_EXECUTE_PROMPT},
+            ]
+        )
+
     @staticmethod
     def _context_has_room(
         state: AgentState, tool_specs: list[dict[str, Any]], extra_tokens: int
@@ -599,6 +851,14 @@ class AgentLoop:
         if limits is None:
             return True
         return estimate_context_tokens(state, tool_specs) + extra_tokens <= limits[0]
+
+    @staticmethod
+    def _fits_hard_limit(state: AgentState, raw_answer: str) -> bool:
+        limits = _context_limits(state.max_output_tokens)
+        if limits is None:
+            return True
+        used = estimate_context_tokens(state, []) + estimate_tokens(raw_answer + JSON_REPAIR_PROMPT)
+        return used <= limits[1]
 
     async def _execute_single_tool(
         self,
@@ -660,16 +920,19 @@ class AgentLoop:
         *,
         raw_assistant_content: str,
         initial_parsed: ParsedAgentOutput,
+        truncated: bool = False,
     ) -> ParsedAgentOutput:
-        """Nhắc LLM chuẩn hóa lại định dạng JSON 1 lần khi phản hồi kết luận bị lệch schema."""
+        """Nhắc LLM chuẩn hóa lại định dạng JSON 1 lần khi phản hồi kết luận bị lệch schema hoặc bị cắt."""
         state.messages.append(
             {"role": "assistant", "content": raw_assistant_content or ""}
         )
-        state.messages.append({"role": "user", "content": self._with_field_instruction(JSON_REPAIR_PROMPT, state)})
+        prompt = (TRUNCATED_REPAIR_PREFIX + JSON_REPAIR_PROMPT) if truncated else JSON_REPAIR_PROMPT
+        state.messages.append({"role": "user", "content": self._with_field_instruction(prompt, state)})
 
         repair_kwargs = self._build_llm_kwargs(
             state,
             name=f"agent_json_repair_step_{state.step}",
+            max_tokens=_final_output_tokens(state),
         )
         try:
             repair_res = await self._chat(
@@ -699,6 +962,9 @@ class AgentLoop:
         # Khi không có `allowed_fields` thì fields_invalid luôn False: hành vi chat giữ nguyên
         if (repaired.is_valid_json and not repaired.fields_invalid) or not initial_parsed.final_answer:
             return repaired
+        # Bản đầu bị cắt (thường mất evidences): bản viết lại vẫn parse được câu trả lời thì ưu tiên bản viết lại
+        if truncated and not _is_truncated(repair_res) and repaired.final_answer:
+            return repaired
         return initial_parsed
 
     async def _force_final_synthesis(
@@ -725,6 +991,7 @@ class AgentLoop:
         synth_kwargs = self._build_llm_kwargs(
             state,
             name=f"agent_force_final_step_{state.step}",
+            max_tokens=_final_output_tokens(state),
         )
         sent_messages = len(state.messages)
         synth_res = await self._chat(
@@ -744,13 +1011,26 @@ class AgentLoop:
             external_records=state.external_records,
             allowed_fields=state.allowed_fields,
         )
-        if state.allowed_fields and (not parsed.is_valid_json or parsed.fields_invalid):
-            # Chỉ lượt sinh section: một nhịp sửa như các nhánh khác (tự nối câu trả lời vào lịch sử)
+        truncated = _is_truncated(synth_res)
+        # Lượt sinh section luôn được sửa; lượt chat chỉ sửa khi request sửa còn nằm trong trần cứng
+        if (state.allowed_fields and (truncated or not parsed.is_valid_json or parsed.fields_invalid)) or (
+            (truncated or not parsed.is_valid_json)
+            and self._fits_hard_limit(state, synth_res.content or "")
+        ):
+            # Một nhịp sửa như các nhánh khác (tự nối câu trả lời vào lịch sử)
             parsed = await self._attempt_json_repair(
-                state, raw_assistant_content=synth_res.content or "", initial_parsed=parsed
+                state,
+                raw_assistant_content=synth_res.content or "",
+                initial_parsed=parsed,
+                truncated=truncated,
             )
         else:
             state.messages.append({"role": "assistant", "content": synth_res.content or ""})
+        if _is_ungrounded(state, parsed):
+            # Hết ngân sách nên không tra cứu lại được: không hiển thị số liệu không có nguồn
+            parsed.final_answer = UNGROUNDED_ANSWER_NOTICE
+            parsed.insufficient_evidence = True
+            limit_reason = TerminationReason.INSUFFICIENT_EVIDENCE
         state.final_answer = parsed.final_answer
         state.parsed_evidences = parsed.evidences
         state.parsed_fields = parsed.fields
@@ -760,6 +1040,7 @@ class AgentLoop:
         verify_event = _run_verification(state)
         if verify_event is not None:
             yield verify_event
+        _annotate_unsupported(state)
 
         if state.final_answer:
             yield {"type": "token", "delta": state.final_answer}
@@ -816,11 +1097,15 @@ class AgentLoop:
         state.termination = TerminationReason.ANSWERED_FROM_CONTEXT
 
     @staticmethod
-    def _build_llm_kwargs(state: AgentState, *, name: str) -> dict[str, Any]:
+    def _build_llm_kwargs(
+        state: AgentState, *, name: str, max_tokens: int | None = None
+    ) -> dict[str, Any]:
         """Khởi tạo bộ tham số gọi LLM kèm metadata liên kết Langfuse Trace/Span."""
         # Không ép enable_thinking: để LLMGateway lấy từ settings.llm_enable_thinking (.env)
         llm_kwargs: dict[str, Any] = {}
-        if state.max_output_tokens:
+        if max_tokens:
+            llm_kwargs["max_tokens"] = max_tokens
+        elif state.max_output_tokens:
             llm_kwargs["max_tokens"] = state.max_output_tokens
         if state.llm_step_timeout_s:
             llm_kwargs["timeout"] = state.llm_step_timeout_s

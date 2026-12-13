@@ -146,7 +146,8 @@ def test_estimate_uses_last_usage_plus_new_messages():
     state.messages = [{"role": "user", "content": "a" * 1000}, {"role": "tool", "content": "b" * 200}]
     state.last_prompt_tokens, state.measured_messages = 5000, 1
 
-    assert estimate_context_tokens(state, []) == 5100
+    # Kết quả tool tính theo TOOL_CHARS_PER_TOKEN (2,5 ký tự/token)
+    assert estimate_context_tokens(state, []) == 5080
 
 
 async def test_repeated_search_sends_stub_and_keeps_evidence():
@@ -168,7 +169,7 @@ async def test_repeated_search_sends_stub_and_keeps_evidence():
 
 async def test_trimmed_chunks_are_not_citable(window):
     items = [_item(n, text_chars=2000) for n in range(1, 9)]
-    window(8000)
+    window(4000)
 
     _, state = await _run_loop(
         [FakeLLMGateway.tool_call("search_documents", query="a"), FakeLLMGateway.answer(_FINAL)], items

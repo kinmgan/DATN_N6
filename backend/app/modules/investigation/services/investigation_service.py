@@ -65,6 +65,7 @@ from app.modules.investigation.repositories.investigation_repository import (
     InvestigationRunRepository,
 )
 from app.modules.investigation.tools import BaseTool, build_default_tools
+from app.modules.investigation.tools.handbook import build_handbook_index_block, load_handbook
 from app.modules.knowledge.models import (
     DocumentChunk,
     KnowledgeCategory,
@@ -544,6 +545,11 @@ class InvestigationService:
     def __init__(self, llm: LLMGateway | None = None):
         self.llm = llm or get_llm_gateway()
 
+    async def load_handbook_index(self) -> str | None:
+        """Mục lục cẩm nang nghiệp vụ. Gắn SAU câu hỏi (không vào system prompt) để giữ nguyên tiền tố
+        dùng chung với Intent Gate (KV cache)."""
+        return build_handbook_index_block(await load_handbook())
+
     async def load_workspace_context_header(self, workspace_id: uuid.UUID) -> str | None:
         """Truy vấn nhẹ thông tin LOS (`Workspace` -> `CreditApplication` -> `Company`) theo `workspace_id`."""
         return await load_workspace_context_header(workspace_id)
@@ -843,6 +849,7 @@ class InvestigationService:
         )
 
         workspace_header = await self.load_workspace_context_header(workspace_id)
+        handbook_index = await self.load_handbook_index()
         budget = agent_budget or AgentBudget(
             max_steps=s.agent_max_steps,
             max_tool_calls=s.agent_max_tool_calls,
@@ -859,9 +866,12 @@ class InvestigationService:
             trace_id=str(trace.id) if getattr(trace, "id", None) else None,
             parent_observation_id=str(span.id) if getattr(span, "id", None) else None,
         )
+        state.max_calculate_calls = get_settings().agent_max_calculate_calls
         state.max_output_tokens = budget.max_output_tokens
         state.llm_step_timeout_s = budget.llm_step_timeout_s
         _inject_workspace_header_into_messages(state.messages, workspace_header, query)
+        if handbook_index:
+            _append_to_last_user_message(state.messages, handbook_index)
         if output_fields is not None:
             state.allowed_fields = list(output_fields)
             _append_to_last_user_message(
@@ -920,6 +930,7 @@ class InvestigationService:
             trace_id=str(trace.id) if getattr(trace, "id", None) else None,
             parent_observation_id=str(span.id) if getattr(span, "id", None) else None,
         )
+        state.max_calculate_calls = get_settings().agent_max_calculate_calls
         yield {
             "type": "run_started",
             "run_id": str(run_id),
@@ -1000,6 +1011,7 @@ class InvestigationService:
                     "calculations_count": len(state.calculations),
                     "context_peak_tokens": state.peak_prompt_tokens,
                     "context_trimmed_chunks": state.context_trimmed_chunks,
+                    "tool_chars_per_token": state.tool_chars_per_token,
                     **_verification_metadata(state),
                 },
             )
@@ -1020,6 +1032,7 @@ class InvestigationService:
                     "calculations_count": len(state.calculations),
                     "context_peak_tokens": state.peak_prompt_tokens,
                     "context_trimmed_chunks": state.context_trimmed_chunks,
+                    "tool_chars_per_token": state.tool_chars_per_token,
                     **_verification_metadata(state),
                 },
             )
@@ -1152,6 +1165,7 @@ class InvestigationService:
             metadata={"run_id": str(run_id), "workspace_id": str(workspace_id)},
         )
         workspace_header = await self.load_workspace_context_header(workspace_id)
+        handbook_index = await self.load_handbook_index()
         state = AgentState.new(
             run_id,
             workspace_id,
@@ -1160,7 +1174,10 @@ class InvestigationService:
             timeout_s=s.agent_timeout_seconds,
             max_tool_calls=s.agent_max_tool_calls,
         )
+        state.max_calculate_calls = get_settings().agent_max_calculate_calls
         _inject_workspace_header_into_messages(state.messages, workspace_header, query)
+        if handbook_index:
+            _append_to_last_user_message(state.messages, handbook_index)
         tools = _init_default_tools(workspace_id, run_id=run_id)
         yield {"type": "run_started", "run_id": str(run_id)}
         status = RunStatus.COMPLETED

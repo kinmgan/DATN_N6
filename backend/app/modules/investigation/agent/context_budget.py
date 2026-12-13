@@ -13,8 +13,13 @@ from typing import Any
 
 from app.modules.investigation.agent.state import AgentState
 
-# Đo trên trace eval: tiếng Việt kèm UUID khoảng 2,0–2,4 ký tự/token. Lấy 2 để ước lượng dư.
+# Đo trên trace eval: prompt hệ thống, câu hỏi, câu trả lời tiếng Việt khoảng 2,0–2,4 ký tự/token. Lấy 2 để ước lượng dư.
 CHARS_PER_TOKEN = 2
+# Kết quả tool (JSON) đo trên trace qwen3-14b khoảng 2,3–2,9 ký tự/token. Mặc định cho lượt đầu; sau đó tự đo lại.
+TOOL_CHARS_PER_TOKEN = 2.5
+# Biên cho tỷ lệ tự đo từ usage, tránh một lần đo lệch làm hỏng ước lượng
+MIN_CHARS_PER_TOKEN = 2.0
+MAX_CHARS_PER_TOKEN = 4.5
 # Số token tối thiểu còn trống thì mới đáng mở thêm một vòng gọi tool.
 MIN_TOOL_ROUND_TOKENS = 4000
 # Số đoạn trích giữ lại ở mỗi lần search khi phải cắt vào phần dự phòng.
@@ -71,11 +76,42 @@ def estimate_tokens(text: str) -> int:
     return len(text) // CHARS_PER_TOKEN
 
 
+def estimate_tool_tokens(text: str, chars_per_token: float | None = None) -> int:
+    """Token của một kết quả tool; `chars_per_token` là tỷ lệ đã tự đo trong run (nếu có)."""
+    return int(len(text) / (chars_per_token or TOOL_CHARS_PER_TOKEN))
+
+
 def _message_chars(message: dict[str, Any]) -> int:
     chars = len(str(message.get("content") or ""))
     if message.get("tool_calls"):
         chars += len(json.dumps(message["tool_calls"], ensure_ascii=False))
     return chars
+
+
+def _messages_tokens(messages: Sequence[dict[str, Any]], tool_ratio: float | None) -> int:
+    """Kết quả tool tính theo tỷ lệ của tool, phần còn lại theo `CHARS_PER_TOKEN`."""
+    tool_chars = sum(_message_chars(m) for m in messages if m.get("role") == "tool")
+    other_chars = sum(_message_chars(m) for m in messages if m.get("role") != "tool")
+    return int(tool_chars / (tool_ratio or TOOL_CHARS_PER_TOKEN)) + other_chars // CHARS_PER_TOKEN
+
+
+def calibrate_tool_ratio(state: AgentState, new_prompt_tokens: int, sent_messages: int) -> None:
+    """Sau mỗi lần gọi LLM: đo lại số ký tự/token của kết quả tool từ chênh lệch `usage.prompt_tokens`.
+
+    Chỉ đo khi phần message mới thêm chủ yếu là kết quả tool; phần không phải tool tính theo tỷ lệ mặc định.
+    """
+    if state.last_prompt_tokens <= 0 or sent_messages <= state.measured_messages:
+        return
+    added = state.messages[state.measured_messages : sent_messages]
+    tool_chars = sum(_message_chars(m) for m in added if m.get("role") == "tool")
+    if tool_chars < 2000:
+        return
+    other_tokens = sum(_message_chars(m) for m in added if m.get("role") != "tool") // CHARS_PER_TOKEN
+    tool_tokens = new_prompt_tokens - state.last_prompt_tokens - other_tokens
+    if tool_tokens <= 0:
+        return
+    ratio = tool_chars / tool_tokens
+    state.tool_chars_per_token = min(MAX_CHARS_PER_TOKEN, max(MIN_CHARS_PER_TOKEN, ratio))
 
 
 def estimate_context_tokens(state: AgentState, tool_specs: Sequence[dict[str, Any]]) -> int:
@@ -84,12 +120,12 @@ def estimate_context_tokens(state: AgentState, tool_specs: Sequence[dict[str, An
     Ưu tiên `usage.prompt_tokens` của lần gọi trước cộng phần message nối thêm sau đó; nếu nhà cung
     cấp không trả usage (hoặc run vừa nạp từ checkpoint) thì quy đổi toàn bộ từ số ký tự.
     """
+    ratio = state.tool_chars_per_token
     if state.last_prompt_tokens > 0:
         new_messages = state.messages[state.measured_messages :]
-        return state.last_prompt_tokens + sum(map(_message_chars, new_messages)) // CHARS_PER_TOKEN
-    chars = sum(map(_message_chars, state.messages))
-    chars += len(json.dumps(list(tool_specs), ensure_ascii=False))
-    return chars // CHARS_PER_TOKEN
+        return state.last_prompt_tokens + _messages_tokens(new_messages, ratio)
+    specs_chars = len(json.dumps(list(tool_specs), ensure_ascii=False))
+    return _messages_tokens(state.messages, ratio) + specs_chars // CHARS_PER_TOKEN
 
 
 def fit_search_view(

@@ -87,6 +87,14 @@ def number_in(value: float, candidates: list[float], *, rel_tol: float = 0.005) 
     return False
 
 
+def line_containing_number(source: str, value: float) -> str | None:
+    """Dòng/câu nguyên văn đầu tiên của `source` chứa số `value` (khớp chặt, có quy đổi đơn vị)."""
+    for line in (ln.strip() for ln in _LINE_SPLIT_RE.split(source or "") if ln and ln.strip()):
+        if number_in(value, extract_numbers(line), rel_tol=1e-9):
+            return line
+    return None
+
+
 def best_matching_line(snippet: str, source: str, *, min_ratio: float = 0.5) -> str | None:
     """Tìm câu/dòng của `source` giống `snippet` nhất.
 

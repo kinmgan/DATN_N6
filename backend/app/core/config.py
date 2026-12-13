@@ -102,6 +102,9 @@ class Settings(BaseSettings):
     # Đo TTFT / first text / last text: `chat()` chạy ở chế độ stream rồi gom lại (kết quả giữ nguyên).
     # Tắt nếu nhà cung cấp không stream được kèm tools -> về đường gọi không stream, chỉ còn tổng thời gian.
     llm_timing_enabled: bool = True
+    # Cho phép model phát nhiều tool_call trong 1 lượt (agent chạy song song các tool độc lập).
+    # Chỉ gửi kèm `tools`; tự bỏ qua với Google AI Studio endpoint.
+    llm_parallel_tool_calls: bool = True
 
     # ---- Embedding (OpenAI-compatible; đầu ra PHẢI 1024 chiều khớp vector(1024))
     embedding_base_url: str = "https://openrouter.ai/api/v1"
@@ -160,12 +163,20 @@ class Settings(BaseSettings):
 
     # ---- Giới hạn Agent (NFR-001: dừng an toàn) ------------------------
     agent_max_steps: int = 6  # Tối đa 6 vòng suy luận LLM
-    agent_max_tool_calls: int = 7  # Ngân sách tối đa 7 lần gọi tool trong 1 Run
+    # Ngân sách tối đa 12 lần gọi tool trong 1 Run (gọi song song nhiều tool/bước nên cần dư hơn số bước)
+    agent_max_tool_calls: int = 12
+    # `calculate` (Python thuần, kết quả ngắn) không tính vào `agent_max_tool_calls`; trần riêng chống lặp vô hạn
+    agent_max_calculate_calls: int = 30
+    # Bước lập kế hoạch sau khi đọc cẩm nang (agent/planner.py). Tắt mặc định: với model 14B–32B, kế hoạch lập từ
+    # cẩm nang bắt tính lại toàn bộ từ số liệu gốc, tốn bước và sai nhiều hơn (implementation-report mục 14-15)
+    agent_planning_enabled: bool = False
     agent_timeout_seconds: float = 120.0
     # Phần context chừa thêm (ngoài llm_max_tokens) vì số token chỉ là ước lượng
     agent_context_reserve_tokens: int = 2048
     # Trần cho MỘT lần gọi LLM trong loop (gồm cả retry của SDK); `agent_timeout_seconds` chỉ xét giữa các bước
     agent_llm_step_timeout_seconds: float = 90.0
+    # Trần token đầu ra cho lần gọi chắc chắn là kết luận (ép tổng hợp, sửa JSON); tự hạ nếu context không đủ chỗ
+    agent_final_max_tokens: int = 3072
     # AI-03: checkpoint trạng thái agent trên Redis để chạy tiếp; 0 = tắt
     agent_checkpoint_ttl_seconds: int = 3600
 

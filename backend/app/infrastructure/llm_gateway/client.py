@@ -215,6 +215,8 @@ class OpenAICompatLLMGateway:
         kwargs = self._params(params)
         if tools:
             kwargs["tools"] = list(tools)
+            if self._s.llm_parallel_tool_calls and not self._is_google_ai_studio():
+                kwargs.setdefault("parallel_tool_calls", True)
         if self._use_timing(timing_sink):
             return await self._chat_streamed(messages, kwargs, timing_sink)  # type: ignore[arg-type]
         resp = await self._client.chat.completions.create(messages=list(messages), **kwargs)

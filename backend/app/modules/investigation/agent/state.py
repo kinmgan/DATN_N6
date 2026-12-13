@@ -122,7 +122,18 @@ class AgentState:
     max_tool_calls: int = 7
     messages: list[dict[str, Any]] = field(default_factory=list)
     step: int = 0
-    tool_calls_count: int = 0
+    tool_calls_count: int = 0  # mọi lần gọi tool, kể cả `calculate`
+    calculate_calls: int = 0  # số lần gọi `calculate` (không tính vào `max_tool_calls`)
+    max_calculate_calls: int = 30
+    # Kế hoạch do model lập sau khi đọc cẩm nang (xem `agent/planner.py`)
+    plan_steps: list[dict[str, Any]] | None = None
+    plan_attempted: bool = False
+    plan_reminded: bool = False
+    # Đã bắt tra cứu lại một lần vì câu trả lời trích dẫn chunk_id không tồn tại
+    grounding_retried: bool = False
+    # Đã cho model một lượt sửa các số bộ kiểm chứng không đối chiếu được với nguồn
+    verify_retried: bool = False
+    empty_responses: int = 0  # số lần LLM trả về rỗng (không chữ, không gọi tool)
     working_memory: dict[str, ChunkMemoryItem] = field(default_factory=dict)
     external_records: dict[str, ExternalRecordMemoryItem] = field(default_factory=dict)
     calculations: list[CalculationMemoryItem] = field(default_factory=list)
@@ -145,6 +156,7 @@ class AgentState:
     measured_messages: int = 0  # số message đã nằm trong lần gọi đó
     peak_prompt_tokens: int = 0
     context_trimmed_chunks: int = 0
+    tool_chars_per_token: float | None = None  # tự đo từ usage; None = dùng TOOL_CHARS_PER_TOKEN
     trace_id: str | None = None
     parent_observation_id: str | None = None
 
@@ -174,8 +186,13 @@ class AgentState:
             parent_observation_id=parent_observation_id,
         )
 
+    @property
+    def lookup_calls(self) -> int:
+        """Số lần gọi tool tra cứu (trừ `calculate`): đại lượng bị giới hạn bởi `max_tool_calls`."""
+        return self.tool_calls_count - self.calculate_calls
+
     def check_limits(self) -> TerminationReason | None:
-        if self.step >= self.max_steps or self.tool_calls_count >= self.max_tool_calls:
+        if self.step >= self.max_steps or self.lookup_calls >= self.max_tool_calls:
             return TerminationReason.MAX_STEPS_EXCEEDED
         if time.monotonic() >= self.deadline_monotonic:
             return TerminationReason.TIMEOUT

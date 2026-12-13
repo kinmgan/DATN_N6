@@ -25,6 +25,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
+from app.modules.investigation.agent.citation_reconcile import reconcile_citations
 from app.modules.investigation.agent.quote_utils import repair_quote_snippet
 from app.modules.investigation.agent.state import (
     ChunkMemoryItem,
@@ -50,6 +51,20 @@ _INLINE_RAW_CITATION_ID_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _UUID_EXTRACT_RE = re.compile(_UUID_PATTERN, flags=re.IGNORECASE)
+
+# Lỗi JSON hay gặp: model chép trường của bản ghi CIC/T24 vào `quote_snippet` mà không escape dấu ngoặc kép
+_QUOTE_SNIPPET_VALUE_RE = re.compile(
+    r'("quote_snippet"\s*:[ \t]*)([^\n]*?)'
+    # `}` chỉ tính là đóng object khi sau nó là object kế, hết mảng hoặc hết dòng (snippet có thể chứa `{}` LaTeX)
+    r'(?=[ \t]*(?:\}[ \t]*(?:,[ \t]*(?:\{|$)|\]|$)|,[ \t]*"(?:chunk_id|record_id|external_query_record_id)"\s*:|$))',
+    flags=re.MULTILINE,
+)
+_RECORD_FIELD_RE = re.compile(r'^"\w+"\s*:')
+_FINAL_ANSWER_KEY_RE = re.compile(r'"final_answer"\s*:\s*"')
+_AFTER_FINAL_ANSWER_RE = re.compile(r'"\s*,\s*"(?:insufficient_evidence|evidences|fields)"\s*:')
+_UNREADABLE_ANSWER = (
+    "Hệ thống chưa đọc được câu trả lời do mô hình trả về sai định dạng. Vui lòng gửi lại câu hỏi."
+)
 
 _INSUFFICIENT_HINTS = (
     "hồ sơ hiện tại không có thông tin",
@@ -277,6 +292,50 @@ def extract_json_object(raw_text: str) -> dict[str, Any] | None:
             pass
 
     return best_dict
+
+
+def _escape_quote_snippets(text: str) -> str:
+    """Escape lại giá trị `quote_snippet` chứa dấu ngoặc kép trần; giá trị đã hợp lệ giữ nguyên."""
+
+    def _fix(match: re.Match[str]) -> str:
+        raw = match.group(2).rstrip()
+        tail = "," if raw.endswith(",") else ""
+        raw = raw.removesuffix(",").rstrip()
+        try:
+            if isinstance(json.loads(raw), str):
+                return match.group(0)
+        except json.JSONDecodeError:
+            pass
+        is_quoted = len(raw) > 1 and raw.startswith('"') and raw.endswith('"')
+        if is_quoted and not _RECORD_FIELD_RE.match(raw):
+            raw = raw[1:-1]
+        return match.group(1) + json.dumps(raw, ensure_ascii=False) + tail
+
+    return _QUOTE_SNIPPET_VALUE_RE.sub(_fix, text)
+
+
+def _salvage_final_answer(text: str) -> str | None:
+    """Lấy riêng chuỗi `final_answer` khi cả khối JSON hỏng, để JSON thô không lọt ra màn hình.
+
+    Trả `None` nếu văn bản không phải JSON kết luận của agent.
+    """
+    if not text.startswith(("{", "```")):
+        return None
+    key = _FINAL_ANSWER_KEY_RE.search(text)
+    if key is None:
+        return None
+    start = key.end() - 1
+    try:
+        value, end = json.JSONDecoder(strict=False).raw_decode(text, start)
+        if text[end:].lstrip()[:1] in ("", ",", "}", "`"):
+            return str(value).strip() or _UNREADABLE_ANSWER
+    except json.JSONDecodeError:
+        pass
+    # Chính `final_answer` hỏng (ngoặc kép trần hoặc bị cắt giữa chừng): cắt đến khóa kế tiếp
+    boundary = _AFTER_FINAL_ANSWER_RE.search(text, start + 1)
+    body = text[start + 1 : boundary.start() if boundary else len(text)]
+    body = body.replace("\\n", "\n").replace('\\"', '"').strip()
+    return body or _UNREADABLE_ANSWER
 
 
 def _build_memory_lookup(
@@ -623,6 +682,10 @@ def parse_agent_final_output(
     cleaned_text = strip_thinking_tags(raw_text or "")
 
     extracted_dict = extract_json_object(raw_text or "")
+    if extracted_dict is None or "final_answer" not in extracted_dict:
+        repaired_dict = extract_json_object(_escape_quote_snippets(cleaned_text))
+        if repaired_dict is not None and "final_answer" in repaired_dict:
+            extracted_dict = repaired_dict
     if extracted_dict is not None:
         try:
             schema = AgentFinalOutputSchema.model_validate(extracted_dict)
@@ -647,6 +710,13 @@ def parse_agent_final_output(
                 )
 
             final_answer = _normalize_inline_citations(final_answer, grounded_evidences)
+            # Bổ sung nguồn LLM bỏ sót khỏi evidences (số liệu quy định bị gắn nhầm sang tài liệu hồ sơ)
+            try:
+                final_answer, grounded_evidences, _ = reconcile_citations(
+                    final_answer, grounded_evidences, memory
+                )
+            except Exception:  # noqa: BLE001 - bước phụ trợ không bao giờ làm gãy lượt
+                pass
 
             field_values: list[ParsedFieldValue] = []
             fields_invalid = False
@@ -673,7 +743,8 @@ def parse_agent_final_output(
             pass
 
     # Fallback an toàn khi LLM không trả về đúng JSON schema
-    fallback_answer = cleaned_text
+    salvaged = _salvage_final_answer(cleaned_text)
+    fallback_answer = cleaned_text if salvaged is None else salvaged
     insufficient = _detect_insufficient_evidence(fallback_answer)
     fallback_evidences: list[ParsedEvidence] = []
     if not insufficient and (memory or ext_memory):
