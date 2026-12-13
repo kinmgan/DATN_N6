@@ -112,11 +112,18 @@ def test_search_view_replaces_seen_chunks_with_stub():
 
 
 def test_list_documents_view_drops_content_id():
-    content = {"workspace_documents": [{"doc_id": "d", "content_id": "c", "status": "INDEXED"}]}
+    summary = {"workspace_documents_count": 1, "workspace_counts_by_type": {"Báo cáo tài chính": 1}}
+    content = {
+        "summary": summary,
+        "workspace_documents": [{"doc_id": "d", "content_id": "c", "status": "INDEXED"}],
+    }
 
     view = build_llm_view("list_documents", content, set())
 
-    assert view == {"workspace_documents": [{"doc_id": "d", "status": "INDEXED"}]}
+    assert view == {
+        "summary": summary,
+        "workspace_documents": [{"doc_id": "d", "status": "INDEXED"}],
+    }
 
 
 def test_fit_keeps_minimum_results_inside_reserve_and_cuts_more_beyond_hard_limit():

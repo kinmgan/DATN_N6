@@ -23,6 +23,38 @@ from app.modules.workspace.models import SourceDocument
 SessionScopeFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 
+def _count_by_field(items: list[dict[str, Any]], field: str) -> dict[str, int]:
+    """Đếm số lượng tài liệu theo trường phân loại (`document_type` / `category_title`)."""
+    counts: dict[str, int] = {}
+    for item in items:
+        raw_val = item.get(field)
+        label = (
+            str(raw_val).strip()
+            if raw_val is not None and str(raw_val).strip()
+            else "Chưa phân loại"
+        )
+        counts[label] = counts.get(label, 0) + 1
+    return counts
+
+
+def _build_documents_summary(
+    scope: str,
+    workspace_docs: list[dict[str, Any]],
+    knowledge_docs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Tổng hợp số lượng chính xác bằng Python để LLM không phải tự đếm phần tử mảng JSON."""
+    summary: dict[str, Any] = {}
+    if scope in ("all", "workspace"):
+        summary["workspace_documents_count"] = len(workspace_docs)
+        summary["workspace_counts_by_type"] = _count_by_field(workspace_docs, "document_type")
+    if scope in ("all", "knowledge"):
+        summary["knowledge_documents_count"] = len(knowledge_docs)
+        summary["knowledge_counts_by_category"] = _count_by_field(knowledge_docs, "category_title")
+    if scope == "all":
+        summary["combined_total_count"] = len(workspace_docs) + len(knowledge_docs)
+    return summary
+
+
 class ListDocumentsTool(BaseTool):
     """Liệt kê danh mục tài liệu trong hồ sơ vay (`workspace`) và/hoặc kho tri thức nội bộ (`knowledge`)."""
 
@@ -166,6 +198,7 @@ class ListDocumentsTool(BaseTool):
 
         return ToolResult(
             content={
+                "summary": _build_documents_summary(scope, workspace_docs, knowledge_docs),
                 "workspace_documents": workspace_docs,
                 "knowledge_documents": knowledge_docs,
             }
