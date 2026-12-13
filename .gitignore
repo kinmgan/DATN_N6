@@ -25,3 +25,8 @@ evals/credit-application/**/*.docx
 # Backup DB/MinIO + cert TLS (SEC-04/05): không commit
 backups/
 deploy/nginx/certs/
+
+# Local AI coding agent skills & lockfile
+.agents/
+.claude/
+skills-lock.json
