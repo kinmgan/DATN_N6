@@ -55,11 +55,15 @@ export function WorkspaceSidebar() {
     isLoadingWorkspaces,
     workspacesError,
     threadsByWorkspace,
+    totalThreadsByWorkspace,
+    hasMoreThreadsByWorkspace,
     loadingThreadsByWorkspace,
+    loadingMoreThreadsByWorkspace,
     isSidebarOpen,
     toggleSidebar,
     fetchWorkspaces,
     fetchWorkspaceThreads,
+    loadMoreWorkspaceThreads,
     reset,
   } = useWorkspaceStore()
 
@@ -76,20 +80,37 @@ export function WorkspaceSidebar() {
     visibleCount: INITIAL_VISIBLE_THREADS,
   })
 
-  // Thread mới xuất hiện trong workspace đang mở -> xóa ô tìm kiếm để thread mới (ở đầu danh sách) luôn thấy được
-  const activeThreadCount = activeWorkspaceId ? (threadsByWorkspace[activeWorkspaceId]?.length ?? 0) : 0
-  const [seenThreadCount, setSeenThreadCount] = useState({
+  // Thread mới xuất hiện ở đầu danh sách trong workspace đang mở -> xóa ô tìm kiếm để thread mới luôn thấy được
+  const activeThreads = activeWorkspaceId ? threadsByWorkspace[activeWorkspaceId] : undefined
+  const activeTotalThreads = activeWorkspaceId
+    ? (totalThreadsByWorkspace[activeWorkspaceId] ?? activeThreads?.length ?? 0)
+    : 0
+  const activeNewestThreadId = activeThreads?.[0]?.thread_id ?? null
+  const [seenThreadHead, setSeenThreadHead] = useState({
     workspaceId: activeWorkspaceId,
-    count: activeThreadCount,
+    isLoaded: activeThreads !== undefined,
+    total: activeTotalThreads,
+    newestThreadId: activeNewestThreadId,
   })
   if (
-    seenThreadCount.workspaceId !== activeWorkspaceId ||
-    seenThreadCount.count !== activeThreadCount
+    seenThreadHead.workspaceId !== activeWorkspaceId ||
+    seenThreadHead.isLoaded !== (activeThreads !== undefined) ||
+    seenThreadHead.total !== activeTotalThreads ||
+    seenThreadHead.newestThreadId !== activeNewestThreadId
   ) {
-    const grew =
-      seenThreadCount.workspaceId === activeWorkspaceId && activeThreadCount > seenThreadCount.count
-    setSeenThreadCount({ workspaceId: activeWorkspaceId, count: activeThreadCount })
-    if (grew) {
+    const newThreadInsertedAtHead =
+      seenThreadHead.workspaceId === activeWorkspaceId &&
+      seenThreadHead.isLoaded &&
+      activeTotalThreads > seenThreadHead.total &&
+      activeNewestThreadId !== null &&
+      activeNewestThreadId !== seenThreadHead.newestThreadId
+    setSeenThreadHead({
+      workspaceId: activeWorkspaceId,
+      isLoaded: activeThreads !== undefined,
+      total: activeTotalThreads,
+      newestThreadId: activeNewestThreadId,
+    })
+    if (newThreadInsertedAtHead) {
       setThreadFilterState({
         workspaceId: activeWorkspaceId,
         query: '',
@@ -263,7 +284,12 @@ export function WorkspaceSidebar() {
                   (location.pathname === `/workspaces/${encodedWsId}` ||
                     location.pathname === `/workspaces/${encodedWsId}/`)
                 const threads = threadsByWorkspace[ws.workspace_id] ?? []
+                const totalThreads = totalThreadsByWorkspace[ws.workspace_id] ?? threads.length
+                const hasMoreServerThreads = Boolean(hasMoreThreadsByWorkspace[ws.workspace_id])
                 const isLoadingThreads = Boolean(loadingThreadsByWorkspace[ws.workspace_id])
+                const isLoadingMoreThreads = Boolean(
+                  loadingMoreThreadsByWorkspace[ws.workspace_id],
+                )
                 const displayTitle = formatWorkspaceDisplayTitle(ws.title)
                 const IconComponent = isActive ? FolderOpen : Folder
                 const normalizedSearch = foldForSearch(threadSearchQuery.trim())
@@ -276,9 +302,13 @@ export function WorkspaceSidebar() {
                       )
                     : threads
                 const visibleThreads = filteredThreads.slice(0, visibleThreadsCount)
+                const totalMatchingOrAll =
+                  isActive && normalizedSearch
+                    ? filteredThreads.length
+                    : Math.max(totalThreads, filteredThreads.length)
                 const remainingThreadsCount = Math.max(
                   0,
-                  filteredThreads.length - visibleThreads.length,
+                  totalMatchingOrAll - visibleThreads.length,
                 )
 
                 return (
@@ -499,22 +529,42 @@ export function WorkspaceSidebar() {
 
                             {/* Nút Xem thêm / Thu gọn để sidebar không bị dài ngoằng */}
                             {(remainingThreadsCount > 0 ||
+                              (Boolean(normalizedSearch) && hasMoreServerThreads) ||
                               visibleThreadsCount > INITIAL_VISIBLE_THREADS) && (
                               <div className="flex items-center gap-2 pt-0.5">
-                                {remainingThreadsCount > 0 && (
+                                {(remainingThreadsCount > 0 ||
+                                  (Boolean(normalizedSearch) && hasMoreServerThreads)) && (
                                   <button
                                     type="button"
-                                    onClick={() =>
+                                    disabled={isLoadingMoreThreads}
+                                    onClick={() => {
+                                      const nextVisible =
+                                        visibleThreadsCount + LOAD_MORE_THREADS_STEP
                                       setThreadFilterState({
                                         workspaceId: activeWorkspaceId,
                                         query: threadSearchQuery,
-                                        visibleCount:
-                                          visibleThreadsCount + LOAD_MORE_THREADS_STEP,
+                                        visibleCount: nextVisible,
                                       })
-                                    }
-                                    className="px-2 py-1 text-xs font-medium text-muted hover:text-heading text-left transition-colors cursor-pointer"
+                                      if (
+                                        hasMoreServerThreads &&
+                                        (nextVisible > threads.length ||
+                                          Boolean(normalizedSearch))
+                                      ) {
+                                        void loadMoreWorkspaceThreads(ws.workspace_id).catch(
+                                          () => {},
+                                        )
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-muted hover:text-heading text-left disabled:opacity-50 transition-colors cursor-pointer"
                                   >
-                                    Xem thêm ({remainingThreadsCount})
+                                    {isLoadingMoreThreads && (
+                                      <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                                    )}
+                                    <span>
+                                      {remainingThreadsCount > 0
+                                        ? `Xem thêm (${remainingThreadsCount})`
+                                        : 'Tải thêm từ máy chủ'}
+                                    </span>
                                   </button>
                                 )}
                                 {visibleThreadsCount > INITIAL_VISIBLE_THREADS && (

@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.core.enums import FeedbackReason, RatingEnum, TurnStatus
 from app.infrastructure.base_repository import BaseRepository
@@ -15,22 +15,29 @@ from app.modules.conversation.models import Bookmark, ConversationThread, Feedba
 class ConversationThreadRepository(BaseRepository[ConversationThread]):
     model = ConversationThread
 
-    async def list_by_workspace(self, workspace_id: uuid.UUID, *, offset: int = 0, limit: int = 50):
+    @staticmethod
+    def _workspace_threads_where(workspace_id: uuid.UUID):
         # Thread sinh nền (turn nằm trong appraisal_generations) không hiện trong danh sách.
         appraisal_turn = (
             select(InteractionTurn.turn_id)
             .join(AppraisalGeneration, AppraisalGeneration.turn_id == InteractionTurn.turn_id)
             .where(InteractionTurn.thread_id == ConversationThread.thread_id)
         )
+        return [
+            ConversationThread.workspace_id == workspace_id,
+            ~appraisal_turn.exists(),
+        ]
+
+    async def list_by_workspace(self, workspace_id: uuid.UUID, *, offset: int = 0, limit: int = 50):
         return await self.list(
-            where=[
-                ConversationThread.workspace_id == workspace_id,
-                ~appraisal_turn.exists(),
-            ],
+            where=self._workspace_threads_where(workspace_id),
             order_by=[ConversationThread.updated_at.desc()],
             offset=offset,
             limit=limit,
         )
+
+    async def count_by_workspace(self, workspace_id: uuid.UUID) -> int:
+        return await self.count(where=self._workspace_threads_where(workspace_id))
 
     async def get_by_id_and_workspace(
         self, thread_id: uuid.UUID, workspace_id: uuid.UUID
@@ -163,6 +170,23 @@ class BookmarkRepository(BaseRepository[Bookmark]):
             (bm, turn, thread)
             for bm, turn, thread in (await self.session.execute(stmt)).all()
         ]
+
+    async def count_by_workspace_and_user(
+        self,
+        workspace_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> int:
+        stmt = (
+            select(func.count())
+            .select_from(Bookmark)
+            .join(InteractionTurn, Bookmark.turn_id == InteractionTurn.turn_id)
+            .join(ConversationThread, InteractionTurn.thread_id == ConversationThread.thread_id)
+            .where(
+                ConversationThread.workspace_id == workspace_id,
+                Bookmark.user_id == user_id,
+            )
+        )
+        return int(await self.session.scalar(stmt) or 0)
 
 
 class FeedbackRepository(BaseRepository[Feedback]):

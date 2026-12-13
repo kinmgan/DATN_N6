@@ -82,11 +82,19 @@ export default function WorkspaceDetailPage() {
   const {
     workspaces,
     threadsByWorkspace,
+    totalThreadsByWorkspace,
+    hasMoreThreadsByWorkspace,
     loadingThreadsByWorkspace,
+    loadingMoreThreadsByWorkspace,
     bookmarksByWorkspace,
+    totalBookmarksByWorkspace,
+    hasMoreBookmarksByWorkspace,
     loadingBookmarksByWorkspace,
+    loadingMoreBookmarksByWorkspace,
     fetchWorkspaceThreads,
+    loadMoreWorkspaceThreads,
     fetchWorkspaceBookmarks,
+    loadMoreWorkspaceBookmarks,
   } = useWorkspaceStore()
 
   const {
@@ -185,9 +193,15 @@ export default function WorkspaceDetailPage() {
   const isLoadingWorkspace = !workspace && !isResolvedForCurrent
 
   const threads = threadsByWorkspace[workspaceId] ?? []
+  const totalThreads = totalThreadsByWorkspace[workspaceId] ?? threads.length
+  const hasMoreThreads = Boolean(hasMoreThreadsByWorkspace[workspaceId])
   const isLoadingThreads = Boolean(loadingThreadsByWorkspace[workspaceId])
+  const isLoadingMoreThreads = Boolean(loadingMoreThreadsByWorkspace[workspaceId])
   const bookmarks = bookmarksByWorkspace[workspaceId] ?? []
+  const totalBookmarks = totalBookmarksByWorkspace[workspaceId] ?? bookmarks.length
+  const hasMoreBookmarks = Boolean(hasMoreBookmarksByWorkspace[workspaceId])
   const isLoadingBookmarks = Boolean(loadingBookmarksByWorkspace[workspaceId])
+  const isLoadingMoreBookmarks = Boolean(loadingMoreBookmarksByWorkspace[workspaceId])
 
   const normalizedThreadQuery = threadSearchQuery.trim().toLowerCase()
   const filteredThreads = normalizedThreadQuery
@@ -441,8 +455,8 @@ export default function WorkspaceDetailPage() {
               }`}
             >
               <span>Cuộc trò chuyện</span>
-              {threads.length > 0 && (
-                <span className="text-[11px] opacity-75">({threads.length})</span>
+              {totalThreads > 0 && (
+                <span className="text-[11px] opacity-75">({totalThreads})</span>
               )}
             </button>
 
@@ -458,8 +472,8 @@ export default function WorkspaceDetailPage() {
               }`}
             >
               <span>Đánh dấu</span>
-              {bookmarks.length > 0 && (
-                <span className="text-[11px] opacity-75">({bookmarks.length})</span>
+              {totalBookmarks > 0 && (
+                <span className="text-[11px] opacity-75">({totalBookmarks})</span>
               )}
             </button>
 
@@ -656,6 +670,33 @@ export default function WorkspaceDetailPage() {
                   })}
                 </ul>
               )}
+
+              {hasMoreThreads && (
+                <div className="pt-2 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={isLoadingMoreThreads}
+                    onClick={() =>
+                      void loadMoreWorkspaceThreads(workspaceId).catch((error) => {
+                        setThreadActionError(
+                          getErrorMessage(
+                            error,
+                            'Không thể tải thêm danh sách cuộc trò chuyện.',
+                          ),
+                        )
+                      })
+                    }
+                    className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-elevated px-4 py-2 text-xs font-medium text-heading hover:bg-platinum/70 disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {isLoadingMoreThreads && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    )}
+                    <span>
+                      Tải thêm cuộc trò chuyện ({threads.length}/{totalThreads})
+                    </span>
+                  </button>
+                </div>
+              )}
             </section>
           ) : (
             <section aria-label="Danh sách đánh dấu" className="space-y-3">
@@ -798,6 +839,33 @@ export default function WorkspaceDetailPage() {
                     )
                   })}
                 </ul>
+              )}
+
+              {hasMoreBookmarks && (
+                <div className="pt-2 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={isLoadingMoreBookmarks}
+                    onClick={() =>
+                      void loadMoreWorkspaceBookmarks(workspaceId).catch((error) => {
+                        setBookmarkActionError(
+                          getErrorMessage(
+                            error,
+                            'Không thể tải thêm danh sách đánh dấu.',
+                          ),
+                        )
+                      })
+                    }
+                    className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface-elevated px-4 py-2 text-xs font-medium text-heading hover:bg-platinum/70 disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {isLoadingMoreBookmarks && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    )}
+                    <span>
+                      Tải thêm đánh dấu ({bookmarks.length}/{totalBookmarks})
+                    </span>
+                  </button>
+                </div>
               )}
             </section>
           )}

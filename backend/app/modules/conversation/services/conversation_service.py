@@ -121,6 +121,9 @@ class ConversationService:
     ) -> list[ConversationThread]:
         return await self.threads.list_by_workspace(workspace_id, offset=offset, limit=limit)
 
+    async def count_threads(self, workspace_id: uuid.UUID) -> int:
+        return await self.threads.count_by_workspace(workspace_id)
+
     async def create_thread(
         self, workspace_id: uuid.UUID, user_id: uuid.UUID, data: ThreadCreate
     ) -> ThreadDetailOut:
@@ -768,6 +771,11 @@ class ConversationService:
             )
             for bm, turn, thread in rows
         ]
+
+    async def count_workspace_bookmarks(
+        self, workspace_id: uuid.UUID, user_id: uuid.UUID
+    ) -> int:
+        return await self.bookmarks.count_by_workspace_and_user(workspace_id, user_id)
 
     async def upsert_bookmark(
         self,

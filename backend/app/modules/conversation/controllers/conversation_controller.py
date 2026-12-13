@@ -4,7 +4,7 @@ import uuid
 from collections.abc import AsyncGenerator
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,14 +33,16 @@ router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["conversation"])
 
 @router.get("/threads", response_model=list[ThreadOut])
 async def list_workspace_threads(
+    response: Response,
     ws: Workspace = Depends(require_workspace_access),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     session: AsyncSession = Depends(get_session),
 ):
-    return await ConversationService(session).list_threads(
-        ws.workspace_id, offset=offset, limit=limit
-    )
+    svc = ConversationService(session)
+    total = await svc.count_threads(ws.workspace_id)
+    response.headers["X-Total-Count"] = str(total)
+    return await svc.list_threads(ws.workspace_id, offset=offset, limit=limit)
 
 
 @router.post("/threads", response_model=ThreadDetailOut, status_code=201)
@@ -141,13 +143,17 @@ async def cancel_thread_turn(
 
 @router.get("/bookmarks", response_model=list[WorkspaceBookmarkOut])
 async def list_workspace_bookmarks(
+    response: Response,
     ws: Workspace = Depends(require_workspace_access),
     user: User = Depends(get_current_user),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     session: AsyncSession = Depends(get_session),
 ):
-    return await ConversationService(session).list_workspace_bookmarks(
+    svc = ConversationService(session)
+    total = await svc.count_workspace_bookmarks(ws.workspace_id, user.user_id)
+    response.headers["X-Total-Count"] = str(total)
+    return await svc.list_workspace_bookmarks(
         ws.workspace_id, user.user_id, offset=offset, limit=limit
     )
 

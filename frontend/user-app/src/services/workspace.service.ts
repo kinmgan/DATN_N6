@@ -14,6 +14,25 @@ export interface PaginationParams {
   limit?: number
 }
 
+export interface PaginatedListResult<T> {
+  items: T[]
+  total: number
+}
+
+function parseTotalCountHeader(
+  headerValue: unknown,
+  itemsCount: number,
+  offset = 0,
+): number {
+  if (headerValue !== undefined && headerValue !== null && headerValue !== '') {
+    const parsed = Number(headerValue)
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return parsed
+    }
+  }
+  return offset + itemsCount
+}
+
 export const workspaceService = {
   async listWorkspaces(): Promise<WorkspaceOut[]> {
     const { data } = await apiClient.get<WorkspaceOut[]>('/workspaces')
@@ -27,23 +46,38 @@ export const workspaceService = {
     return data
   },
 
-  async listThreads(workspaceId: string, params?: PaginationParams): Promise<ThreadOut[]> {
-    const { data } = await apiClient.get<ThreadOut[]>(
+  async listThreads(
+    workspaceId: string,
+    params?: PaginationParams,
+  ): Promise<PaginatedListResult<ThreadOut>> {
+    const response = await apiClient.get<ThreadOut[]>(
       `/workspaces/${encodeURIComponent(workspaceId)}/threads`,
       { params },
     )
-    return data
+    const items = response.data
+    const total = parseTotalCountHeader(
+      response.headers['x-total-count'],
+      items.length,
+      params?.offset ?? 0,
+    )
+    return { items, total }
   },
 
   async listBookmarks(
     workspaceId: string,
     params?: PaginationParams,
-  ): Promise<WorkspaceBookmarkOut[]> {
-    const { data } = await apiClient.get<WorkspaceBookmarkOut[]>(
+  ): Promise<PaginatedListResult<WorkspaceBookmarkOut>> {
+    const response = await apiClient.get<WorkspaceBookmarkOut[]>(
       `/workspaces/${encodeURIComponent(workspaceId)}/bookmarks`,
       { params },
     )
-    return data
+    const items = response.data
+    const total = parseTotalCountHeader(
+      response.headers['x-total-count'],
+      items.length,
+      params?.offset ?? 0,
+    )
+    return { items, total }
   },
 
   async listDocuments(workspaceId: string): Promise<WorkspaceDocumentListResponse> {
