@@ -57,6 +57,16 @@ export function KnowledgeFilterBar({ filters, categories, onChange }: Props) {
           <option value="FAILED">Lỗi xử lý</option>
         </Select>
       </div>
+
+      <label className="inline-flex items-center gap-2 text-sm text-body cursor-pointer select-none">
+        <input
+          type="checkbox"
+          checked={filters.active_only ?? false}
+          onChange={(e) => onChange({ ...filters, active_only: e.target.checked || undefined, offset: 0 })}
+          className="w-4 h-4 accent-brand cursor-pointer"
+        />
+        Đang hiệu lực
+      </label>
     </div>
   )
 }

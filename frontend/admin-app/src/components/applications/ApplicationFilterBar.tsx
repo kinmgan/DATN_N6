@@ -26,6 +26,13 @@ export function ApplicationFilterBar({
 }: ApplicationFilterBarProps) {
   const [localSearch, setLocalSearch] = useState(search)
 
+  // Đồng bộ khi trang cha reset từ khóa (vd: sau khi đồng bộ LOS)
+  const [prevSearch, setPrevSearch] = useState(search)
+  if (search !== prevSearch) {
+    setPrevSearch(search)
+    setLocalSearch(search)
+  }
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     onSearchChange(localSearch)

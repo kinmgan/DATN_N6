@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Clock, Database, RefreshCw, Upload } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, Database, RefreshCw, Upload } from 'lucide-react'
 import { CategoryManagerModal } from '@/components/knowledge/CategoryManagerModal'
 import { DeleteKnowledgeModal } from '@/components/knowledge/DeleteKnowledgeModal'
 import { DocumentDetailModal } from '@/components/knowledge/DocumentDetailModal'
@@ -13,7 +13,11 @@ import { KnowledgeDocumentTable } from '@/components/knowledge/KnowledgeDocument
 import { KnowledgeFilterBar } from '@/components/knowledge/KnowledgeFilterBar'
 import { KnowledgeSearchModal } from '@/components/knowledge/KnowledgeSearchModal'
 import { UploadDocumentModal } from '@/components/knowledge/UploadDocumentModal'
+import { Pagination } from '@/components/ui/Pagination'
+import { DEFAULT_PAGE_SIZE } from '@/components/ui/paginationConfig'
 import { Button, EmptyState, ErrorAlert, Spinner } from '@/components/ui/primitives'
+import { Toast } from '@/components/ui/Toast'
+import { useToast } from '@/hooks/useToast'
 import type {
   KnowledgeCategoryOut,
   KnowledgeDocumentListItemOut,
@@ -41,10 +45,11 @@ export default function KnowledgeOpsPage() {
   const [loading, setLoading] = useState(false)
   const [fetchError, setFetchError] = useState('')
   const [dialog, setDialog] = useState<DialogState>(null)
+  const { toast, showSuccess, dismiss } = useToast()
 
   const [filters, setFilters] = useState<ListDocumentsParams>({
     offset: 0,
-    limit: 20,
+    limit: DEFAULT_PAGE_SIZE,
   })
 
   const fetchCategories = useCallback(async () => {
@@ -130,10 +135,17 @@ export default function KnowledgeOpsPage() {
     refreshAll()
   }
 
+  // Tài liệu mới xếp đầu danh sách: reset tìm kiếm/bộ lọc, về trang 1 rồi báo thành công
+  const handleCreated = () => {
+    setDialog(null)
+    setFilters((f) => ({ limit: f.limit, offset: 0 }))
+    fetchCategories()
+    fetchSummary()
+    showSuccess('Đã tải lên tài liệu. Hệ thống đang xử lý để đưa vào kho tri thức.')
+  }
+
   const offset = filters.offset ?? 0
-  const limit = filters.limit ?? 20
-  const currentPage = Math.floor(offset / limit) + 1
-  const totalPages = Math.max(1, Math.ceil(total / limit))
+  const limit = filters.limit ?? DEFAULT_PAGE_SIZE
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -254,32 +266,18 @@ export default function KnowledgeOpsPage() {
       )}
 
       {/* Phân trang */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between text-sm text-muted">
-          <span>
-            {offset + 1}–{Math.min(offset + limit, total)} / {total} tài liệu
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              disabled={offset <= 0}
-              onClick={() => setFilters((f) => ({ ...f, offset: Math.max(0, offset - limit) }))}
-              className="p-1.5 rounded-md border border-line bg-page text-body hover:bg-surface disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="px-3 py-1 rounded-md bg-surface border border-line text-heading text-xs font-medium">
-              {currentPage} / {totalPages}
-            </span>
-            <button
-              disabled={offset + limit >= total}
-              onClick={() => setFilters((f) => ({ ...f, offset: offset + limit }))}
-              className="p-1.5 rounded-md border border-line bg-page text-body hover:bg-surface disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+      {total > 0 && (
+        <Pagination
+          total={total}
+          offset={offset}
+          limit={limit}
+          unit="tài liệu"
+          onPageChange={(newOffset) => setFilters((f) => ({ ...f, offset: newOffset }))}
+          onLimitChange={(newLimit) => setFilters((f) => ({ ...f, limit: newLimit, offset: 0 }))}
+        />
       )}
+
+      <Toast toast={toast} onDismiss={dismiss} />
 
       {/* Modals */}
       {dialog?.type === 'categories' && (
@@ -293,7 +291,7 @@ export default function KnowledgeOpsPage() {
         <UploadDocumentModal
           categories={categories}
           onClose={() => setDialog(null)}
-          onCreated={closeAndRefresh}
+          onCreated={handleCreated}
         />
       )}
       {dialog?.type === 'search' && (

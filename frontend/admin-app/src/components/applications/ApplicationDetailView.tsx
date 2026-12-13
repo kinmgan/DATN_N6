@@ -334,6 +334,12 @@ export function ApplicationDetailView({
                       {detail.company.tax_code}
                     </p>
                   </div>
+                  <div>
+                    <span className="text-muted">Mã CIF:</span>
+                    <p className="font-mono text-body font-medium mt-0.5">
+                      {detail.company.cif_code || '-'}
+                    </p>
+                  </div>
                   {detail.company.charter_capital != null && (
                     <div>
                       <span className="text-muted">Vốn điều lệ:</span>

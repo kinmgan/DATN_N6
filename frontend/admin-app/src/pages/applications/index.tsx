@@ -6,9 +6,12 @@ import { Button, ErrorAlert, Spinner } from '@/components/ui/primitives'
 import { AdminLayout } from '@/components/layout/AdminLayout'
 import { ApplicationDetailView } from '@/components/applications/ApplicationDetailView'
 import { ApplicationFilterBar } from '@/components/applications/ApplicationFilterBar'
-import { ApplicationPagination } from '@/components/applications/ApplicationPagination'
 import { ApplicationTable } from '@/components/applications/ApplicationTable'
 import { CloseApplicationModal } from '@/components/applications/CloseApplicationModal'
+import { Pagination } from '@/components/ui/Pagination'
+import { DEFAULT_PAGE_SIZE } from '@/components/ui/paginationConfig'
+import { Toast } from '@/components/ui/Toast'
+import { useToast } from '@/hooks/useToast'
 import type { CreditApplicationListItem, ListApplicationsParams } from '@/services/applicationsService'
 import { applicationsService } from '@/services/applicationsService'
 
@@ -22,12 +25,13 @@ export default function ApplicationsManagementPage() {
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [fetchError, setFetchError] = useState('')
-  const [successMessage, setSuccessMessage] = useState('')
+  const { toast, showSuccess, showError, dismiss } = useToast()
+  const [reloadKey, setReloadKey] = useState(0)
 
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<ApplicationStatus | ''>('')
   const [offset, setOffset] = useState(0)
-  const limit = 10
+  const [limit, setLimit] = useState<number>(DEFAULT_PAGE_SIZE)
 
   // Step 9: Select an application -> mở ApplicationDetailView
   const [selectedApp, setSelectedApp] = useState<CreditApplicationListItem | null>(null)
@@ -78,7 +82,7 @@ export default function ApplicationsManagementPage() {
       offset,
       limit,
     })
-  }, [search, status, offset, fetchApplications])
+  }, [search, status, offset, limit, reloadKey, fetchApplications])
 
   // Lắng nghe sự kiện realtime từ Worker qua SSE (progress, ready, failed)
   useEffect(() => {
@@ -122,11 +126,11 @@ export default function ApplicationsManagementPage() {
       const label = matchedCompany || event.title || 'hồ sơ vay'
       if (event.type === 'workspace_ready') {
         if (event.has_failures) {
-          setSuccessMessage(
+          showSuccess(
             `Hồ sơ ${label} đã sẵn sàng (${event.failed_documents ?? 0} tài liệu lỗi cần kiểm tra).`
           )
         } else {
-          setSuccessMessage(`Hồ sơ ${label} đã sẵn sàng thẩm định.`)
+          showSuccess(`Hồ sơ ${label} đã sẵn sàng thẩm định.`)
         }
       } else if (event.type === 'workspace_failed') {
         setFetchError(
@@ -138,23 +142,27 @@ export default function ApplicationsManagementPage() {
     return () => {
       unsubscribe()
     }
-  }, [])
+  }, [showSuccess])
 
   const handleRefresh = () => {
     fetchSummary()
-    fetchApplications({ search, status, offset, limit })
+    setReloadKey((k) => k + 1)
   }
 
   const handleSyncLos = async () => {
     setSyncing(true)
-    setSuccessMessage('')
     setFetchError('')
     try {
       const res = await applicationsService.syncLos()
-      setSuccessMessage(res.message || 'Đồng bộ LOS thành công!')
-      handleRefresh()
+      showSuccess(res.message || 'Đồng bộ LOS thành công!')
+      // Hồ sơ mới nằm ở đầu danh sách: reset tìm kiếm, bộ lọc và về trang 1
+      setSearch('')
+      setStatus('')
+      setOffset(0)
+      fetchSummary()
+      setReloadKey((k) => k + 1)
     } catch {
-      setFetchError('Đồng bộ LOS thất bại. Vui lòng thử lại sau.')
+      showError('Đồng bộ LOS thất bại. Vui lòng thử lại sau.')
     } finally {
       setSyncing(false)
     }
@@ -226,20 +234,6 @@ export default function ApplicationsManagementPage() {
           })}
         </div>
 
-        {/* Success Alert */}
-        {successMessage && (
-          <div className="p-3.5 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-xs text-[#047857] font-medium flex items-center justify-between">
-            <span>✓ {successMessage}</span>
-            <button
-              type="button"
-              onClick={() => setSuccessMessage('')}
-              className="text-muted hover:text-heading"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
         {/* Error Alert */}
         {fetchError && <ErrorAlert message={fetchError} />}
 
@@ -287,11 +281,16 @@ export default function ApplicationsManagementPage() {
             />
 
             {/* Pagination matching sketch */}
-            <ApplicationPagination
+            <Pagination
               total={total}
               offset={offset}
               limit={limit}
+              unit="hồ sơ"
               onPageChange={(newOffset) => setOffset(newOffset)}
+              onLimitChange={(newLimit) => {
+                setLimit(newLimit)
+                setOffset(0)
+              }}
             />
           </div>
         )}
@@ -312,6 +311,8 @@ export default function ApplicationsManagementPage() {
         />
       )}
 
+      <Toast toast={toast} onDismiss={dismiss} />
+
       {/* Modal Đóng hồ sơ */}
       {closeTarget && (
         <CloseApplicationModal
@@ -319,7 +320,7 @@ export default function ApplicationsManagementPage() {
           onClose={() => setCloseTarget(null)}
           onSuccess={() => {
             setCloseTarget(null)
-            setSuccessMessage('Đã đóng hồ sơ vay.')
+            showSuccess('Đã đóng hồ sơ vay.')
             handleRefresh()
           }}
         />

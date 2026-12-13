@@ -40,9 +40,12 @@ export function ApplicationTable({
         <thead>
           <tr>
             <th className="text-center w-14">STT</th>
+            <th className="w-28">Mã hồ sơ</th>
             <th>Tên doanh nghiệp</th>
-            <th className="text-right w-40">Số tiền vay</th>
-            <th className="text-center w-48">Trạng thái</th>
+            <th className="text-right w-48">Số tiền vay</th>
+            <th className="text-center w-36">Trạng thái</th>
+            <th className="text-center w-44">Workspace</th>
+            <th className="w-36">Chuyên viên</th>
             <th className="text-right w-44">Thao tác</th>
           </tr>
         </thead>
@@ -63,30 +66,25 @@ export function ApplicationTable({
                   {stt}
                 </td>
 
+                <td className="font-mono text-xs text-body whitespace-nowrap" title={item.display_id}>
+                  {item.display_id ? `#${item.display_id.slice(0, 8)}` : '-'}
+                </td>
+
                 <td>
                   <div className="font-medium text-heading group-hover:text-brand transition">
                     {item.company_name}
                   </div>
-                  <div className="text-xs text-muted mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>
-                      MST: <span className="font-mono text-body">{item.tax_code}</span>
-                    </span>
-                    {item.assigned_analyst_name ? (
-                      <span>
-                        · Chuyên viên: <span className="text-heading">{item.assigned_analyst_name}</span>
-                      </span>
-                    ) : (
-                      <span className="text-[#b45309]">· Chưa phân công</span>
-                    )}
+                  <div className="text-xs text-muted mt-1">
+                    MST: <span className="font-mono text-body">{item.tax_code || '-'}</span>
                   </div>
                 </td>
 
                 <td className="text-right tabular-nums">
                   <span
-                    className="font-semibold text-heading text-[15px]"
-                    title={formatCurrencyFull(item.requested_amount, item.currency)}
+                    className="font-semibold text-heading text-[14px]"
+                    title={formatCurrencyShort(item.requested_amount)}
                   >
-                    {formatCurrencyShort(item.requested_amount)}
+                    {formatCurrencyFull(item.requested_amount, item.currency)}
                   </span>
                   <div className="text-[11px] text-muted mt-0.5">
                     {item.loan_term_months} tháng · {item.facility_type}
@@ -94,55 +92,53 @@ export function ApplicationTable({
                 </td>
 
                 <td className="text-center">
-                  {item.status === 'ONBOARDED' && (
-                    <Badge variant="amber">Chờ tiếp nhận</Badge>
-                  )}
-                  {item.status === 'IN_PROCESSING' && (
-                    <div className="space-y-1 flex flex-col items-center">
-                      {item.workspace_status === 'CREATED' && (
-                        <>
-                          {(item.failed_documents ?? 0) > 0 && (item.pending_documents ?? 0) === 0 && (item.indexed_documents ?? 0) === 0 ? (
-                            <Badge variant="red">
-                              Lỗi xử lý ({item.failed_documents}/{item.total_documents || item.failed_documents})
-                            </Badge>
-                          ) : (
-                            <Badge variant="blue">
-                              Đang đọc tài liệu
-                              {(item.total_documents ?? 0) > 0 &&
-                                ` (${(item.indexed_documents ?? 0) + (item.failed_documents ?? 0)}/${item.total_documents})`}
-                            </Badge>
-                          )}
-                        </>
-                      )}
-                      {item.workspace_status === 'READY' && (
-                        <div className="flex flex-col items-center gap-1">
-                          <Badge variant="emerald">
-                            Sẵn sàng
-                            {(item.total_documents ?? 0) > 0 &&
-                              ` (${item.indexed_documents ?? 0}/${item.total_documents})`}
-                          </Badge>
-                          {(item.failed_documents ?? 0) > 0 && (
-                            <span
-                              className="text-[11px] font-medium text-[#b45309]"
-                              title={item.processing_error || 'Có tài liệu lỗi cần kiểm tra'}
-                            >
-                              ⚠ {item.failed_documents} tệp lỗi
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      {!item.workspace_status && (
-                        <Badge variant="blue">Đang thẩm định</Badge>
+                  {item.status === 'ONBOARDED' && <Badge variant="amber">Chờ tiếp nhận</Badge>}
+                  {item.status === 'IN_PROCESSING' && <Badge variant="blue">Đang thẩm định</Badge>}
+                  {item.status === 'CLOSED' && <Badge variant="zinc">Đã đóng</Badge>}
+                </td>
+
+                <td className="text-center">
+                  {!item.workspace_status ? (
+                    <span className="text-muted">-</span>
+                  ) : item.workspace_status === 'CREATED' ? (
+                    (item.failed_documents ?? 0) > 0 &&
+                    (item.pending_documents ?? 0) === 0 &&
+                    (item.indexed_documents ?? 0) === 0 ? (
+                      <Badge variant="red">
+                        Lỗi xử lý ({item.failed_documents}/{item.total_documents || item.failed_documents})
+                      </Badge>
+                    ) : (
+                      <Badge variant="blue">
+                        Đang đọc tài liệu
+                        {(item.total_documents ?? 0) > 0 &&
+                          ` (${(item.indexed_documents ?? 0) + (item.failed_documents ?? 0)}/${item.total_documents})`}
+                      </Badge>
+                    )
+                  ) : item.workspace_status === 'READY' ? (
+                    <div className="flex flex-col items-center gap-1">
+                      <Badge variant="emerald">
+                        Sẵn sàng
+                        {(item.total_documents ?? 0) > 0 &&
+                          ` (${item.indexed_documents ?? 0}/${item.total_documents})`}
+                      </Badge>
+                      {(item.failed_documents ?? 0) > 0 && (
+                        <span
+                          className="text-[11px] font-medium text-[#b45309]"
+                          title={item.processing_error || 'Có tài liệu lỗi cần kiểm tra'}
+                        >
+                          ⚠ {item.failed_documents} tệp lỗi
+                        </span>
                       )}
                     </div>
-                  )}
-                  {item.status === 'CLOSED' && (
+                  ) : (
                     <Badge variant="zinc">Đã đóng</Badge>
                   )}
                 </td>
 
+                <td className="text-body">{item.assigned_analyst_name || '-'}</td>
+
                 <td className="text-right" onClick={(e) => e.stopPropagation()}>
-                  {isClosed ? (
+                  {isClosed || item.status === 'IN_PROCESSING' ? (
                     <button
                       type="button"
                       onClick={() => onSelect(item)}
