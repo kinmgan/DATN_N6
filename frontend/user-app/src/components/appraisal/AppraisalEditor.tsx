@@ -4,8 +4,8 @@ import { Bold, Heading2, Heading3, Italic, List, ListOrdered, Minus, Quote, Unde
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ConflictBanner } from './ConflictBanner'
 import { type ConflictItem, toConflictItem } from './appraisalUtils'
-import { BlockHandle } from './editor/BlockHandle'
-import { SlashMenu } from './editor/SlashMenu'
+import { BlockHandle, handleBlockDrop } from './editor/BlockHandle'
+import { SlashMenu, isSlashMenuActive } from './editor/SlashMenu'
 import { buildAppraisalExtensions } from './editor/extensions'
 
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'error'
@@ -49,7 +49,10 @@ export function AppraisalEditor({ initialDoc, readOnly, onSave, onSaveStateChang
     extensions,
     content: initialDoc,
     editable: !readOnly,
-    editorProps: { attributes: { class: 'appraisal-prose focus:outline-none' } },
+    editorProps: {
+      attributes: { class: 'appraisal-prose focus:outline-none' },
+      handleDrop: (view, event) => handleBlockDrop(view, event),
+    },
   })
 
   const onSaveRef = useRef(onSave)
@@ -71,6 +74,11 @@ export function AppraisalEditor({ initialDoc, readOnly, onSave, onSaveStateChang
   useEffect(() => {
     flushRef.current = async () => {
       if (!editor || savingRef.current || !dirtyRef.current) return
+      // Đang chọn khối bằng menu "/": hoãn lưu để không nạp lại doc làm menu biến mất
+      if (isSlashMenuActive(editor)) {
+        schedule()
+        return
+      }
       savingRef.current = true
       dirtyRef.current = false
       onStateRef.current('saving')

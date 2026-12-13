@@ -14,7 +14,7 @@ export function UserWorkspaceLayout() {
   }, [fetchWorkspaces])
 
   return (
-    <div className="flex h-screen w-full overflow-hidden app-bg text-body print:block print:h-auto print:overflow-visible">
+    <div className="flex h-screen w-full overflow-hidden bg-surface-elevated text-body print:block print:h-auto print:overflow-visible">
       <WorkspaceSidebar />
 
       <main className="relative flex-1 h-full overflow-y-auto print:h-auto print:overflow-visible">

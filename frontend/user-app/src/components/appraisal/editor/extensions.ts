@@ -126,7 +126,20 @@ export const AppraisalSectionNode = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(AppraisalSectionNodeView)
+    const render = ReactNodeViewRenderer(AppraisalSectionNodeView, {
+      // Để trình duyệt tự xử lý chuột/phím bên trong khối AI (bôi đen chữ, bấm nút);
+      // ProseMirror chỉ giữ lại các sự kiện kéo thả để BlockHandle còn đổi thứ tự được
+      stopEvent: ({ event }) => !/^(drag|drop)/.test(event.type),
+    })
+    return (props) => {
+      const view = render(props)
+      const base = view.ignoreMutation?.bind(view)
+      // Khối atom không có contentDOM: mặc định TipTap bắt ProseMirror đọc lại vùng chọn,
+      // ProseMirror sẽ ghi đè vùng bôi đen của trình duyệt -> không bôi đen được chữ trong khối AI.
+      // Bỏ qua thay đổi vùng chọn bên trong khối để giữ nguyên vùng bôi đen (phục vụ "Hỏi về đoạn này").
+      view.ignoreMutation = (mutation) => mutation.type === 'selection' || (base ? base(mutation) : true)
+      return view
+    }
   },
 })
 

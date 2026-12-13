@@ -79,5 +79,7 @@
   .appraisal-noprint, .appraisal-field-disabled { display: none !important; }
   [data-hidden='true'] { display: none !important; }
   .appraisal-print-root { overflow: visible !important; height: auto !important; }
-  .appraisal-print-root section { break-inside: avoid; box-shadow: none; }
+  .appraisal-print-root section { break-inside: auto; break-before: auto; break-after: auto; box-shadow: none; }
+  .appraisal-print-root tr, .appraisal-print-root img, .appraisal-print-root figure { break-inside: avoid; }
+  .appraisal-print-root h2, .appraisal-print-root h3 { break-after: avoid; }
 }

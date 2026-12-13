@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FileText, Landmark, X } from 'lucide-react'
 import { ExternalRecordViewer } from '@/components/investigation/ExternalRecordViewer'
 import { PhysicalDocumentViewer } from '@/components/investigation/PhysicalDocumentViewer'
@@ -45,6 +45,18 @@ export function WorkspaceSidePanel({
       setMode('viewer')
     }
   }
+
+  // Esc đóng panel (giống các modal khác); bỏ qua khi đang gõ trong ô nhập để Esc không làm mất ngữ cảnh tìm kiếm
+  useEffect(() => {
+    function handleKeyDown(ev: KeyboardEvent) {
+      if (ev.key !== 'Escape' || ev.defaultPrevented) return
+      const el = ev.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+      onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose])
 
   const backToSearch = () => {
     setSideBySide(false)

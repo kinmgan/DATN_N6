@@ -1,4 +1,5 @@
 import { NodeSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import type { Editor } from '@tiptap/react'
 import { GripVertical, Plus } from 'lucide-react'
 import { type DragEvent, type RefObject, useEffect, useState } from 'react'
@@ -29,10 +30,45 @@ function findBlockAt(editor: Editor, container: HTMLElement, clientY: number): H
   return { pos: hit.pos, top: hit.top }
 }
 
-/** Chọn khối rồi giao cho ProseMirror xử lý thả (di chuyển, không sao chép) */
+/** Vị trí khối đang được kéo bằng tay cầm (null khi không kéo) */
+let draggedBlockPos: number | null = null
+
+/**
+ * Xử lý thả khối kéo từ tay cầm: tự di chuyển khối cấp cao nhất tới ranh giới gần con trỏ nhất,
+ * không phụ thuộc cơ chế thả mặc định của ProseMirror (vốn không di chuyển được khối atom).
+ */
+export function handleBlockDrop(view: EditorView, event: DragEvent | globalThis.DragEvent): boolean {
+  const from = draggedBlockPos
+  draggedBlockPos = null
+  if (from === null) return false
+  const { doc } = view.state
+  const node = doc.nodeAt(from)
+  const hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
+  if (!node || !hit) return true
+  const $pos = doc.resolve(hit.pos)
+  let target = hit.pos
+  if ($pos.depth >= 1) {
+    const start = $pos.before(1)
+    const block = doc.child($pos.index(0))
+    const dom = view.nodeDOM(start)
+    const rect = dom instanceof HTMLElement ? dom.getBoundingClientRect() : null
+    const after = rect ? event.clientY > rect.top + rect.height / 2 : false
+    target = after ? start + block.nodeSize : start
+  }
+  event.preventDefault()
+  const end = from + node.nodeSize
+  if (target >= from && target <= end) return true
+  const tr = view.state.tr.delete(from, end)
+  tr.insert(target > from ? target - node.nodeSize : target, node)
+  view.dispatch(tr.scrollIntoView())
+  return true
+}
+
+/** Chọn khối rồi ghi nhớ vị trí để handleBlockDrop di chuyển khi thả */
 function startBlockDrag(editor: Editor, pos: number, dataTransfer: DataTransfer): boolean {
   const { view } = editor
   if (!view.state.doc.nodeAt(pos)) return false
+  draggedBlockPos = pos
   const selection = NodeSelection.create(view.state.doc, pos)
   view.dispatch(view.state.tr.setSelection(selection))
   view.dragging = { slice: selection.content(), move: true }
@@ -45,6 +81,10 @@ function startBlockDrag(editor: Editor, pos: number, dataTransfer: DataTransfer)
 
 function endBlockDrag(editor: Editor) {
   editor.view.dragging = null
+  // dragend đến sau drop; chờ một nhịp rồi mới xóa để handleBlockDrop kịp đọc
+  window.setTimeout(() => {
+    draggedBlockPos = null
+  }, 0)
 }
 
 /** Tay cầm kiểu Notion ở lề trái mỗi khối: "+" chèn khối mới bên dưới (mở menu "/"), "⋮⋮" kéo đổi thứ tự (cả khối AI lẫn khối người dùng) */
@@ -55,10 +95,13 @@ export function BlockHandle({ editor, containerRef }: BlockHandleProps) {
     const container = containerRef.current
     if (!container) return
     const onMove = (ev: MouseEvent) => {
+      if (draggedBlockPos !== null) return
       const next = findBlockAt(editor, container, ev.clientY)
       setHover((prev) => (prev?.pos === next?.pos && prev?.top === next?.top ? prev : next))
     }
-    const onLeave = () => setHover(null)
+    const onLeave = () => {
+      if (draggedBlockPos === null) setHover(null)
+    }
     container.addEventListener('mousemove', onMove)
     container.addEventListener('mouseleave', onLeave)
     editor.on('update', onLeave)

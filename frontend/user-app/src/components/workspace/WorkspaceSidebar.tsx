@@ -24,6 +24,15 @@ import { useConversationStore } from '@/stores/conversation.store'
 import { useWorkspaceStore } from '@/stores/workspace.store'
 
 const INITIAL_VISIBLE_THREADS = 5
+
+/** Chuẩn hóa để tìm kiếm không phân biệt hoa/thường và dấu tiếng Việt ("von dieu le" khớp "Vốn điều lệ"). */
+function foldForSearch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+}
 const LOAD_MORE_THREADS_STEP = 10
 
 function formatWorkspaceDisplayTitle(rawTitle: string): string {
@@ -66,6 +75,28 @@ export function WorkspaceSidebar() {
     query: '',
     visibleCount: INITIAL_VISIBLE_THREADS,
   })
+
+  // Thread mới xuất hiện trong workspace đang mở -> xóa ô tìm kiếm để thread mới (ở đầu danh sách) luôn thấy được
+  const activeThreadCount = activeWorkspaceId ? (threadsByWorkspace[activeWorkspaceId]?.length ?? 0) : 0
+  const [seenThreadCount, setSeenThreadCount] = useState({
+    workspaceId: activeWorkspaceId,
+    count: activeThreadCount,
+  })
+  if (
+    seenThreadCount.workspaceId !== activeWorkspaceId ||
+    seenThreadCount.count !== activeThreadCount
+  ) {
+    const grew =
+      seenThreadCount.workspaceId === activeWorkspaceId && activeThreadCount > seenThreadCount.count
+    setSeenThreadCount({ workspaceId: activeWorkspaceId, count: activeThreadCount })
+    if (grew) {
+      setThreadFilterState({
+        workspaceId: activeWorkspaceId,
+        query: '',
+        visibleCount: INITIAL_VISIBLE_THREADS,
+      })
+    }
+  }
 
   const threadSearchQuery =
     threadFilterState.workspaceId === activeWorkspaceId ? threadFilterState.query : ''
@@ -235,13 +266,13 @@ export function WorkspaceSidebar() {
                 const isLoadingThreads = Boolean(loadingThreadsByWorkspace[ws.workspace_id])
                 const displayTitle = formatWorkspaceDisplayTitle(ws.title)
                 const IconComponent = isActive ? FolderOpen : Folder
-                const normalizedSearch = threadSearchQuery.trim().toLowerCase()
+                const normalizedSearch = foldForSearch(threadSearchQuery.trim())
                 const filteredThreads =
                   isActive && normalizedSearch
                     ? threads.filter((thread) =>
-                        (thread.title || 'Cuộc trò chuyện không tiêu đề')
-                          .toLowerCase()
-                          .includes(normalizedSearch),
+                        foldForSearch(thread.title || 'Cuộc trò chuyện không tiêu đề').includes(
+                          normalizedSearch,
+                        ),
                       )
                     : threads
                 const visibleThreads = filteredThreads.slice(0, visibleThreadsCount)
