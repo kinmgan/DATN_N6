@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.api.schemas import ORMModel
 from app.core.enums import SourceSystemStatus
@@ -51,6 +52,19 @@ class CicDirectQueryRequest(BaseModel):
         default=False,
         description="True = bắt buộc gọi trực tiếp hệ thống CIC lấy dữ liệu mới nhất",
     )
+
+    @field_validator("tax_code")
+    @classmethod
+    def _validate_tax_code(cls, v: str | None) -> str | None:
+        """MST Việt Nam: 10 chữ số, hoặc 13 chữ số (đơn vị phụ thuộc, dạng 0101234567-001). Trống -> dùng MST của workspace."""
+        if v is None:
+            return None
+        v = v.strip()
+        if not v:
+            return None
+        if not re.fullmatch(r"\d{10}(-?\d{3})?", v):
+            raise ValueError("Mã số thuế phải gồm 10 hoặc 13 chữ số")
+        return v
 
 
 class T24DirectQueryRequest(BaseModel):

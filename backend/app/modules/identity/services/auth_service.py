@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import TooManyRequestsError, UnauthorizedError
 from app.core.security import (
+    DUMMY_PASSWORD_HASH,
     create_access_token,
     decode_access_token,
     hash_password,
@@ -36,7 +37,7 @@ class AuthService:
             )
         user = await self.users.get_by_username(username)
         # verify luôn chạy để tránh lộ thông tin qua thời gian phản hồi
-        ok = verify_password(password, user.password_hash if user else "$2b$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvali")
+        ok = verify_password(password, user.password_hash if user else DUMMY_PASSWORD_HASH)
         if not user or not ok or not user.is_active:
             await login_throttle.record_failure(username, client_ip)
             raise UnauthorizedError("Sai tên đăng nhập hoặc mật khẩu")

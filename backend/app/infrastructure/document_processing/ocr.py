@@ -105,6 +105,7 @@ IMAGE_MIME_TYPES: dict[str, str] = {
     "image/jpg": "jpeg",
     "image/tiff": "tiff",
     "image/bmp": "bmp",
+    "image/webp": "png",  # pymupdf không đọc WEBP: _extract_sync chuyển sang PNG bằng Pillow trước
 }
 
 
@@ -892,6 +893,15 @@ class ImageEngine:
         import pymupdf
 
         try:
+            if mime_type == "image/webp":
+                import io
+
+                from PIL import Image
+
+                with Image.open(io.BytesIO(data)) as im:
+                    buf = io.BytesIO()
+                    im.convert("RGB").save(buf, format="PNG")
+                data = buf.getvalue()
             doc = pymupdf.open(stream=data, filetype=IMAGE_MIME_TYPES[mime_type])
             if doc.page_count:
                 doc.load_page(0)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -30,6 +31,14 @@ async def lifespan(app: FastAPI):
         import logging
 
         logging.getLogger(__name__).exception("ensure_bucket_failed")
+    # Khởi tạo client telemetry (Langfuse) lúc khởi động, ngoài event loop: nếu để lazy thì lượt hỏi đầu tiên
+    # phải chờ ~2s trước khi phát sự kiện đầu tiên (vi phạm NFR-001).
+    try:
+        await asyncio.to_thread(get_telemetry)
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("telemetry_warmup_failed")
     yield
     await get_external_gateway().aclose()
     get_telemetry().shutdown()

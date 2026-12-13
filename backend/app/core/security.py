@@ -17,6 +17,11 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode()[:72], bcrypt.gensalt()).decode()
 
 
+# Hash hợp lệ (cùng cost với hash_password) để verify luôn tốn thời gian bcrypt thật
+# khi username không tồn tại -> không lộ thông tin qua thời gian phản hồi.
+DUMMY_PASSWORD_HASH = hash_password("dummy-password-for-timing-equalization")
+
+
 def verify_password(password: str, password_hash: str) -> bool:
     try:
         return bcrypt.checkpw(password.encode()[:72], password_hash.encode())

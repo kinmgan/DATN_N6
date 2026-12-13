@@ -203,15 +203,21 @@ class CreditService:
         admin_user: User,
         analyst_id: uuid.UUID | None = None,
     ) -> tuple[Workspace, ApplicationStatus, CreditApplication]:
-        
-        app = await self.applications.get(application_id)
+        # Khóa dòng hồ sơ: 2 Admin tiếp nhận đồng thời -> request đến sau chờ rồi thấy IN_PROCESSING -> 409.
+        app = await self.session.get(
+            CreditApplication, application_id, with_for_update=True, populate_existing=True
+        )
         if not app:
             raise NotFoundError("Hồ sơ vay không tồn tại")
 
         if app.status == ApplicationStatus.CLOSED:
             raise BadRequestError("Hồ sơ đã đóng, không thể xử lý lại")
+        if app.status == ApplicationStatus.IN_PROCESSING:
+            raise ConflictError(
+                "Hồ sơ đã được tiếp nhận. Dùng chức năng đổi phân công hoặc thử lại xử lý."
+            )
 
-        comp = await self.companies.get(app.company_id)
+        comp =await self.companies.get(app.company_id)
         if not comp:
             raise NotFoundError("Doanh nghiệp liên kết không tồn tại")
 
@@ -301,6 +307,8 @@ class CreditService:
         app = await self.applications.get(application_id)
         if not app:
             raise NotFoundError("Hồ sơ vay không tồn tại")
+        if app.status == ApplicationStatus.CLOSED:
+            raise ConflictError("Hồ sơ đã đóng trước đó")
 
         app.status = ApplicationStatus.CLOSED
 

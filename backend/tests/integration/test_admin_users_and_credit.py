@@ -328,6 +328,16 @@ async def test_credit_application_process_retry_and_close_lifecycle(client, sess
     assert proc_data["workspace_status"] == "CREATED"
     assert proc_data["assigned_analyst_id"] == str(analyst1.user_id)
 
+    # TC_LA_026: tiếp nhận lại hồ sơ đã IN_PROCESSING -> 409, không enqueue thêm
+    n_before = len(enqueued_payloads)
+    r_again = await client.post(
+        f"/api/v1/credit/applications/{app_record.application_id}/process",
+        json={"analyst_id": str(analyst1.user_id)},
+        headers=h_admin,
+    )
+    assert r_again.status_code == 409, r_again.text
+    assert len(enqueued_payloads) == n_before
+
     # Xác nhận đã tạo Workspace, WorkspaceAssignment (ASSIGNED), gắn workspace_id cho SourceDocument và enqueue SyncDmsPayload
     assert len(enqueued_payloads) == 1
     assert isinstance(enqueued_payloads[0], SyncDmsPayload)
@@ -403,3 +413,7 @@ async def test_credit_application_process_retry_and_close_lifecycle(client, sess
     db_ws = await session.get(Workspace, ws_id)
     assert db_app is not None and db_app.status == ApplicationStatus.CLOSED
     assert db_ws is not None and db_ws.status == WorkspaceStatus.CLOSED
+
+    # TC_LA_040: đóng lại hồ sơ đã CLOSED -> 409
+    r_close2 = await client.post(f"/api/v1/credit/applications/{app_id}/close", json={}, headers=h_admin)
+    assert r_close2.status_code == 409, r_close2.text
