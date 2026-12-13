@@ -84,6 +84,9 @@ class OpenAICompatLLMGateway:
     def _is_google_ai_studio(self) -> bool:
         return "generativelanguage.googleapis.com" in (self._s.llm_base_url or "").lower()
 
+    def _is_openrouter(self) -> bool:
+        return "openrouter.ai" in (self._s.llm_base_url or "").lower()
+
     def _params(self, params: dict[str, Any]) -> dict[str, Any]:
         s = self._s
         params = dict(params)
@@ -110,6 +113,12 @@ class OpenAICompatLLMGateway:
             ct_kwargs = dict(extra_body.get("chat_template_kwargs") or {})
             ct_kwargs["enable_thinking"] = enable_thinking
             extra_body["chat_template_kwargs"] = ct_kwargs
+            if self._is_openrouter():
+                # OpenRouter không chắc chuyển chat_template_kwargs tới provider; tham số chuẩn của nó là
+                # `reasoning.enabled`. Giữ các khóa reasoning khác mà người gọi đã truyền (effort, exclude...).
+                reasoning = dict(extra_body.get("reasoning") or {})
+                reasoning["enabled"] = enable_thinking
+                extra_body["reasoning"] = reasoning
 
         if extra_body:
             out["extra_body"] = extra_body

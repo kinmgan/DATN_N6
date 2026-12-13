@@ -163,6 +163,17 @@ def test_resolve_conflict_event_and_remove_from_page():
     assert ids(r) == [S1, S2]
 
 
+def test_user_deleted_block_stays_deleted_unless_other_side_edited_it():
+    base = doc(initial_section_node(S1), para("a", "A"), para("b", "B"))
+    mine = doc(initial_section_node(S1), para("a", "AB"))
+    r = run(base, copy.deepcopy(base), mine, active_section_ids=[S1])
+    assert ids(r) == [S1, "a"]
+    # Bên kia đã sửa khối b thì giữ lại khối của bên kia
+    theirs = doc(initial_section_node(S1), para("a", "A"), para("b", "B2"))
+    r = run(base, theirs, mine, active_section_ids=[S1])
+    assert ids(r) == [S1, "a", "b"]
+
+
 def test_validate_doc_rejects_bad_input():
     good = doc(initial_section_node(S1), para("a", "x"))
     validate_doc(good, section_ids=[S1])

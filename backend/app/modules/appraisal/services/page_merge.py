@@ -275,6 +275,15 @@ def merge(
             intentionally_removed.add(bid)
             events.append(BlockEventSpec(bid, AppraisalAction.REMOVE_FROM_PAGE))
 
+    # Khối người dùng mà mine chủ động xóa (vd. Backspace gộp dòng) và bên kia chưa sửa từ base: chấp nhận xóa,
+    # không chèn lại (nếu không, khối bị nhân đôi sau mỗi lần lưu)
+    for bid in b_ids:
+        if bid in m_map or bid not in t_map:
+            continue
+        base_node, theirs_node = b_map[bid], t_map[bid]
+        if base_node["type"] != SECTION_NODE and _content(theirs_node) == _content(base_node):
+            intentionally_removed.add(bid)
+
     # Khối chỉ có ở theirs (người khác thêm, hoặc mine lỡ xóa): chèn sau khối đứng trước nó trong theirs
     for index, bid in enumerate(t_ids):
         if bid in result_nodes or bid in intentionally_removed:

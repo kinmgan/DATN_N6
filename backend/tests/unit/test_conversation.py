@@ -160,7 +160,17 @@ def test_llm_gateway_params_and_telemetry_noop(monkeypatch: pytest.MonkeyPatch):
     assert params["extra_body"] == {
         "custom_flag": True,
         "chat_template_kwargs": {"enable_thinking": False},
+        "reasoning": {"enabled": False},
     }
+
+    # 1a. OpenRouter: giữ khóa reasoning người gọi truyền, chỉ ghi đè `enabled`
+    or_params = gw._params({"enable_thinking": False, "extra_body": {"reasoning": {"exclude": True}}})
+    assert or_params["extra_body"]["reasoning"] == {"exclude": True, "enabled": False}
+
+    # 1c. vLLM (GPU riêng): chỉ gửi chat_template_kwargs, không thêm reasoning
+    monkeypatch.setattr(settings, "llm_base_url", "http://10.0.0.5:8001/v1")
+    vllm_params = gw._params({"enable_thinking": False})
+    assert vllm_params["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
 
     # 1b. Với Google AI Studio: loại bỏ tham số đặc thù vLLM/OpenRouter (tránh lỗi 400)
     monkeypatch.setattr(settings, "llm_base_url", "https://generativelanguage.googleapis.com/v1beta/openai/")
