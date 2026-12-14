@@ -1,4 +1,6 @@
 import type { EnrichedCitationOut } from '@shared/index'
+import katex from 'katex'
+import 'katex/dist/katex.min.css'
 import type { ReactNode } from 'react'
 import {
   formatCitationTooltip,
@@ -149,12 +151,56 @@ function normalizeInlineRawCitationIds(text: string, cites?: CitationRenderConte
   return normalized.replace(/[ \t]+([.,;:!?)])/g, '$1').replace(/[ \t]{2,}/g, ' ')
 }
 
+// `$...$` chỉ là công thức khi dấu `$` bám sát nội dung, tránh bắt nhầm số tiền kiểu "$5 và $10"
+const INLINE_TOKEN_RE =
+  /(`[^`]+`|\$\$[^$]+\$\$|\\\(.+?\\\)|(?<![\\$\w])\$(?![\s$])[^$\n]*?[^\s\\$]\$(?![$\w])|\*\*[^*]+\*\*|\[\d+\])/g
+const INLINE_MATH_RE = /^(?:\$\$([^$]+)\$\$|\\\((.+)\\\)|\$([^$]+)\$)$/
+
+// KaTeX tự escape nội dung và mặc định `trust: false` nên chèn HTML ở đây an toàn XSS
+function renderMath(tex: string, displayMode: boolean, key: string | number): ReactNode {
+  const html = katex.renderToString(tex.trim(), {
+    displayMode,
+    throwOnError: false,
+    strict: 'ignore', // công thức có chữ tiếng Việt trong \text{}
+  })
+  return (
+    <span
+      key={key}
+      className={displayMode ? 'block overflow-x-auto overflow-y-hidden' : undefined}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  )
+}
+
+// Khối công thức `$$...$$` hoặc `\[...\]` bắt đầu ở đầu dòng, có thể trải nhiều dòng.
+// Chưa gặp dấu đóng (đang stream dở) thì trả null để hiển thị như văn bản thường.
+function readMathBlock(lines: string[], start: number): { tex: string; next: number } | null {
+  const first = lines[start].trim()
+  const close = first.startsWith('$$') ? '$$' : first.startsWith('\\[') ? '\\]' : null
+  if (!close) return null
+
+  const body: string[] = []
+  for (let i = start; i < lines.length; i += 1) {
+    const line = i === start ? first.slice(2) : lines[i].trim()
+    const end = line.indexOf(close)
+    if (end === -1) {
+      body.push(line)
+      continue
+    }
+    // Còn chữ sau dấu đóng (ngoài dấu câu) thì để phần inline xử lý cả dòng
+    if (!/^[.,;:]?$/.test(line.slice(end + 2).trim())) return null
+    body.push(line.slice(0, end))
+    return { tex: body.join('\n'), next: i + 1 }
+  }
+  return null
+}
+
 /**
- * Render inline formatting (**bold**, `code` và chip trích dẫn [1] CIC / [2] Tài liệu · Tr.1) an toàn XSS
+ * Render inline formatting (**bold**, `code`, công thức LaTeX và chip trích dẫn [1] CIC / [2] Tài liệu · Tr.1) an toàn XSS
  */
 function renderInlineMarkdown(text: string, cites?: CitationRenderContext): ReactNode[] {
   const preparedText = normalizeInlineRawCitationIds(text, cites)
-  const tokens = preparedText.split(/(\*\*[^*]+\*\*|`[^`]+`|\[\d+\])/g)
+  const tokens = preparedText.split(INLINE_TOKEN_RE)
   return tokens.map((token, idx) => {
     const citeMatch = token.match(/^\[(\d+)\]$/)
     if (citeMatch && cites) {
@@ -178,6 +224,10 @@ function renderInlineMarkdown(text: string, cites?: CitationRenderContext): Reac
           </button>
         )
       }
+    }
+    const mathMatch = token.match(INLINE_MATH_RE)
+    if (mathMatch) {
+      return renderMath(mathMatch[1] ?? mathMatch[2] ?? mathMatch[3], false, idx)
     }
     if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
       return (
@@ -217,6 +267,7 @@ function isBlockStartLine(lines: string[], idx: number): boolean {
   const trimmed = lines[idx].trim()
   if (!trimmed) return true
   if (trimmed.startsWith('>')) return true
+  if (readMathBlock(lines, idx)) return true
   if (/^#{1,4}\s+/.test(trimmed)) return true
   if (/^[-*]\s+/.test(trimmed)) return true
   if (/^\d+\.\s+/.test(trimmed)) return true
@@ -246,6 +297,14 @@ export function renderMarkdownContent(content: string, cites?: CitationRenderCon
 
     if (!trimmed) {
       i += 1
+      continue
+    }
+
+    // 0. Khối công thức LaTeX
+    const mathBlock = readMathBlock(lines, i)
+    if (mathBlock) {
+      blocks.push(renderMath(mathBlock.tex, true, `math-${i}`))
+      i = mathBlock.next
       continue
     }
 
