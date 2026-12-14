@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -9,7 +9,15 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_workspace_access
-from app.api.sse import cancel_detached_run, detached_sse_response, start_detached_stream
+from app.api.sse import (
+    cancel_detached_run,
+    detached_sse_response,
+    sse_event,
+    sse_response,
+    start_detached_stream,
+    subscribe_detached_run,
+)
+from app.core.enums import TurnStatus
 from app.infrastructure.database import get_session
 from app.modules.conversation.dtos.conversation import (
     BookmarkCreate,
@@ -106,6 +114,72 @@ async def stream_thread_turn(
         ws.workspace_id, thread_id, user.user_id, body.query
     )
     return await _stream_events(gen)
+
+
+@router.get("/threads/{thread_id}/turns/{turn_id}/stream")
+async def attach_thread_turn_stream(
+    thread_id: uuid.UUID,
+    turn_id: uuid.UUID,
+    ws: Workspace = Depends(require_workspace_access),
+    user: User = Depends(get_current_user),
+):
+    """Nối lại vào luồng SSE của lượt đang chạy nền sau khi chuyên viên rời trang hoặc F5."""
+    turn_out = await ConversationService().get_turn_detail_isolated(
+        ws.workspace_id, thread_id, turn_id, user_id=user.user_id
+    )
+    sub = subscribe_detached_run(turn_id)
+    if sub is not None:
+        async def live_events() -> AsyncIterator[str]:
+            async for ev in sub:
+                yield sse_event(ev["type"], ev)
+
+        return sse_response(live_events())
+
+    if turn_out.status in (TurnStatus.COMPLETED, TurnStatus.OUT_OF_SCOPE):
+        run_id_str = (
+            str(turn_out.investigation_run_id)
+            if turn_out.investigation_run_id is not None
+            else None
+        )
+        final_payload = {
+            "type": "final",
+            "turn": turn_out.model_dump(mode="json"),
+            "run_id": run_id_str,
+            "termination": turn_out.termination_reason,
+        }
+
+        async def done_events() -> AsyncIterator[str]:
+            yield sse_event("final", final_payload)
+
+        return sse_response(done_events())
+
+    if turn_out.status == TurnStatus.CANCELED:
+        canceled_payload = {
+            "type": "canceled",
+            "turn_id": str(turn_id),
+            "run_id": (
+                str(turn_out.investigation_run_id)
+                if turn_out.investigation_run_id is not None
+                else None
+            ),
+            "message": "Lượt hỏi đáp đã dừng.",
+        }
+
+        async def canceled_events() -> AsyncIterator[str]:
+            yield sse_event("canceled", canceled_payload)
+
+        return sse_response(canceled_events())
+
+    if turn_out.status == TurnStatus.FAILED:
+        async def failed_events() -> AsyncIterator[str]:
+            yield sse_event(
+                "error",
+                {"type": "error", "message": "Lượt hỏi đáp gặp lỗi xử lý."},
+            )
+
+        return sse_response(failed_events())
+
+    return Response(status_code=204)
 
 
 @router.post("/threads/{thread_id}/turns/{turn_id}/resume/stream")

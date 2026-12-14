@@ -37,34 +37,72 @@ def sse_response(events: AsyncIterator[str]) -> StreamingResponse:
 # ---------------------------------------------------------------------------
 
 _END = object()
-_runs: dict[str, asyncio.Task[None]] = {}
+
+
+class _DetachedRun:
+    """Trạng thái một lượt AI đang chạy nền: giữ lịch sử sự kiện để client nối lại SSE sau khi rời trang/F5."""
+
+    __slots__ = ("done", "history", "key", "subscribers", "task")
+
+    def __init__(self, initial_queue: asyncio.Queue[Any]) -> None:
+        self.key: str | None = None
+        self.task: asyncio.Task[None] | None = None
+        self.history: list[dict[str, Any]] = []
+        self.subscribers: set[asyncio.Queue[Any]] = {initial_queue}
+        self.done: bool = False
+
+    def record_event(self, ev: dict[str, Any]) -> None:
+        # Gộp các frame token liên tiếp trong bộ nhớ đệm để tiết kiệm RAM khi phát lại
+        if (
+            ev.get("type") == "token"
+            and self.history
+            and self.history[-1].get("type") == "token"
+        ):
+            prev_delta = str(self.history[-1].get("delta", ""))
+            new_delta = str(ev.get("delta", ""))
+            self.history[-1] = {**self.history[-1], "delta": prev_delta + new_delta}
+        else:
+            self.history.append(ev)
+
+    def broadcast(self, item: Any) -> None:
+        for q in list(self.subscribers):
+            q.put_nowait(item)
+
+
+_runs: dict[str, _DetachedRun] = {}
 _tasks: set[asyncio.Task[None]] = set()
 
 
 async def _pump(
     gen: AsyncGenerator[dict[str, Any], None],
-    queue: asyncio.Queue[Any],
-    key_holder: dict[str, str],
+    run: _DetachedRun,
 ) -> None:
     try:
         async for ev in gen:
             turn_id = ev.get("turn_id") if isinstance(ev, dict) else None
-            if turn_id and "key" not in key_holder:
-                key_holder["key"] = str(turn_id)
-                _runs[key_holder["key"]] = asyncio.current_task()  # type: ignore[assignment]
-            queue.put_nowait(ev)
+            if turn_id and run.key is None:
+                run.key = str(turn_id)
+                _runs[run.key] = run
+            if isinstance(ev, dict):
+                run.record_event(ev)
+            run.broadcast(ev)
     except asyncio.CancelledError:
-        queue.put_nowait(_END)
+        run.done = True
+        run.broadcast(_END)
         raise
     except BaseException as exc:  # noqa: BLE001 - chuyển lỗi sang phía đọc (vd. 404/409 trước event đầu)
-        queue.put_nowait(exc)
+        run.done = True
+        run.broadcast(exc)
     else:
-        queue.put_nowait(_END)
+        run.done = True
+        run.broadcast(_END)
     finally:
+        run.done = True
         with anyio.CancelScope(shield=True):
             await gen.aclose()
-        if "key" in key_holder:
-            _runs.pop(key_holder["key"], None)
+        if run.key is not None:
+            _runs.pop(run.key, None)
+        run.subscribers.clear()
 
 
 async def start_detached_stream(
@@ -75,8 +113,9 @@ async def start_detached_stream(
     Lỗi kiểm tra trước sự kiện đầu (NotFound/Conflict...) được ném lại ở đây để API trả đúng mã HTTP.
     """
     queue: asyncio.Queue[Any] = asyncio.Queue()
-    key_holder: dict[str, str] = {}
-    task = asyncio.create_task(_pump(gen, queue, key_holder))
+    run = _DetachedRun(queue)
+    task = asyncio.create_task(_pump(gen, run))
+    run.task = task
     # Giữ tham chiếu mạnh tới task cho tới khi xong (asyncio chỉ giữ weak ref)
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
@@ -89,16 +128,25 @@ async def start_detached_stream(
             raise item
         return item
 
-    first = await _next()
+    try:
+        first = await _next()
+    except BaseException:
+        run.subscribers.discard(queue)
+        raise
+
     if first is None:
+        run.subscribers.discard(queue)
         raise RuntimeError("Luồng sự kiện kết thúc trước khi có sự kiện đầu tiên")
 
     async def rest() -> AsyncIterator[dict[str, Any]]:
-        while True:
-            ev = await _next()
-            if ev is None:
-                return
-            yield ev
+        try:
+            while True:
+                ev = await _next()
+                if ev is None:
+                    return
+                yield ev
+        finally:
+            run.subscribers.discard(queue)
 
     return first, rest()
 
@@ -112,9 +160,43 @@ def detached_sse_response(first: dict[str, Any], rest: AsyncIterator[dict[str, A
     return sse_response(events())
 
 
+def subscribe_detached_run(turn_id: str | Any) -> AsyncIterator[dict[str, Any]] | None:
+    """Nối lại vào luồng sự kiện của một lượt đang chạy: phát lại lịch sử đã qua rồi stream trực tiếp."""
+    run = _runs.get(str(turn_id))
+    if run is None or run.done or run.task is None or run.task.done():
+        return None
+
+    # Chụp nhanh lịch sử và đăng ký subscriber trong cùng một bước đồng bộ trên event loop
+    # để không bỏ sót cũng không nhân đôi bất kỳ sự kiện nào.
+    replay = list(run.history)
+    queue: asyncio.Queue[Any] = asyncio.Queue()
+    run.subscribers.add(queue)
+
+    async def stream() -> AsyncIterator[dict[str, Any]]:
+        try:
+            for ev in replay:
+                yield ev
+            while True:
+                item = await queue.get()
+                if item is _END:
+                    return
+                if isinstance(item, BaseException):
+                    yield {
+                        "type": "error",
+                        "message": "Lỗi hệ thống trong quá trình xử lý câu hỏi",
+                    }
+                    return
+                yield item
+        finally:
+            run.subscribers.discard(queue)
+
+    return stream()
+
+
 async def cancel_detached_run(turn_id: str | Any) -> bool:
     """Huỷ task nền của lượt (nếu còn chạy trong tiến trình này) và chờ nó dọn xong."""
-    task = _runs.get(str(turn_id))
+    run = _runs.get(str(turn_id))
+    task = run.task if run is not None else None
     if task is None or task.done():
         return False
     task.cancel()

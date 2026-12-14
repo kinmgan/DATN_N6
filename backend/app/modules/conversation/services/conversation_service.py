@@ -278,6 +278,30 @@ class ConversationService:
             turns=turns_out,
         )
 
+    async def get_turn_detail_isolated(
+        self,
+        workspace_id: uuid.UUID,
+        thread_id: uuid.UUID,
+        turn_id: uuid.UUID,
+        *,
+        user_id: uuid.UUID | None = None,
+    ) -> TurnOut:
+        """Đọc chi tiết một lượt hỏi đáp trong session ngắn hạn (không giữ kết nối DB trong suốt luồng SSE)."""
+        async with session_scope() as session:
+            detail = await ConversationService(
+                session,
+                llm=self._llm,
+                intent_gate=self._intent_gate,
+                investigation_service=self._investigation_service,
+            ).get_thread_detail(workspace_id, thread_id, user_id=user_id)
+        for turn in detail.turns:
+            if turn.turn_id == turn_id:
+                return turn
+        raise NotFoundError(
+            "Lượt hỏi đáp không tồn tại",
+            details={"turn_id": str(turn_id), "thread_id": str(thread_id)},
+        )
+
     async def create_turn(
         self,
         workspace_id: uuid.UUID,
