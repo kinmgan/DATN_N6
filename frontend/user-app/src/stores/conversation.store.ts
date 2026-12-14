@@ -67,6 +67,61 @@ const idleStreamingState = {
   abortController: null as AbortController | null,
 }
 
+const idleFlatStreamState = {
+  isSendingTurn: false,
+  sendTurnError: null as string | null,
+  ...idleStreamingState,
+}
+
+export interface ThreadStreamState {
+  workspaceId: string
+  threadId: string
+  isSendingTurn: boolean
+  sendTurnError: string | null
+  pendingQuery: string | null
+  activeTurnId: string | null
+  activeRunId: string | null
+  activeIntent: IntentLabel | null
+  streamingPhase: TurnStreamingPhase
+  activeStep: number
+  activeToolName: string | null
+  stepsLog: AgentStepLogItem[]
+  statusMessage: string | null
+  streamingContent: string
+  abortController: AbortController | null
+}
+
+function toFlatStreamState(stream?: ThreadStreamState) {
+  if (!stream) {
+    return { ...idleFlatStreamState }
+  }
+  return {
+    isSendingTurn: stream.isSendingTurn,
+    sendTurnError: stream.sendTurnError,
+    pendingQuery: stream.pendingQuery,
+    activeTurnId: stream.activeTurnId,
+    activeRunId: stream.activeRunId,
+    activeIntent: stream.activeIntent,
+    streamingPhase: stream.streamingPhase,
+    activeStep: stream.activeStep,
+    activeToolName: stream.activeToolName,
+    stepsLog: stream.stepsLog,
+    statusMessage: stream.statusMessage,
+    streamingContent: stream.streamingContent,
+    abortController: stream.abortController,
+  }
+}
+
+function isViewedThread(
+  state: Pick<ConversationState, 'viewingThreadId' | 'currentThread'>,
+  threadId: string,
+): boolean {
+  if (state.viewingThreadId !== null) {
+    return state.viewingThreadId === threadId
+  }
+  return state.currentThread?.thread_id === threadId
+}
+
 /** Lượt mà agent cần chuyên viên xác nhận tra CIC (chỉ giữ trong phiên, không lưu DB). */
 export interface CicConfirmation {
   workspaceId: string
@@ -76,6 +131,9 @@ export interface CicConfirmation {
 
 interface ConversationState {
   currentThread: ThreadDetailOut | null
+  viewingThreadId: string | null
+  streamsByThread: Record<string, ThreadStreamState>
+  unattachableTurnIds: Record<string, true>
   cicConfirmations: Record<string, CicConfirmation>
   isLoadingThread: boolean
   isCreatingThread: boolean
@@ -112,6 +170,7 @@ interface ConversationState {
   cancelActiveTurn: (
     workspaceId: string,
     threadId: string,
+    turnIdOverride?: string,
   ) => Promise<TurnOut | null>
   createThreadAndNavigate: (
     workspaceId: string,
@@ -141,21 +200,23 @@ interface ConversationState {
     turnId: string,
   ) => Promise<void>
   clearSendTurnError: () => void
+  leaveCurrentThread: () => void
   resetCurrentThread: () => void
 }
 
 const initialState = {
   currentThread: null as ThreadDetailOut | null,
+  viewingThreadId: null as string | null,
+  streamsByThread: {} as Record<string, ThreadStreamState>,
+  unattachableTurnIds: {} as Record<string, true>,
   cicConfirmations: {} as Record<string, CicConfirmation>,
   isLoadingThread: false,
   isCreatingThread: false,
-  isSendingTurn: false,
   threadError: null as string | null,
-  sendTurnError: null as string | null,
-  ...idleStreamingState,
+  ...idleFlatStreamState,
 }
 
-/** Chạy một luồng SSE của lượt hỏi: câu hỏi mới, hoặc chạy tiếp `resumedTurn`. */
+/** Chạy một luồng SSE của lượt hỏi: câu hỏi mới, chạy tiếp `resumedTurn`, hoặc nối lại `attachExistingTurn`. */
 async function runTurnStream(
   set: StoreApi<ConversationState>['setState'],
   get: StoreApi<ConversationState>['getState'],
@@ -163,77 +224,147 @@ async function runTurnStream(
   threadId: string,
   query: string,
   resumedTurn: TurnOut | null = null,
+  attachExistingTurn: TurnOut | null = null,
 ): Promise<TurnOut | null> {
-  const prevController = get().abortController
-  if (prevController) {
-    prevController.abort()
+  const prevStream = get().streamsByThread[threadId]
+  if (prevStream?.abortController) {
+    prevStream.abortController.abort()
   }
 
+  const hiddenTurn = resumedTurn ?? attachExistingTurn
   const controller = new AbortController()
-  set((state) => ({
-    // Chạy tiếp: ẩn lượt cũ trong lúc stream để câu hỏi không hiện hai lần
-    currentThread:
-      resumedTurn && state.currentThread?.thread_id === threadId
-        ? {
-            ...state.currentThread,
-            turns: state.currentThread.turns.filter(
-              (t) => t.turn_id !== resumedTurn.turn_id,
-            ),
-          }
-        : state.currentThread,
+  const initialStream: ThreadStreamState = {
+    workspaceId,
+    threadId,
     isSendingTurn: true,
     sendTurnError: null,
     pendingQuery: query,
-    activeTurnId: resumedTurn?.turn_id ?? null,
-    activeRunId: resumedTurn?.investigation_run_id ?? null,
-    activeIntent: resumedTurn ? 'INVESTIGATE' : null,
+    activeTurnId: hiddenTurn?.turn_id ?? null,
+    activeRunId: hiddenTurn?.investigation_run_id ?? null,
+    activeIntent: hiddenTurn?.investigation_run_id
+      ? 'INVESTIGATE'
+      : resumedTurn
+        ? 'INVESTIGATE'
+        : null,
     streamingPhase: 'receiving',
     activeStep: 0,
     activeToolName: null,
     stepsLog: [],
-    statusMessage: resumedTurn
-      ? 'Đang chạy tiếp lượt điều tra...'
-      : 'Đang tiếp nhận câu hỏi...',
+    statusMessage: attachExistingTurn
+      ? 'Đang nối lại luồng phản hồi trực tiếp...'
+      : resumedTurn
+        ? 'Đang chạy tiếp lượt điều tra...'
+        : 'Đang tiếp nhận câu hỏi...',
     streamingContent: '',
     abortController: controller,
-  }))
+  }
+
+  set((state) => {
+    const nextStreams = {
+      ...state.streamsByThread,
+      [threadId]: initialStream,
+    }
+    return {
+      // Ẩn bản ghi cũ / đang PROCESSING trong lúc stream để câu hỏi không hiện hai lần
+      currentThread:
+        hiddenTurn && state.currentThread?.thread_id === threadId
+          ? {
+              ...state.currentThread,
+              turns: state.currentThread.turns.filter(
+                (t) => t.turn_id !== hiddenTurn.turn_id,
+              ),
+            }
+          : state.currentThread,
+      streamsByThread: nextStreams,
+      ...(isViewedThread(state, threadId) ? toFlatStreamState(initialStream) : {}),
+    }
+  })
 
   let finalTurn: TurnOut | null = null
+  let receivedCanceledEvent = false
   let needsCicConfirmation = false
   let streamErrorMessage: string | null = null
+
+  const patchActiveStream = (
+    updater: (curr: ThreadStreamState) => Partial<ThreadStreamState>,
+  ) => {
+    set((state) => {
+      const curr = state.streamsByThread[threadId]
+      if (!curr || curr.abortController !== controller) {
+        return {}
+      }
+      const nextStream: ThreadStreamState = {
+        ...curr,
+        ...updater(curr),
+      }
+      return {
+        streamsByThread: {
+          ...state.streamsByThread,
+          [threadId]: nextStream,
+        },
+        ...(isViewedThread(state, threadId) ? toFlatStreamState(nextStream) : {}),
+      }
+    })
+  }
+
+  const clearActiveStream = (errorMsg: string | null = null) => {
+    set((state) => {
+      const curr = state.streamsByThread[threadId]
+      if (curr && curr.abortController !== controller) {
+        return {}
+      }
+      const nextStreams = { ...state.streamsByThread }
+      if (errorMsg) {
+        nextStreams[threadId] = {
+          workspaceId,
+          threadId,
+          ...idleFlatStreamState,
+          sendTurnError: errorMsg,
+        }
+      } else {
+        delete nextStreams[threadId]
+      }
+      return {
+        streamsByThread: nextStreams,
+        ...(isViewedThread(state, threadId)
+          ? toFlatStreamState(nextStreams[threadId])
+          : {}),
+      }
+    })
+  }
 
   const onEvent = (ev: TurnSseEvent) => {
     switch (ev.type) {
       case 'turn_started':
-        set({
+        patchActiveStream(() => ({
           activeTurnId: ev.turn_id,
-        })
+        }))
         break
 
       case 'status':
-        set({
+        patchActiveStream(() => ({
           streamingPhase:
             ev.phase === 'streaming_answer'
               ? 'streaming_answer'
               : 'intent_routing',
           statusMessage: ev.message,
-        })
+        }))
         break
 
       case 'intent_decided':
-        set({
+        patchActiveStream(() => ({
           activeIntent: ev.intent,
-        })
+        }))
         break
 
       case 'run_started':
-        set({
+        patchActiveStream(() => ({
           activeRunId: ev.run_id,
           streamingPhase: 'run_starting',
           statusMessage:
             ev.message ??
             'Đã khởi tạo phiên điều tra. Đang chuẩn bị ngữ cảnh...',
-        })
+        }))
         break
 
       case 'step': {
@@ -252,15 +383,15 @@ async function runTurnStream(
         const stepMessage =
           ev.message ??
           (ev.step === 0
-            ? 'Bước 0: Đang suy luận với mô hình AI...'
-            : `Bước ${ev.step}: Đang suy luận với mô hình AI...`)
+            ? 'Bước 1: Đang suy luận với mô hình AI...'
+            : `Bước ${ev.step + 1}: Đang suy luận với mô hình AI...`)
 
-        set((state) => ({
+        patchActiveStream((curr) => ({
           streamingPhase: nextPhase,
           activeStep: ev.step,
           activeToolName: ev.tool ?? null,
           statusMessage: stepMessage,
-          stepsLog: appendOrUpdateStepLog(state.stepsLog, {
+          stepsLog: appendOrUpdateStepLog(curr.stepsLog, {
             step: ev.step,
             phase: ev.phase ?? nextPhase,
             tool: ev.tool,
@@ -271,36 +402,41 @@ async function runTurnStream(
       }
 
       case 'token':
-        set((state) => ({
+        patchActiveStream((curr) => ({
           streamingPhase: 'streaming_answer',
           activeToolName: null,
           statusMessage: 'Đang xuất phản hồi từ mô hình...',
-          streamingContent: state.streamingContent + ev.delta,
+          streamingContent: curr.streamingContent + ev.delta,
         }))
         break
 
       case 'final': {
         finalTurn = ev.turn
-        if (needsCicConfirmation) {
-          const turnId = ev.turn.turn_id
-          set((state) => ({
-            cicConfirmations: {
-              ...state.cicConfirmations,
-              [turnId]: { workspaceId, threadId, query },
-            },
-          }))
-        }
         let updatedSummary: ThreadOut | null = null
 
         set((state) => {
+          const curr = state.streamsByThread[threadId]
+          if (curr && curr.abortController !== controller) {
+            return {}
+          }
+          const nextStreams = { ...state.streamsByThread }
+          delete nextStreams[threadId]
+
+          const nextConfirmations = needsCicConfirmation
+            ? {
+                ...state.cicConfirmations,
+                [ev.turn.turn_id]: { workspaceId, threadId, query },
+              }
+            : state.cicConfirmations
+
           if (
             !state.currentThread ||
             state.currentThread.thread_id !== threadId
           ) {
             return {
-              isSendingTurn: false,
-              sendTurnError: null,
-              ...idleStreamingState,
+              streamsByThread: nextStreams,
+              cicConfirmations: nextConfirmations,
+              ...(isViewedThread(state, threadId) ? idleFlatStreamState : {}),
             }
           }
 
@@ -313,25 +449,32 @@ async function runTurnStream(
 
           return {
             currentThread: updatedThread,
-            isSendingTurn: false,
-            sendTurnError: null,
-            ...idleStreamingState,
+            streamsByThread: nextStreams,
+            cicConfirmations: nextConfirmations,
+            ...(isViewedThread(state, threadId) ? idleFlatStreamState : {}),
           }
         })
 
+        const wsState = useWorkspaceStore.getState()
         if (updatedSummary) {
-          useWorkspaceStore
-            .getState()
-            .upsertWorkspaceThread(workspaceId, updatedSummary)
+          wsState.upsertWorkspaceThread(workspaceId, updatedSummary)
+        } else {
+          const existingWsThread = (wsState.threadsByWorkspace[workspaceId] ?? []).find(
+            (item) => item.thread_id === threadId,
+          )
+          if (existingWsThread) {
+            wsState.upsertWorkspaceThread(workspaceId, {
+              ...existingWsThread,
+              updated_at: ev.turn.created_at,
+            })
+          }
         }
         break
       }
 
       case 'canceled':
-        set({
-          isSendingTurn: false,
-          ...idleStreamingState,
-        })
+        receivedCanceledEvent = true
+        clearActiveStream(null)
         break
 
       case 'error':
@@ -342,7 +485,46 @@ async function runTurnStream(
   }
 
   try {
-    if (resumedTurn) {
+    if (attachExistingTurn) {
+      const { attached } = await conversationService.attachTurnStream(
+        workspaceId,
+        threadId,
+        attachExistingTurn.turn_id,
+        { onEvent },
+        controller.signal,
+      )
+      if (!attached) {
+        // Tiến trình hiện tại không còn giữ luồng trong RAM (vd. server vừa khởi động lại):
+        // trả lại lượt PROCESSING để cơ chế thăm dò định kỳ xử lý, không lặp lại gọi /stream.
+        set((state) => {
+          const curr = state.streamsByThread[threadId]
+          if (curr && curr.abortController !== controller) {
+            return {}
+          }
+          const nextStreams = { ...state.streamsByThread }
+          delete nextStreams[threadId]
+          return {
+            unattachableTurnIds: {
+              ...state.unattachableTurnIds,
+              [attachExistingTurn.turn_id]: true,
+            },
+            currentThread:
+              state.currentThread?.thread_id === threadId
+                ? {
+                    ...state.currentThread,
+                    turns: upsertTurnInList(
+                      state.currentThread.turns,
+                      attachExistingTurn,
+                    ),
+                  }
+                : state.currentThread,
+            streamsByThread: nextStreams,
+            ...(isViewedThread(state, threadId) ? idleFlatStreamState : {}),
+          }
+        })
+        return null
+      }
+    } else if (resumedTurn) {
       await conversationService.resumeTurn(
         workspaceId,
         threadId,
@@ -364,13 +546,20 @@ async function runTurnStream(
       throw new Error(streamErrorMessage)
     }
 
-    // Phòng trường hợp stream đóng nhưng chưa nhận được frame final và cũng không phải do hủy
-    if (!finalTurn && !controller.signal.aborted && get().isSendingTurn) {
+    // Đồng bộ lại thread từ DB nếu stream đóng bởi sự kiện canceled hoặc kết thúc mà chưa nhận frame final
+    const stillMarkedSending = Boolean(get().streamsByThread[threadId]?.isSendingTurn)
+    if (
+      !finalTurn &&
+      !controller.signal.aborted &&
+      (stillMarkedSending || receivedCanceledEvent)
+    ) {
       const refreshed = await conversationService.getThread(workspaceId, threadId)
-      set({
-        currentThread: refreshed,
-        isSendingTurn: false,
-        ...idleStreamingState,
+      clearActiveStream(null)
+      set((state) => {
+        if (!state.currentThread || state.currentThread.thread_id !== threadId) {
+          return {}
+        }
+        return { currentThread: refreshed }
       })
       useWorkspaceStore
         .getState()
@@ -380,33 +569,37 @@ async function runTurnStream(
 
     return finalTurn
   } catch (error) {
+    const currPhase = get().streamsByThread[threadId]?.streamingPhase
     const isAborted =
       controller.signal.aborted ||
       (error instanceof Error && error.name === 'AbortError') ||
-      get().streamingPhase === 'canceling'
+      currPhase === 'canceling'
 
     if (isAborted) {
       return null
     }
 
-    set((state) => ({
-      // Trả lại lượt cũ ngay, phòng khi không tải lại được thread
-      currentThread:
-        resumedTurn && state.currentThread?.thread_id === threadId
-          ? {
-              ...state.currentThread,
-              turns: upsertTurnInList(state.currentThread.turns, resumedTurn),
-            }
-          : state.currentThread,
-      isSendingTurn: false,
-      ...idleStreamingState,
-      sendTurnError: getErrorMessage(
-        error,
-        resumedTurn
+    const errMsg = getErrorMessage(
+      error,
+      attachExistingTurn
+        ? 'Không thể đồng bộ luồng phản hồi đang chạy.'
+        : resumedTurn
           ? 'Không thể chạy tiếp. Vui lòng thử lại.'
           : 'Không thể gửi câu hỏi. Vui lòng thử lại.',
-      ),
-    }))
+    )
+
+    if (hiddenTurn) {
+      set((state) => ({
+        currentThread:
+          state.currentThread?.thread_id === threadId
+            ? {
+                ...state.currentThread,
+                turns: upsertTurnInList(state.currentThread.turns, hiddenTurn),
+              }
+            : state.currentThread,
+      }))
+    }
+    clearActiveStream(errMsg)
 
     // Đồng bộ lại danh sách turns nếu Backend đã ghi nhận bản ghi FAILED
     void conversationService
@@ -416,7 +609,7 @@ async function runTurnStream(
           if (
             !state.currentThread ||
             state.currentThread.thread_id !== threadId ||
-            state.isSendingTurn
+            state.streamsByThread[threadId]?.isSendingTurn
           ) {
             return {}
           }
@@ -438,35 +631,66 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
       existing !== null &&
       existing.workspace_id === workspaceId &&
       existing.thread_id === threadId
+    const existingStream = get().streamsByThread[threadId]
 
-    // Nếu vừa tạo thread mới và đang stream lượt hỏi đáp đầu tiên cho chính thread này,
+    // Nếu đang ở sẵn thread này và luồng SSE của nó vẫn đang chạy trực tiếp,
     // giữ nguyên state hiện tại để không làm gián đoạn tiến trình SSE trên giao diện.
-    if (isSameHydratedThread && get().isSendingTurn) {
+    if (isSameHydratedThread && existingStream?.isSendingTurn) {
+      set({
+        viewingThreadId: threadId,
+        ...toFlatStreamState(existingStream),
+      })
       return existing
     }
 
-    if (!isSameHydratedThread) {
-      get().abortController?.abort()
-    }
-
     set({
+      viewingThreadId: threadId,
       currentThread: isSameHydratedThread ? existing : null,
       isLoadingThread: !isSameHydratedThread,
       threadError: null,
-      sendTurnError: null,
-      ...(isSameHydratedThread
-        ? {}
-        : {
-            isSendingTurn: false,
-            ...idleStreamingState,
-          }),
+      ...toFlatStreamState(existingStream),
     })
 
     try {
       const threadDetail = await conversationService.getThread(workspaceId, threadId)
-      const activeId = get().activeTurnId
-      const pendingQ = get().pendingQuery
-      const isStillStreaming = get().isSendingTurn
+      const streamNow = get().streamsByThread[threadId]
+      const activeId = streamNow?.activeTurnId ?? null
+      const pendingQ = streamNow?.pendingQuery ?? null
+      const isStillStreaming = Boolean(streamNow?.isSendingTurn)
+
+      if (!isStillStreaming) {
+        const lastTurn = threadDetail.turns[threadDetail.turns.length - 1]
+        const canReattach =
+          lastTurn !== undefined &&
+          (lastTurn.status === 'PROCESSING' || lastTurn.status === 'RECEIVED') &&
+          !get().unattachableTurnIds[lastTurn.turn_id]
+
+        if (canReattach) {
+          const withoutPending: ThreadDetailOut = {
+            ...threadDetail,
+            turns: threadDetail.turns.slice(0, -1),
+          }
+          if (get().viewingThreadId === threadId) {
+            set({
+              currentThread: withoutPending,
+              isLoadingThread: false,
+              threadError: null,
+            })
+          }
+          void runTurnStream(
+            set,
+            get,
+            workspaceId,
+            threadId,
+            lastTurn.user_query,
+            null,
+            lastTurn,
+          ).catch(() => {
+            // Đã xử lý fallback và thông báo lỗi bên trong runTurnStream
+          })
+          return get().currentThread ?? withoutPending
+        }
+      }
 
       const sanitizedTurns = isStillStreaming
         ? threadDetail.turns.filter((t) => {
@@ -474,7 +698,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
             if (
               !activeId &&
               pendingQ &&
-              t.status === 'PROCESSING' &&
+              (t.status === 'PROCESSING' || t.status === 'RECEIVED') &&
               t.user_query === pendingQ
             ) {
               return false
@@ -488,18 +712,23 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
         turns: sanitizedTurns,
       }
 
-      set({
-        currentThread: mergedDetail,
-        isLoadingThread: false,
-        threadError: null,
-      })
+      if (get().viewingThreadId === threadId) {
+        set({
+          currentThread: mergedDetail,
+          isLoadingThread: false,
+          threadError: null,
+          ...toFlatStreamState(get().streamsByThread[threadId]),
+        })
+      }
       return mergedDetail
     } catch (error) {
       const message = getErrorMessage(error, 'Không thể tải nội dung cuộc trò chuyện')
-      set({
-        isLoadingThread: false,
-        threadError: isSameHydratedThread ? null : message,
-      })
+      if (get().viewingThreadId === threadId) {
+        set({
+          isLoadingThread: false,
+          threadError: isSameHydratedThread ? null : message,
+        })
+      }
       throw error
     }
   },
@@ -536,40 +765,58 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
   },
 
   async resumeTurn(workspaceId: string, threadId: string, turnId: string) {
-    const { currentThread, isSendingTurn } = get()
+    const { currentThread, streamsByThread } = get()
     const turn = currentThread?.turns.find((t) => t.turn_id === turnId)
-    if (isSendingTurn || !turn) return null
+    if (streamsByThread[threadId]?.isSendingTurn || !turn) return null
     return runTurnStream(set, get, workspaceId, threadId, turn.user_query, turn)
   },
 
-  async cancelActiveTurn(workspaceId: string, threadId: string) {
-    const { abortController, activeTurnId, isSendingTurn } = get()
-    if (!isSendingTurn && !abortController) {
+  async cancelActiveTurn(
+    workspaceId: string,
+    threadId: string,
+    turnIdOverride?: string,
+  ) {
+    const stream = get().streamsByThread[threadId]
+    const targetTurnId = turnIdOverride ?? stream?.activeTurnId ?? null
+    if (!stream?.isSendingTurn && !stream?.abortController && !targetTurnId) {
       return null
     }
 
-    set({
-      streamingPhase: 'canceling',
-      statusMessage: 'Đang dừng phản hồi...',
-    })
+    if (stream) {
+      const cancelingStream: ThreadStreamState = {
+        ...stream,
+        streamingPhase: 'canceling',
+        statusMessage: 'Đang dừng phản hồi...',
+      }
+      set((state) => ({
+        streamsByThread: {
+          ...state.streamsByThread,
+          [threadId]: cancelingStream,
+        },
+        ...(isViewedThread(state, threadId)
+          ? toFlatStreamState(cancelingStream)
+          : {}),
+      }))
+      stream.abortController?.abort()
+    }
 
-    abortController?.abort()
-
-    if (activeTurnId) {
+    if (targetTurnId) {
       try {
         const canceledTurn = await conversationService.cancelTurn(
           workspaceId,
           threadId,
-          activeTurnId,
+          targetTurnId,
         )
 
         let updatedSummary: ThreadOut | null = null
         set((state) => {
+          const nextStreams = { ...state.streamsByThread }
+          delete nextStreams[threadId]
+
           if (!state.currentThread || state.currentThread.thread_id !== threadId) {
             return {
-              isSendingTurn: false,
-              sendTurnError: null,
-              ...idleStreamingState,
+              streamsByThread: nextStreams,
+              ...(isViewedThread(state, threadId) ? idleFlatStreamState : {}),
             }
           }
 
@@ -582,9 +829,8 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
 
           return {
             currentThread: updatedThread,
-            isSendingTurn: false,
-            sendTurnError: null,
-            ...idleStreamingState,
+            streamsByThread: nextStreams,
+            ...(isViewedThread(state, threadId) ? idleFlatStreamState : {}),
           }
         })
 
@@ -600,10 +846,13 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
       }
     }
 
-    set({
-      isSendingTurn: false,
-      sendTurnError: null,
-      ...idleStreamingState,
+    set((state) => {
+      const nextStreams = { ...state.streamsByThread }
+      delete nextStreams[threadId]
+      return {
+        streamsByThread: nextStreams,
+        ...(isViewedThread(state, threadId) ? idleFlatStreamState : {}),
+      }
     })
 
     try {
@@ -634,6 +883,7 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
       })
 
       set({
+        viewingThreadId: threadDetail.thread_id,
         currentThread: threadDetail,
         isCreatingThread: false,
         isLoadingThread: false,
@@ -669,7 +919,23 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
   },
 
   clearSendTurnError() {
-    set({ sendTurnError: null })
+    set((state) => {
+      const targetId = state.viewingThreadId ?? state.currentThread?.thread_id ?? null
+      if (!targetId || !state.streamsByThread[targetId]) {
+        return { sendTurnError: null }
+      }
+      const curr = state.streamsByThread[targetId]
+      const nextStreams = { ...state.streamsByThread }
+      if (curr.isSendingTurn) {
+        nextStreams[targetId] = { ...curr, sendTurnError: null }
+      } else {
+        delete nextStreams[targetId]
+      }
+      return {
+        streamsByThread: nextStreams,
+        sendTurnError: null,
+      }
+    })
   },
 
   async saveTurnBookmark(
@@ -833,10 +1099,19 @@ export const useConversationStore = create<ConversationState>((set, get) => ({
     })
   },
 
+  leaveCurrentThread() {
+    set({
+      currentThread: null,
+      viewingThreadId: null,
+      isLoadingThread: false,
+      threadError: null,
+      ...idleFlatStreamState,
+    })
+  },
+
   resetCurrentThread() {
-    const prevController = get().abortController
-    if (prevController) {
-      prevController.abort()
+    for (const stream of Object.values(get().streamsByThread)) {
+      stream.abortController?.abort()
     }
     set({ ...initialState })
   },

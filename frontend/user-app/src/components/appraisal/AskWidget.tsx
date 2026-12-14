@@ -32,25 +32,32 @@ export function AskWidget({ workspaceId, context, onClose, onSelectCitation }: A
   const [isCreating, setIsCreating] = useState(false)
   // Đánh dấu khi chuyên viên chuyển sang màn hội thoại đầy đủ: không hủy lượt đang chạy
   const handoffRef = useRef(false)
+  const ownThreadIdRef = useRef<string | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
 
   const user = useAuthStore((state) => state.user)
   const currentThread = useConversationStore((s) => s.currentThread)
-  const isSendingTurn = useConversationStore((s) => s.isSendingTurn)
-  const sendTurnError = useConversationStore((s) => s.sendTurnError)
-  const pendingQuery = useConversationStore((s) => s.pendingQuery)
-  const streamingPhase = useConversationStore((s) => s.streamingPhase)
-  const statusMessage = useConversationStore((s) => s.statusMessage)
-  const streamingContent = useConversationStore((s) => s.streamingContent)
-  const activeIntent = useConversationStore((s) => s.activeIntent)
-  const activeRunId = useConversationStore((s) => s.activeRunId)
-  const activeStep = useConversationStore((s) => s.activeStep)
-  const activeToolName = useConversationStore((s) => s.activeToolName)
-  const stepsLog = useConversationStore((s) => s.stepsLog)
+  const ownStream = useConversationStore((s) =>
+    threadId ? s.streamsByThread[threadId] : undefined,
+  )
+  const isSendingTurn = ownStream?.isSendingTurn ?? false
+  const sendTurnError = ownStream?.sendTurnError ?? null
+  const pendingQuery = ownStream?.pendingQuery ?? null
+  const streamingPhase = ownStream?.streamingPhase ?? 'idle'
+  const statusMessage = ownStream?.statusMessage ?? null
+  const streamingContent = ownStream?.streamingContent ?? ''
+  const activeIntent = ownStream?.activeIntent ?? null
+  const activeRunId = ownStream?.activeRunId ?? null
+  const activeToolName = ownStream?.activeToolName ?? null
+  const stepsLog = ownStream?.stepsLog ?? []
 
   const ownThread = currentThread && currentThread.thread_id === threadId ? currentThread : null
   const turns = ownThread?.turns ?? []
   const busy = isCreating || isSendingTurn
+
+  useEffect(() => {
+    ownThreadIdRef.current = threadId
+  }, [threadId])
 
   useEffect(() => {
     // Chờ một nhịp để nút "Hỏi về đoạn này" gỡ xong rồi mới nhận tiêu điểm
@@ -58,14 +65,15 @@ export function AskWidget({ workspaceId, context, onClose, onSelectCitation }: A
     return () => window.clearTimeout(timer)
   }, [])
 
-  // Đóng/rời trang giữa chừng: hủy lượt đang chạy bằng cơ chế cancel hiện có để không treo turn
+  // Đóng khung hỏi nhanh giữa chừng: chỉ hủy lượt thuộc chính thread của AskWidget (không đụng thread khác đang chạy ngầm)
   useEffect(() => {
     return () => {
       if (handoffRef.current) return
+      const targetThreadId = ownThreadIdRef.current
+      if (!targetThreadId) return
       const state = useConversationStore.getState()
-      const thread = state.currentThread
-      if (state.isSendingTurn && thread && thread.workspace_id === workspaceId) {
-        void state.cancelActiveTurn(workspaceId, thread.thread_id)
+      if (state.streamsByThread[targetThreadId]?.isSendingTurn) {
+        void state.cancelActiveTurn(workspaceId, targetThreadId)
       }
     }
   }, [workspaceId])
@@ -210,7 +218,6 @@ export function AskWidget({ workspaceId, context, onClose, onSelectCitation }: A
             streamingContent={streamingContent}
             activeIntent={activeIntent}
             activeRunId={activeRunId}
-            activeStep={activeStep}
             activeToolName={activeToolName}
             stepsLog={stepsLog}
             onCancelTurn={handleCancel}

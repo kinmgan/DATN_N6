@@ -34,50 +34,45 @@ function parseSseBlock(block: string): TurnSseEvent | null {
   }
 }
 
-/** POST một endpoint SSE của lượt hỏi và phát từng sự kiện. */
-async function postTurnStream(
-  path: string,
-  payload: TurnCreate | undefined,
-  callbacks: { onEvent: (ev: TurnSseEvent) => void },
-  signal?: AbortSignal,
-): Promise<void> {
+function buildSseHeaders(withJsonBody: boolean): Record<string, string> {
   const token = localStorage.getItem(ACCESS_TOKEN_KEY)
   const headers: Record<string, string> = {
     Accept: 'text/event-stream',
-    'Content-Type': 'application/json',
+  }
+  if (withJsonBody) {
+    headers['Content-Type'] = 'application/json'
   }
   if (token) {
     headers.Authorization = `Bearer ${token}`
   }
+  return headers
+}
 
-  const response = await fetch(path, {
-    method: 'POST',
-    headers,
-    body: payload === undefined ? undefined : JSON.stringify(payload),
-    signal,
-  })
-
-  if (!response.ok) {
-    if (response.status === 401) {
-      localStorage.removeItem(ACCESS_TOKEN_KEY)
-    }
-    let errorMessage = `Không thể kết nối luồng phản hồi (HTTP ${response.status})`
-    try {
-      const errorBody = (await response.json()) as {
-        error?: { message?: string }
-        detail?: string
-      }
-      if (errorBody?.error?.message) {
-        errorMessage = errorBody.error.message
-      } else if (typeof errorBody?.detail === 'string') {
-        errorMessage = errorBody.detail
-      }
-    } catch {
-      // Giữ nguyên thông báo mặc định nếu response không phải JSON
-    }
-    throw new Error(errorMessage)
+async function throwSseHttpError(response: Response): Promise<never> {
+  if (response.status === 401) {
+    localStorage.removeItem(ACCESS_TOKEN_KEY)
   }
+  let errorMessage = `Không thể kết nối luồng phản hồi (HTTP ${response.status})`
+  try {
+    const errorBody = (await response.json()) as {
+      error?: { message?: string }
+      detail?: string
+    }
+    if (errorBody?.error?.message) {
+      errorMessage = errorBody.error.message
+    } else if (typeof errorBody?.detail === 'string') {
+      errorMessage = errorBody.detail
+    }
+  } catch {
+    // Giữ nguyên thông báo mặc định nếu response không phải JSON
+  }
+  throw new Error(errorMessage)
+}
 
+async function consumeSseResponse(
+  response: Response,
+  callbacks: { onEvent: (ev: TurnSseEvent) => void },
+): Promise<void> {
   if (!response.body) {
     throw new Error('Trình duyệt không hỗ trợ luồng dữ liệu (ReadableStream)')
   }
@@ -113,6 +108,51 @@ async function postTurnStream(
   } finally {
     reader.releaseLock()
   }
+}
+
+/** POST một endpoint SSE của lượt hỏi và phát từng sự kiện. */
+async function postTurnStream(
+  path: string,
+  payload: TurnCreate | undefined,
+  callbacks: { onEvent: (ev: TurnSseEvent) => void },
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: buildSseHeaders(payload !== undefined),
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+    signal,
+  })
+
+  if (!response.ok) {
+    await throwSseHttpError(response)
+  }
+
+  await consumeSseResponse(response, callbacks)
+}
+
+/** GET nối lại vào luồng SSE của một lượt đang chạy nền (204 nếu tiến trình không còn giữ luồng trong RAM). */
+async function getTurnStream(
+  path: string,
+  callbacks: { onEvent: (ev: TurnSseEvent) => void },
+  signal?: AbortSignal,
+): Promise<{ attached: boolean }> {
+  const response = await fetch(path, {
+    method: 'GET',
+    headers: buildSseHeaders(false),
+    signal,
+  })
+
+  if (response.status === 204) {
+    return { attached: false }
+  }
+
+  if (!response.ok) {
+    await throwSseHttpError(response)
+  }
+
+  await consumeSseResponse(response, callbacks)
+  return { attached: true }
 }
 
 export const conversationService = {
@@ -186,6 +226,20 @@ export const conversationService = {
     await postTurnStream(
       `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/resume/stream`,
       undefined,
+      callbacks,
+      signal,
+    )
+  },
+
+  async attachTurnStream(
+    workspaceId: string,
+    threadId: string,
+    turnId: string,
+    callbacks: { onEvent: (ev: TurnSseEvent) => void },
+    signal?: AbortSignal,
+  ): Promise<{ attached: boolean }> {
+    return getTurnStream(
+      `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(threadId)}/turns/${encodeURIComponent(turnId)}/stream`,
       callbacks,
       signal,
     )

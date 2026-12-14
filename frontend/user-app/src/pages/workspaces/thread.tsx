@@ -46,7 +46,6 @@ export default function ThreadDetailPage() {
     streamingContent,
     activeIntent,
     activeRunId,
-    activeStep,
     activeToolName,
     stepsLog,
     loadThread,
@@ -59,7 +58,7 @@ export default function ThreadDetailPage() {
     submitTurnFeedback,
     removeTurnFeedback,
     clearSendTurnError,
-    resetCurrentThread,
+    leaveCurrentThread,
   } = useConversationStore()
 
   const [bookmarkModalTarget, setBookmarkModalTarget] =
@@ -151,20 +150,19 @@ export default function ThreadDetailPage() {
 
   const isMountedRef = useRef(false)
 
-  // Dọn dẹp trạng thái Thread hiện tại khi thực sự rời khỏi màn hình hội thoại
-  // (Tránh việc React StrictMode chạy mount -> cleanup -> remount làm abort luồng SSE vừa tạo).
-  // Abort ở đây chỉ đóng kết nối SSE; backend vẫn chạy tiếp lượt AI ở task nền.
+  // Dọn view Thread hiện tại khi rời khỏi màn hình hội thoại, KHÔNG hủy các kết nối SSE đang chạy ngầm
+  // (Tránh việc React StrictMode chạy mount -> cleanup -> remount, đồng thời giữ luồng SSE sống khi đổi trang).
   useEffect(() => {
     isMountedRef.current = true
     return () => {
       isMountedRef.current = false
       queueMicrotask(() => {
         if (!isMountedRef.current) {
-          resetCurrentThread()
+          leaveCurrentThread()
         }
       })
     }
-  }, [resetCurrentThread])
+  }, [leaveCurrentThread])
 
   if (!workspaceId || !threadId) {
     return null
@@ -203,7 +201,15 @@ export default function ThreadDetailPage() {
 
   function handleCancelTurn() {
     if (!workspaceId || !threadId) return
-    void cancelActiveTurn(workspaceId, threadId)
+    const fallbackProcessingTurn = activeThread?.turns.find(
+      (turn) => turn.status === 'PROCESSING' || turn.status === 'RECEIVED',
+    )
+    void cancelActiveTurn(workspaceId, threadId, fallbackProcessingTurn?.turn_id)
+  }
+
+  function handleCancelTurnById(turn: TurnOut) {
+    if (!workspaceId || !threadId) return
+    void cancelActiveTurn(workspaceId, threadId, turn.turn_id)
   }
 
   function handleResumeTurn(turn: TurnOut) {
@@ -377,10 +383,10 @@ export default function ThreadDetailPage() {
               streamingContent={streamingContent}
               activeIntent={activeIntent}
               activeRunId={activeRunId}
-              activeStep={activeStep}
               activeToolName={activeToolName}
               stepsLog={stepsLog}
               onCancelTurn={handleCancelTurn}
+              onCancelProcessingTurn={handleCancelTurnById}
               onResumeTurn={handleResumeTurn}
               onOpenBookmarkModal={handleOpenBookmarkModal}
               onToggleThumbsUp={handleToggleThumbsUp}
@@ -424,7 +430,7 @@ export default function ThreadDetailPage() {
             placeholder="Nhập câu hỏi thẩm định tiếp theo..."
             autoFocus
             focusTrigger={threadId}
-            isSubmitting={isSendingTurn}
+            isSubmitting={isSendingTurn || hasProcessingTurn}
             statusText={statusMessage}
             disabled={Boolean(threadError && !activeThread)}
             onSubmit={handleSendTurn}
