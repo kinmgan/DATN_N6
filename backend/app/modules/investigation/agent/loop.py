@@ -108,10 +108,10 @@ _TOOL_DISPLAY_MESSAGES: dict[str, str] = {
 
 
 def _build_thinking_step_message(step: int) -> str:
-    """Tạo thông điệp hiển thị trên UI cho từng bước suy luận của Agent."""
+    """Tạo thông điệp hiển thị trên UI cho từng bước suy luận; `step` đếm từ 0, người dùng thấy từ 1."""
     if step == 0:
-        return "Bước 0: Đang suy luận và phân tích yêu cầu với mô hình AI..."
-    return f"Bước {step}: Đang đối chiếu dữ liệu và suy luận bước tiếp theo..."
+        return "Bước 1: Đang suy luận và phân tích yêu cầu với mô hình AI..."
+    return f"Bước {step + 1}: Đang đối chiếu dữ liệu và suy luận bước tiếp theo..."
 
 
 def _build_tool_execution_message(tool_name: str, arguments: dict[str, Any] | None = None) -> str:
@@ -1053,7 +1053,7 @@ class AgentLoop:
             "type": "step",
             "step": 0,
             "phase": "thinking_step_0",
-            "message": "Bước 0: Đang suy luận và phân tích yêu cầu với mô hình AI...",
+            "message": "Bước 1: Đang suy luận và phân tích yêu cầu với mô hình AI...",
         }
 
         collected_chunks: list[str] = []

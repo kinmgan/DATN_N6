@@ -159,7 +159,7 @@ async def test_agent_loop_step0_stream_and_limits():
         "type": "step",
         "step": 0,
         "phase": "thinking_step_0",
-        "message": "Bước 0: Đang suy luận và phân tích yêu cầu với mô hình AI...",
+        "message": "Bước 1: Đang suy luận và phân tích yêu cầu với mô hình AI...",
     }
     token_events = [e for e in events if e["type"] == "token"]
     assert [e["delta"] for e in token_events] == chunks
