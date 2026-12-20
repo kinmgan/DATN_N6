@@ -213,30 +213,16 @@ async def run_single_question(
     return trace
 
 
-async def run_evaluation_suite(
+async def build_manifest(
     dataset: GoldenDataset,
     settings: EvalSettings,
+    questions: list[GoldenQuestion],
     *,
-    repeats: int = 3,
-    question_ids: list[str] | None = None,
-    run_tag: str | None = None,
+    tag: str,
+    repeats: int,
     note: str | None = None,
-    skip_db: bool = False,
-) -> Path:
-    """Execute selected questions × repeats and write `traces.jsonl` + `manifest.json`."""
-    questions = dataset.questions
-    if question_ids:
-        wanted = set(question_ids)
-        questions = [q for q in questions if q.id in wanted]
-        if not questions:
-            raise ValueError(f"No questions matched IDs: {sorted(wanted)}")
-
-    tag = run_tag or datetime.now(UTC).strftime("run_%Y%m%d_%H%M%S")
-    out_dir = settings.runs_dir / tag
-    out_dir.mkdir(parents=True, exist_ok=True)
-    traces_path = out_dir / "traces.jsonl"
-    manifest_path = out_dir / "manifest.json"
-
+) -> dict[str, Any]:
+    """Configuration snapshot shared by the agent run and the baselines (so `compare` reads both alike)."""
     manifest: dict[str, Any] = {
         "run_tag": tag,
         "note": note or "",
@@ -271,6 +257,34 @@ async def run_evaluation_suite(
             manifest["pricing"] = await fetch_openrouter_pricing(pc, settings.llm_base_url, [settings.llm_model])
     except Exception as exc:
         manifest["pricing"] = {"error": f"{type(exc).__name__}: {exc}", "models": {}}
+    return manifest
+
+
+async def run_evaluation_suite(
+    dataset: GoldenDataset,
+    settings: EvalSettings,
+    *,
+    repeats: int = 3,
+    question_ids: list[str] | None = None,
+    run_tag: str | None = None,
+    note: str | None = None,
+    skip_db: bool = False,
+) -> Path:
+    """Execute selected questions × repeats and write `traces.jsonl` + `manifest.json`."""
+    questions = dataset.questions
+    if question_ids:
+        wanted = set(question_ids)
+        questions = [q for q in questions if q.id in wanted]
+        if not questions:
+            raise ValueError(f"No questions matched IDs: {sorted(wanted)}")
+
+    tag = run_tag or datetime.now(UTC).strftime("run_%Y%m%d_%H%M%S")
+    out_dir = settings.runs_dir / tag
+    out_dir.mkdir(parents=True, exist_ok=True)
+    traces_path = out_dir / "traces.jsonl"
+    manifest_path = out_dir / "manifest.json"
+
+    manifest = await build_manifest(dataset, settings, questions, tag=tag, repeats=repeats, note=note)
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
     db_conn: asyncpg.Connection | None = None

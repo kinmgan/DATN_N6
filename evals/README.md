@@ -13,6 +13,7 @@ evals/
 ├── validate.py          # Kiểm tra golden_set.json (schema, ID, tool, biểu thức Decimal, DB)
 ├── collect.py           # Thu thập SSE, PostgreSQL, Langfuse REST API, MinIO OCR
 ├── runner.py            # Giai đoạn 1: gọi API thật qua JWT, lặp N lượt, ghi traces.jsonl
+├── baseline_rag.py      # Baseline RAG một vòng để so với agent (run-baseline), trace cùng định dạng
 ├── metrics_code.py      # Giai đoạn 2: CHK-01..03, Hit@8/MRR, Intent, Tool, Calc, Citation, Perf
 ├── judge.py             # Giai đoạn 3: LLM-as-Judge (J1..J7), 2 judge, SHA-256 cache, sanity test
 ├── aggregate.py         # Giai đoạn 4: Bảng 2, 3, 3b, 4 (.md + .csv), metrics_summary.json, runs_registry.csv
@@ -46,6 +47,10 @@ $PY = ".\backend\.venv\Scripts\python.exe"
 
 # 2b. Chạy đầy đủ 30 câu × 3 lượt = 90 lượt (kèm ghi chú cấu hình vào manifest.json)
 & $PY -m evals run --golden evals/golden/golden_set.json --repeats 3 --tag qwen3_32b_think --note "Qwen3-32B thinking=ON"
+
+# 2c. Baseline RAG một vòng (EVAL-06): cùng bộ tìm kiếm với agent, không vòng lặp, không calculate; đọc thẳng DB nên không cần API
+# LLM_MAX_TOKENS phải bằng giá trị của run agent đem so (gemma4_v3: 4096)
+$env:LLM_MAX_TOKENS = "4096"; & $PY -m evals run-baseline --tag gemma4_rag1
 
 # 3. Chấm các chỉ số tất định bằng Code (miễn phí, tái lập 100%)
 & $PY -m evals score-code --golden evals/golden/golden_set.json --traces evals/runs/qwen3_32b_think/traces.jsonl

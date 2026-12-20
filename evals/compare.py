@@ -116,6 +116,18 @@ BINARY_METRICS: list[tuple[str, str]] = [
 ]
 
 
+# A baseline without an agent loop has no intent gate, no tool choice and no `calculate`: those metrics are
+# meaningless for it (they would read 0%), so they are blanked instead of compared.
+AGENT_ONLY_METRICS = frozenset(
+    {"intent_acc", "tool_acc", "routing_acc", "calc_acc", "tool_calc_acc", "avg_steps", "cache_hit_step2_plus"}
+)
+
+
+def system_name(summary: dict[str, Any]) -> str:
+    """`agent` (default) or the baseline name written by `run-baseline` into the manifest."""
+    return str((summary.get("manifest") or {}).get("system") or "agent")
+
+
 def _pq_answer_pass(q: dict[str, Any]) -> float | None:
     if q.get("answer_pass") is not None:
         return float(q["answer_pass"])
@@ -250,6 +262,7 @@ def compare_runs(summaries: list[dict[str, Any]], output_dir: Path) -> dict[str,
     # --- 1. Configuration comparison table ---
     cfg_rows: list[list[Any]] = []
     cfg_specs = [
+        ("Hệ thống", lambda m: m.get("system") or "agent"),
         ("Agent Model", lambda m: (m.get("model_config") or {}).get("llm_model") or m.get("agent_model", "N/A")),
         ("Enable Thinking", lambda m: (m.get("model_config") or {}).get("llm_enable_thinking", "N/A")),
         ("Temperature", lambda m: (m.get("model_config") or {}).get("llm_temperature", "N/A")),
@@ -275,15 +288,17 @@ def compare_runs(summaries: list[dict[str, Any]], output_dir: Path) -> dict[str,
         cfg_rows.append([label] + [extractor(s.get("manifest") or {}) for s in summaries])
 
     # --- 2. Overall metrics comparison table (with delta vs baseline = summaries[0]) ---
-    base_ov = summaries[0].get("overall") or {}
     metric_md_rows: list[list[Any]] = []
     metric_csv_rows: list[list[Any]] = []
     for key, label, kind in OVERALL_METRIC_SPECS:
         md_row: list[Any] = [label]
         csv_row: list[Any] = [key, label]
-        base_val = base_ov.get(key)
-        for idx, s in enumerate(summaries):
-            val = (s.get("overall") or {}).get(key)
+        values = [
+            None if key in AGENT_ONLY_METRICS and system_name(s) != "agent" else (s.get("overall") or {}).get(key)
+            for s in summaries
+        ]
+        base_val = values[0]
+        for idx, val in enumerate(values):
             formatted = _fmt_val(val, kind)
             if idx > 0:
                 formatted += _fmt_delta(val, base_val, kind)
@@ -327,7 +342,10 @@ def compare_runs(summaries: list[dict[str, Any]], output_dir: Path) -> dict[str,
                     f"{st['sign_p']:.3f}",
                 ]
             )
+            agents_only = system_name(summaries[0]) == system_name(s) == "agent"
             for key, mlabel in BINARY_METRICS:
+                if key in AGENT_ONLY_METRICS and not agents_only:
+                    continue
                 mc = mcnemar_by_set(base_pq, pq, grps, key)
                 if mc is None:
                     continue

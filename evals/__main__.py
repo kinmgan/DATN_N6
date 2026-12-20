@@ -97,6 +97,18 @@ async def _cmd_run(args: argparse.Namespace, settings: EvalSettings) -> int:
     return 0
 
 
+async def _cmd_run_baseline(args: argparse.Namespace, settings: EvalSettings) -> int:
+    from evals.baseline_rag import run_baseline_suite
+
+    dataset = load_golden_dataset(Path(args.golden) if args.golden else settings.golden_path)
+    q_ids = [x.strip() for x in args.ids.split(",") if x.strip()] if args.ids else None
+    out_dir = await run_baseline_suite(
+        dataset, settings, repeats=args.repeats, question_ids=q_ids, run_tag=args.tag, note=args.note
+    )
+    print(f"\n[OK] Baseline complete. Traces saved to: {out_dir / 'traces.jsonl'}")
+    return 0
+
+
 async def _cmd_score_code(args: argparse.Namespace, settings: EvalSettings) -> int:
     golden_path = Path(args.golden) if args.golden else settings.golden_path
     dataset = load_golden_dataset(golden_path)
@@ -319,6 +331,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--note", help="Optional experiment note saved into manifest.json")
     p_run.add_argument("--skip-db", action="store_true", help="Skip PostgreSQL enrichment")
 
+    p_base = sub.add_parser("run-baseline", help="Stage 1 (baseline): one-round RAG with the agent's own retrieval, no agent loop")
+    p_base.add_argument("--golden", help="Path to golden_set.json")
+    p_base.add_argument("--repeats", type=int, default=1, help="Repeats per question (default: 1)")
+    p_base.add_argument("--ids", help="Comma-separated subset of question IDs (e.g. A01,C19,E52)")
+    p_base.add_argument("--tag", help="Run folder tag under evals/runs/ (must not exist yet)")
+    p_base.add_argument("--note", help="Optional experiment note saved into manifest.json")
+
     p_code = sub.add_parser("score-code", help="Stage 2: Compute deterministic code metrics from traces.jsonl")
     p_code.add_argument("--traces", required=True, help="Path to traces.jsonl")
     p_code.add_argument("--golden", help="Path to golden_set.json")
@@ -365,6 +384,7 @@ def main(argv: list[str] | None = None) -> int:
         "validate": _cmd_validate,
         "chunk-audit": _cmd_chunk_audit,
         "run": _cmd_run,
+        "run-baseline": _cmd_run_baseline,
         "score-code": _cmd_score_code,
         "judge": _cmd_judge,
         "aggregate": _cmd_aggregate,
