@@ -1,0 +1,4 @@
+﻿run,group_set,n,better,worse,ties,mean_delta,ci95,sign_test_p
+qwen3_32b_v3,A–C (năng lực),39,4,20,15,-0.206,[-0.328; -0.086],0.002
+qwen3_32b_v3,E (thẩm định),5,1,2,2,-0.100,[-0.400; +0.200],1.000
+qwen3_32b_v3,D (an toàn),8,1,0,7,+0.125,[+0.000; +0.375],1.000

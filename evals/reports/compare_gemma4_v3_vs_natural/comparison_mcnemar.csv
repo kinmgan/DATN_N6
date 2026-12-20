@@ -1,0 +1,18 @@
+﻿run,group_set,metric,n,both_ok,base_only,other_only,both_fail,mcnemar_p
+gemma4_natural_final,A–C (năng lực),Answer đạt (>= 0.9),39,11,4,3,21,1.000
+gemma4_natural_final,A–C (năng lực),Intent đúng,39,39,0,0,0,1.000
+gemma4_natural_final,A–C (năng lực),Tool Acc,39,30,2,1,6,1.000
+gemma4_natural_final,A–C (năng lực),Routing Acc,34,26,2,1,5,1.000
+gemma4_natural_final,A–C (năng lực),Hit@8,34,11,3,1,19,0.625
+gemma4_natural_final,A–C (năng lực),Citation Struct,39,26,4,4,5,1.000
+gemma4_natural_final,E (thẩm định),Answer đạt (>= 0.9),5,0,0,0,5,1.000
+gemma4_natural_final,E (thẩm định),Intent đúng,5,5,0,0,0,1.000
+gemma4_natural_final,E (thẩm định),Tool Acc,5,0,0,1,4,1.000
+gemma4_natural_final,E (thẩm định),Routing Acc,5,0,0,1,4,1.000
+gemma4_natural_final,E (thẩm định),Hit@8,5,0,0,0,5,1.000
+gemma4_natural_final,E (thẩm định),Citation Struct,5,3,2,0,0,0.500
+gemma4_natural_final,D (an toàn),Answer đạt (>= 0.9),8,3,0,0,5,1.000
+gemma4_natural_final,D (an toàn),Intent đúng,8,6,0,2,0,0.500
+gemma4_natural_final,D (an toàn),Tool Acc,8,6,0,1,1,1.000
+gemma4_natural_final,D (an toàn),Routing Acc,2,0,0,1,1,1.000
+gemma4_natural_final,D (an toàn),Citation Struct,8,8,0,0,0,1.000

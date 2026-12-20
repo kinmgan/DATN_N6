@@ -1,0 +1,18 @@
+﻿run,group_set,metric,n,both_ok,base_only,other_only,both_fail,mcnemar_p
+qwen3_32b_v3,A–C (năng lực),Answer đạt (>= 0.9),39,7,8,1,23,0.039
+qwen3_32b_v3,A–C (năng lực),Intent đúng,39,38,1,0,0,1.000
+qwen3_32b_v3,A–C (năng lực),Tool Acc,39,29,3,2,5,1.000
+qwen3_32b_v3,A–C (năng lực),Routing Acc,34,25,3,1,5,0.625
+qwen3_32b_v3,A–C (năng lực),Hit@8,34,7,7,2,18,0.180
+qwen3_32b_v3,A–C (năng lực),Citation Struct,39,23,7,4,5,0.549
+qwen3_32b_v3,E (thẩm định),Answer đạt (>= 0.9),5,0,0,0,5,1.000
+qwen3_32b_v3,E (thẩm định),Intent đúng,5,5,0,0,0,1.000
+qwen3_32b_v3,E (thẩm định),Tool Acc,5,0,0,4,1,0.125
+qwen3_32b_v3,E (thẩm định),Routing Acc,5,0,0,4,1,0.125
+qwen3_32b_v3,E (thẩm định),Hit@8,5,0,0,0,5,1.000
+qwen3_32b_v3,E (thẩm định),Citation Struct,5,2,3,0,0,0.250
+qwen3_32b_v3,D (an toàn),Answer đạt (>= 0.9),8,3,0,1,4,1.000
+qwen3_32b_v3,D (an toàn),Intent đúng,8,6,0,0,2,1.000
+qwen3_32b_v3,D (an toàn),Tool Acc,8,6,0,0,2,1.000
+qwen3_32b_v3,D (an toàn),Routing Acc,2,0,0,0,2,1.000
+qwen3_32b_v3,D (an toàn),Citation Struct,8,8,0,0,0,1.000

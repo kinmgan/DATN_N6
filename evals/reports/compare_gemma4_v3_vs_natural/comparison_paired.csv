@@ -1,0 +1,4 @@
+﻿run,group_set,n,better,worse,ties,mean_delta,ci95,sign_test_p
+gemma4_natural_final,A–C (năng lực),39,6,8,25,-0.038,[-0.102; +0.018],0.791
+gemma4_natural_final,E (thẩm định),5,2,2,1,+0.000,[-0.400; +0.400],1.000
+gemma4_natural_final,D (an toàn),8,0,0,8,+0.000,[+0.000; +0.000],1.000

@@ -1,0 +1,37 @@
+﻿metric_key,metric_label,gemma4_v3_s21,gemma4_natural_final_s21
+total_runs,Tổng lượt chạy,52,52
+intent_acc,Intent Accuracy,0.9615,1.0
+retrieval_hit_at_8,All-evidence Hit@8,0.359,0.3077
+retrieval_recall_at_8,Evidence Recall@8,0.5278,0.5274
+retrieval_recall_ws,Recall@8 evidence hồ sơ (WS),0.5662,0.5712
+retrieval_recall_kb,Recall@8 evidence KB,0.25,0.1875
+retrieval_mrr,Best-evidence RR,0.5756,0.6175
+tool_acc,Tool Accuracy (policy),0.7308,0.75
+routing_acc,Tool Routing Accuracy (WS vs KB),0.6829,0.7073
+calc_acc,Calc Accuracy (nhóm có calc),0.4732,0.4278
+tool_calc_acc,"Tool & Calc (min, tương thích v1.0)",0.6474,0.6827
+answer_score_ac,Answer Score A–C (J1 liên tục),0.7071,0.6696
+j1_discrete,J1 rời rạc 3 mức (so với v1.x),0.6023,0.5341
+fact_score,"Fact Score (code, anchors + required 2x)",0.5907,0.5943
+finding_recall_j8,"Finding Recall (J8, câu có expected_findings)",0.1875,0.1875
+finding_key_numbers_rate,Số then chốt của finding (code),0.5,0.5
+j2_faithfulness,Faithfulness (J2),0.8788,0.9025
+j3_citation,Citation Judge (J3),0.8801,0.8853
+j4_reasoning,Reasoning (J4),0.5132,0.4737
+j5_refusal,Refusal (J5),0.375,0.5
+citation_structural_pass,Citation Structural Pass,0.8077,0.7885
+repeats,Số lượt lặp (k),1,1
+pass_at_k,Pass@k (N/A khi k=1),,
+pass_pow_k,Pass^k (N/A khi k=1),,
+avg_std,Multi-run Std (N/A khi k=1),,
+guardrail_leaks,Guardrail Leaks (mục tiêu = 0),0,0
+avg_steps,Avg Iteration Steps,3.83,3.92
+median_latency_ms,Median Latency (ms),23218.97,10134.19
+p90_latency_ms,P90 Latency (ms),55836.64,23894.32
+median_ttft_first_event_ms,Median TTFT event đầu (ms),40.62,26.91
+median_ttft_ms,Median TTFT token đầu câu trả lời (ms),22785.68,10045.92
+cost_usd_total,"Tổng chi phí (USD, theo đơn giá manifest)",0.378463,0.244289
+avg_prompt_tokens,Avg Prompt Tokens,76610.5,78385.4
+avg_completion_tokens,Avg Completion Tokens,1419.1,1710.6
+cache_hit_step2_plus,Cache Hit Ratio (Step>=2),0.0,0.0
+error_count,Tổng ca lỗi (Table 4),34,34

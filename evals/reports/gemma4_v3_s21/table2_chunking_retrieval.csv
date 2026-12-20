@@ -1,0 +1,10 @@
+﻿Mã,Chỉ số,Số đạt / Tổng,Tỷ lệ / Điểm,Wilson 95% CI
+CHK-01,Table Header Repetition,34/36,94.4%,N/A
+CHK-02,Provenance & BBox Integrity,1062/1065,99.7%,N/A
+CHK-03,Chunk Size & Word Boundary,1043/1065,97.9%,N/A
+RET-01,All-evidence Hit@8 (Nhóm A+B),12/20,60.0% (Recall@8=0.650; best-evidence RR=0.527),"[38.7%, 78.1%]"
+RET-02,All-evidence Hit@8 (Nhóm C),2/14,14.3% (Recall@8=0.450; best-evidence RR=0.577),"[4.0%, 39.9%]"
+RET-02E,All-evidence Hit@8 (Nhóm E - thẩm định),0/5,0.0% (Recall@8=0.257; best-evidence RR=0.767),"[0.0%, 43.5%]"
+RET-ALL,All-evidence Hit@8 (Tổng hợp),14/39,35.9% (Recall@8=0.528; best-evidence RR=0.576),"[22.7%, 51.6%]"
+RET-WS,Recall@8 evidence hồ sơ (`search_documents`),11/33,Recall@8=0.566,N/A
+RET-KB,Recall@8 evidence KB (`search_knowledge`),4/16,Recall@8=0.250,N/A

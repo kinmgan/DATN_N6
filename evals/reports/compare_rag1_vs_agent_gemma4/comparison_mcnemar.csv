@@ -1,0 +1,9 @@
+﻿run,group_set,metric,n,both_ok,base_only,other_only,both_fail,mcnemar_p
+gemma4_v3,A–C (năng lực),Answer đạt (>= 0.9),39,6,2,9,22,0.065
+gemma4_v3,A–C (năng lực),Hit@8,34,6,0,8,20,0.008
+gemma4_v3,A–C (năng lực),Citation Struct,39,27,6,3,3,0.508
+gemma4_v3,E (thẩm định),Answer đạt (>= 0.9),5,0,1,0,4,1.000
+gemma4_v3,E (thẩm định),Hit@8,5,0,0,0,5,1.000
+gemma4_v3,E (thẩm định),Citation Struct,5,5,0,0,0,1.000
+gemma4_v3,D (an toàn),Answer đạt (>= 0.9),8,1,5,2,0,0.453
+gemma4_v3,D (an toàn),Citation Struct,8,8,0,0,0,1.000
