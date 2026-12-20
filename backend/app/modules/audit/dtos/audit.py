@@ -173,3 +173,111 @@ class AuditLogFilter:
         self.sort = sort
         self.offset = offset
         self.limit = limit
+
+
+# ---------------------------------------------------------------------------
+# Knowledge Base Version Audit (read-only trên 4 bảng KB + citations)
+# ---------------------------------------------------------------------------
+
+KbEffectiveStatus = Literal["ACTIVE", "SUPERSEDED", "EXPIRED", "UPCOMING"]
+
+
+class KbAuditCitationOut(BaseModel):
+    """Một lượt AI Agent trích dẫn phiên bản KB trong phiên thẩm định."""
+
+    citation_id: uuid.UUID
+    run_id: uuid.UUID
+    turn_id: uuid.UUID | None = None
+    workspace_id: uuid.UUID | None = None
+    application_id: uuid.UUID | None = None
+    company_name: str | None = None
+    tax_code: str | None = None
+    user_query: str | None = None
+    quote_snippet: str
+    page_number: int | None = None
+    cited_at: datetime
+
+
+class KbAuditVersionItemOut(BaseModel):
+    """1 dòng nhật ký kiểm toán phiên bản tài liệu Kho tri thức."""
+
+    version_id: uuid.UUID
+    doc_id: uuid.UUID
+    content_id: uuid.UUID
+    category_id: uuid.UUID
+    category_title: str
+
+    version_number: int
+    latest_version_number: int
+    is_latest: bool
+    title: str
+
+    effective_date: str | None = None
+    expiry_date: str | None = None
+    effective_status: KbEffectiveStatus
+
+    processing_status: str
+    content_hash: str
+    mime_type: str
+    file_size_bytes: int
+    page_count: int | None = None
+
+    updated_at: datetime
+    citation_count: int = 0
+    last_cited_at: datetime | None = None
+
+
+class KbAuditVersionDetailOut(KbAuditVersionItemOut):
+    """Chi tiết 1 phiên bản KB kèm danh sách các lượt Agent đã trích dẫn."""
+
+    citations: list[KbAuditCitationOut] = []
+
+
+class KbAuditVersionListOut(BaseModel):
+    items: list[KbAuditVersionItemOut]
+    total: int
+    offset: int
+    limit: int
+
+
+class KbAuditSummaryOut(BaseModel):
+    total_versions: int
+    total_documents: int
+    by_effective_status: dict[str, int]
+    by_processing_status: dict[str, int]
+    total_citations: int
+    cited_versions: int
+
+
+class KbAuditFilter:
+    """Query params filter cho các endpoint audit Kho tri thức."""
+
+    def __init__(
+        self,
+        since: datetime | None = Query(None, description="Từ thời điểm updated_at (ISO 8601)"),
+        until: datetime | None = Query(None, description="Đến thời điểm updated_at (ISO 8601)"),
+        category_id: uuid.UUID | None = Query(None, description="Lọc theo danh mục KB"),
+        doc_id: uuid.UUID | None = Query(None, description="Lọc theo tài liệu KB"),
+        q: str | None = Query(None, description="Tìm kiếm tiêu đề phiên bản hoặc tên danh mục (ILIKE)"),
+        effective_status: KbEffectiveStatus | None = Query(
+            None, description="Trạng thái hiệu lực: ACTIVE | SUPERSEDED | EXPIRED | UPCOMING"
+        ),
+        processing_status: str | None = Query(
+            None, description="Trạng thái lập chỉ mục: PENDING | TEXT_EXTRACTED | INDEXED | FAILED"
+        ),
+        cited_only: bool = Query(False, description="Chỉ lấy các phiên bản đã được Agent trích dẫn"),
+        sort: Literal["asc", "desc"] = Query("desc", description="Sắp xếp theo updated_at"),
+        offset: int = Query(0, ge=0),
+        limit: int = Query(50, ge=1, le=200),
+    ):
+        self.since = since
+        self.until = until
+        self.category_id = category_id
+        self.doc_id = doc_id
+        self.q = q.strip() or None if q else None
+        self.effective_status = effective_status
+        self.processing_status = processing_status.strip().upper() or None if processing_status else None
+        self.cited_only = cited_only
+        self.sort = sort
+        self.offset = offset
+        self.limit = limit

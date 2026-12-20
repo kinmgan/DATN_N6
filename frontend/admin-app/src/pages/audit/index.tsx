@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { Download, RefreshCw } from 'lucide-react'
+import { BookOpen, Database, Download, RefreshCw } from 'lucide-react'
 import type { AuditLogFilter, AuditLogItem, AuditLogListResponse } from '@shared/index'
 import { AdminLayout } from '@/components/layout/AdminLayout'
 import { AuditFilterBar } from '@/components/audit/AuditFilterBar'
@@ -25,8 +25,11 @@ import { AuditExportModal } from '@/components/audit/AuditExportModal'
 import { AuditLogDetailDrawer } from '@/components/audit/AuditLogDetailDrawer'
 import { AuditLogTable } from '@/components/audit/AuditLogTable'
 import { AuditSummaryCards } from '@/components/audit/AuditSummaryCards'
+import { KbAuditTab } from '@/components/audit/KbAuditTab'
 import { auditService } from '@/services/auditService'
 import { getErrorMessage } from '@/lib/api-client'
+
+type AuditTab = 'external' | 'kb'
 
 // ─── URL ↔ Filter helpers ──────────────────────────────────────────────────────
 
@@ -90,6 +93,13 @@ function defaultFilter(): AuditLogFilter {
 export default function AuditLogsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
 
+  const [activeTab, setActiveTab] = useState<AuditTab>(() =>
+    searchParams.get('tab') === 'kb' ? 'kb' : 'external',
+  )
+  const [kbLoading, setKbLoading] = useState(false)
+  const [kbRefreshSignal, setKbRefreshSignal] = useState(0)
+  const [kbExportSignal, setKbExportSignal] = useState(0)
+
   // Khởi tạo filter từ URL hoặc default
   const [filter, setFilter] = useState<AuditLogFilter>(() => {
     const fromUrl = filterFromParams(searchParams)
@@ -125,18 +135,26 @@ export default function AuditLogsPage() {
     }
   }, [])
 
-  // Fetch khi filter thay đổi
+  // Fetch khi filter thay đổi (chỉ khi đang ở tab external)
   useEffect(() => {
-    void fetchLogs(filter)
-  }, [filter, fetchLogs])
+    if (activeTab === 'external') {
+      void fetchLogs(filter)
+    }
+  }, [activeTab, filter, fetchLogs])
 
-  // Sync filter → URL (bỏ qua lần render đầu để tránh double push)
+  // Sync filter & tab → URL (bỏ qua lần render đầu để tránh double push)
   useEffect(() => {
     if (isFirstRender.current) { isFirstRender.current = false; return }
-    setSearchParams(filterToParams(filter), { replace: true })
-  }, [filter, setSearchParams])
+    const next = activeTab === 'kb' ? new URLSearchParams({ tab: 'kb' }) : filterToParams(filter)
+    setSearchParams(next, { replace: true })
+  }, [activeTab, filter, setSearchParams])
 
   // ── Handlers ──────────────────────────────────────────────────────────────
+
+  function handleTabChange(tab: AuditTab) {
+    setError(null)
+    setActiveTab(tab)
+  }
 
   function handleFilterChange(patch: Partial<AuditLogFilter>) {
     setFilter((prev) => ({ ...prev, ...patch }))
@@ -147,7 +165,11 @@ export default function AuditLogsPage() {
   }
 
   function handleRefresh() {
-    void fetchLogs(filter)
+    if (activeTab === 'kb') {
+      setKbRefreshSignal((n) => n + 1)
+    } else {
+      void fetchLogs(filter)
+    }
   }
 
   function handlePageChange(offset: number) {
@@ -192,22 +214,58 @@ export default function AuditLogsPage() {
             <button
               type="button"
               onClick={handleRefresh}
-              disabled={loading}
+              disabled={activeTab === 'kb' ? kbLoading : loading}
               title="Làm mới"
               className="inline-flex items-center justify-center px-3 py-2 rounded-full text-sm font-medium border border-line bg-surface-elevated text-heading hover:bg-surface transition shadow-2xs disabled:opacity-50 cursor-pointer"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-brand' : 'text-muted'}`} />
+              <RefreshCw
+                className={`w-4 h-4 ${(activeTab === 'kb' ? kbLoading : loading) ? 'animate-spin text-brand' : 'text-muted'}`}
+              />
             </button>
             <button
               type="button"
-              onClick={() => setExportOpen(true)}
-              disabled={loading}
+              onClick={() => {
+                if (activeTab === 'kb') {
+                  setKbExportSignal((n) => n + 1)
+                } else {
+                  setExportOpen(true)
+                }
+              }}
+              disabled={activeTab === 'kb' ? kbLoading : loading}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium bg-brand text-brand-foreground hover:bg-brand-hover transition shadow-2xs disabled:opacity-50 cursor-pointer"
             >
               <Download className="w-4 h-4" />
               Xuất Excel
             </button>
           </div>
+        </div>
+
+        {/* Tab Switcher */}
+        <div className="border-b border-line flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => handleTabChange('external')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition cursor-pointer ${
+              activeTab === 'external'
+                ? 'border-brand text-brand'
+                : 'border-transparent text-muted hover:text-heading'
+            }`}
+          >
+            <Database className="w-4 h-4" />
+            Truy vấn hệ thống ngoài
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange('kb')}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition cursor-pointer ${
+              activeTab === 'kb'
+                ? 'border-brand text-brand'
+                : 'border-transparent text-muted hover:text-heading'
+            }`}
+          >
+            <BookOpen className="w-4 h-4" />
+            Kho tri thức (KB)
+          </button>
         </div>
 
         {/* Error alert */}
@@ -224,26 +282,37 @@ export default function AuditLogsPage() {
           </div>
         )}
 
-        {/* KPI Summary Cards */}
-        <AuditSummaryCards filter={filter} />
+        {activeTab === 'kb' ? (
+          <KbAuditTab
+            refreshSignal={kbRefreshSignal}
+            exportSignal={kbExportSignal}
+            onLoadingChange={setKbLoading}
+            onError={setError}
+          />
+        ) : (
+          <>
+            {/* KPI Summary Cards */}
+            <AuditSummaryCards filter={filter} />
 
-        {/* Filter Bar */}
-        <AuditFilterBar
-          filter={filter}
-          onChange={handleFilterChange}
-        />
+            {/* Filter Bar */}
+            <AuditFilterBar
+              filter={filter}
+              onChange={handleFilterChange}
+            />
 
-        {/* Log Table */}
-        <AuditLogTable
-          data={data}
-          loading={loading}
-          error={error}
-          filter={filter}
-          onRetry={handleRefresh}
-          onClearFilter={handleClearFilter}
-          onRowClick={(item) => setSelectedItem(item)}
-          onPageChange={handlePageChange}
-        />
+            {/* Log Table */}
+            <AuditLogTable
+              data={data}
+              loading={loading}
+              error={error}
+              filter={filter}
+              onRetry={handleRefresh}
+              onClearFilter={handleClearFilter}
+              onRowClick={(item) => setSelectedItem(item)}
+              onPageChange={handlePageChange}
+            />
+          </>
+        )}
 
       </div>
 

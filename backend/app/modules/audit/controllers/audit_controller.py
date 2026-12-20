@@ -28,6 +28,10 @@ from app.modules.audit.dtos.audit import (
     AuditLogListOut,
     AuditSummaryOut,
     FeedbackSummaryOut,
+    KbAuditFilter,
+    KbAuditSummaryOut,
+    KbAuditVersionDetailOut,
+    KbAuditVersionListOut,
 )
 from app.modules.audit.services.audit_service import AuditService
 
@@ -134,6 +138,69 @@ async def get_feedback_summary(
     return await AuditService(session).get_feedback_summary(
         since=_as_utc(since), until=_as_utc(until)
     )
+
+
+# ---------------------------------------------------------------------------
+# Knowledge Base Version Audit — /audit/knowledge-versions* (read-only, 0 migration)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/knowledge-versions", response_model=KbAuditVersionListOut)
+async def list_kb_audit_versions(
+    f: KbAuditFilter = Depends(),
+    session: AsyncSession = Depends(get_session),
+) -> KbAuditVersionListOut:
+    """Lịch sử phiên bản Kho tri thức (KB) kèm trạng thái hiệu lực và số lượt Agent trích dẫn."""
+    _validate_date_range(f.since, f.until)
+    return await AuditService(session).list_kb_versions(f)
+
+
+@router.get("/knowledge-versions/summary", response_model=KbAuditSummaryOut)
+async def get_kb_audit_summary(
+    f: KbAuditFilter = Depends(),
+    session: AsyncSession = Depends(get_session),
+) -> KbAuditSummaryOut:
+    """Thống kê tổng hợp phiên bản KB theo trạng thái hiệu lực, trạng thái xử lý và lượt trích dẫn."""
+    _validate_date_range(f.since, f.until)
+    return await AuditService(session).get_kb_summary(f)
+
+
+@router.get("/knowledge-versions/export")
+async def export_kb_audit_versions(
+    f: KbAuditFilter = Depends(),
+    fmt: Literal["xlsx", "csv"] = Query("xlsx", alias="format"),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Xuất nhật ký kiểm toán phiên bản Kho tri thức (Excel mặc định hoặc CSV)."""
+    _validate_date_range(f.since, f.until)
+    f.offset = 0
+    f.limit = 10_000
+
+    today = datetime.now(UTC).date().isoformat()
+    filename = f"kb_audit_export_{today}.{fmt}"
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    svc = AuditService(session)
+
+    if fmt == "csv":
+        return StreamingResponse(
+            svc.export_kb_csv(f),
+            media_type="text/csv; charset=utf-8",
+            headers=headers,
+        )
+    return Response(
+        content=await svc.export_kb_xlsx(f),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers=headers,
+    )
+
+
+@router.get("/knowledge-versions/{version_id}", response_model=KbAuditVersionDetailOut)
+async def get_kb_audit_version_detail(
+    version_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+) -> KbAuditVersionDetailOut:
+    """Chi tiết 1 phiên bản KB kèm danh sách các lượt AI Agent đã trích dẫn."""
+    return await AuditService(session).get_kb_version_detail(version_id)
 
 
 # ---------------------------------------------------------------------------

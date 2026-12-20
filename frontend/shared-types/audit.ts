@@ -136,3 +136,84 @@ export interface AuditLogFilter {
   offset?: number
   limit?: number
 }
+
+// ---------------------------------------------------------------------------
+// Knowledge Base Version Audit (read-only trên 4 bảng KB + citations)
+// ---------------------------------------------------------------------------
+
+export type KbEffectiveStatus = 'ACTIVE' | 'SUPERSEDED' | 'EXPIRED' | 'UPCOMING'
+
+export interface KbAuditCitation {
+  citation_id: string
+  run_id: string
+  turn_id: string | null
+  workspace_id: string | null
+  application_id: string | null
+  company_name: string | null
+  tax_code: string | null
+  user_query: string | null
+  quote_snippet: string
+  page_number: number | null
+  cited_at: string
+}
+
+export interface KbAuditVersionItem {
+  version_id: string
+  doc_id: string
+  content_id: string
+  category_id: string
+  category_title: string
+
+  version_number: number
+  latest_version_number: number
+  is_latest: boolean
+  title: string
+
+  effective_date: string | null
+  expiry_date: string | null
+  effective_status: KbEffectiveStatus
+
+  processing_status: string
+  content_hash: string
+  mime_type: string
+  file_size_bytes: number
+  page_count: number | null
+
+  updated_at: string
+  citation_count: number
+  last_cited_at: string | null
+}
+
+export interface KbAuditVersionDetail extends KbAuditVersionItem {
+  citations: KbAuditCitation[]
+}
+
+export interface KbAuditVersionListResponse {
+  items: KbAuditVersionItem[]
+  total: number
+  offset: number
+  limit: number
+}
+
+export interface KbAuditSummary {
+  total_versions: number
+  total_documents: number
+  by_effective_status: Record<string, number>
+  by_processing_status: Record<string, number>
+  total_citations: number
+  cited_versions: number
+}
+
+export interface KbAuditFilter {
+  since?: string
+  until?: string
+  category_id?: string
+  doc_id?: string
+  q?: string
+  effective_status?: KbEffectiveStatus
+  processing_status?: string
+  cited_only?: boolean
+  sort?: 'asc' | 'desc'
+  offset?: number
+  limit?: number
+}

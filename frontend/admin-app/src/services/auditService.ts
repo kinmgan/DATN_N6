@@ -17,6 +17,10 @@ import type {
   AuditLogFilter,
   AuditLogListResponse,
   AuditSummary,
+  KbAuditFilter,
+  KbAuditSummary,
+  KbAuditVersionDetail,
+  KbAuditVersionListResponse,
 } from '@shared/index'
 
 // ---------------------------------------------------------------------------
@@ -47,6 +51,22 @@ function buildParams(filter: AuditLogFilter): Record<string, string | number | s
   if (filter.system_codes?.length) p['system_codes[]'] = filter.system_codes
   if (filter.statuses?.length)     p['statuses[]']     = filter.statuses
 
+  return p
+}
+
+function buildKbParams(filter: KbAuditFilter): Record<string, string | number | boolean> {
+  const p: Record<string, string | number | boolean> = {}
+  if (filter.since) p['since'] = filter.since
+  if (filter.until) p['until'] = filter.until
+  if (filter.category_id) p['category_id'] = filter.category_id
+  if (filter.doc_id) p['doc_id'] = filter.doc_id
+  if (filter.q) p['q'] = filter.q
+  if (filter.effective_status) p['effective_status'] = filter.effective_status
+  if (filter.processing_status) p['processing_status'] = filter.processing_status
+  if (filter.cited_only) p['cited_only'] = true
+  if (filter.sort) p['sort'] = filter.sort
+  if (filter.offset !== undefined) p['offset'] = filter.offset
+  if (filter.limit !== undefined) p['limit'] = filter.limit
   return p
 }
 
@@ -115,6 +135,60 @@ export const auditService = {
 
     const response = await fetch(
       `/api/v1/audit/external-queries/export?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: {
+          Accept:
+            format === 'xlsx'
+              ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+              : 'text/csv',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+    )
+
+    if (!response.ok) {
+      throw new Error(`Export thất bại: HTTP ${response.status}`)
+    }
+
+    return response.blob()
+  },
+
+  // ── Knowledge Base Version Audit ─────────────────────────────────────────
+
+  async listKbVersions(filter: KbAuditFilter = {}): Promise<KbAuditVersionListResponse> {
+    const { data } = await apiClient.get<KbAuditVersionListResponse>(
+      '/audit/knowledge-versions',
+      { params: buildKbParams(filter) },
+    )
+    return data
+  },
+
+  async getKbSummary(filter: KbAuditFilter = {}): Promise<KbAuditSummary> {
+    const { data } = await apiClient.get<KbAuditSummary>(
+      '/audit/knowledge-versions/summary',
+      { params: buildKbParams(filter) },
+    )
+    return data
+  },
+
+  async getKbVersionDetail(versionId: string): Promise<KbAuditVersionDetail> {
+    const { data } = await apiClient.get<KbAuditVersionDetail>(
+      `/audit/knowledge-versions/${versionId}`,
+    )
+    return data
+  },
+
+  async exportKbFile(filter: KbAuditFilter = {}, format: 'xlsx' | 'csv' = 'xlsx'): Promise<Blob> {
+    const token = localStorage.getItem(ADMIN_ACCESS_TOKEN_KEY)
+    const params = new URLSearchParams()
+    params.append('format', format)
+    for (const [key, val] of Object.entries(buildKbParams(filter))) {
+      params.append(key, String(val))
+    }
+
+    const response = await fetch(
+      `/api/v1/audit/knowledge-versions/export?${params.toString()}`,
       {
         method: 'GET',
         headers: {
