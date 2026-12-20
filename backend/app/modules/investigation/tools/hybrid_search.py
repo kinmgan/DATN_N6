@@ -44,6 +44,9 @@ _PAGE_NOISE_RE = re.compile(
     re.IGNORECASE,
 )
 _LEGAL_ARTICLE_RE = re.compile(r"(?:^|\n)\s*điều\s+\d+\.", re.IGNORECASE)
+# Dòng chỉ tiêu BCTC dạng chữ: mã 2-3 chữ số đầu dòng, rồi tên chỉ tiêu, rồi một số tiền có phân tách hàng nghìn
+_FS_ROW_RE = re.compile(r"(?m)^\s*\d{2,3}\s+(?:[IVX]+\.|\d{1,2}\.)?\s*[^\W\d][^\n]*?\(?\d{1,3}(?:[.,]\d{3}){2,}")
+_MIN_FS_ROWS = 3
 _QUERY_ARTICLE_RE = re.compile(r"điều\s+\d+", re.IGNORECASE)
 _FINANCIAL_QUERY_HINTS: tuple[str, ...] = (
     "doanh thu",
@@ -236,7 +239,10 @@ def _has_numeric_table_signal(text: str | None) -> bool:
     """Kiểm tra chunk có chứa bảng Markdown kèm số liệu tài chính hay không."""
     if not text:
         return False
-    return ("|" in text and ("\n|" in text or "| ---" in text)) and bool(re.search(r"\d[\d.,]{3,}", text))
+    if ("|" in text and ("\n|" in text or "| ---" in text)) and bool(re.search(r"\d[\d.,]{3,}", text)):
+        return True
+    # Bảng BCTC qua OCR thành dòng chữ thường: "60 18. Lợi nhuận sau thuế TNDN 393.088.335.567 ..."
+    return len(_FS_ROW_RE.findall(text)) >= _MIN_FS_ROWS
 
 
 def _query_wants_financial_numbers(query: str) -> bool:
@@ -761,15 +767,14 @@ async def expand_neighbor_chunks(
     if not neighbors_by_parent:
         return hits
 
+    # Đoạn kéo thêm được CỘNG vào (tối đa `max_neighbors`), không đẩy kết quả xếp hạng khác ra khỏi top_k
     expanded: list[ChunkHit] = []
-    for hit in hits:
+    for hit in hits[:top_k]:
         expanded.append(hit)
         nb = neighbors_by_parent.get(hit.chunk.chunk_id)
         if nb is not None:
             expanded.append(nb)
-        if len(expanded) >= top_k:
-            break
-    return expanded[:top_k]
+    return expanded[: top_k + max_neighbors]
 
 
 async def execute_hybrid_search(

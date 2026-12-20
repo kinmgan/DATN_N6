@@ -46,6 +46,7 @@ from app.modules.investigation.agent.context_budget import (
 )
 from app.modules.investigation.agent.parser import (
     ParsedAgentOutput,
+    contains_tool_call_markup,
     parse_agent_final_output,
 )
 from app.modules.investigation.agent.planner import (
@@ -63,6 +64,7 @@ from app.modules.investigation.agent.prompts import (
     FORCE_FINAL_SYNTHESIS_PROMPT,
     JSON_REPAIR_PROMPT,
     SYSTEM_PROMPT,
+    TOOL_CALL_MARKUP_RETRY_PROMPT,
     TRUNCATED_REPAIR_PREFIX,
     UNGROUNDED_ANSWER_NOTICE,
     UNGROUNDED_RETRY_PROMPT,
@@ -93,6 +95,25 @@ CALCULATE_TOOL = "calculate"
 HANDBOOK_TOOL = "read_handbook"
 # Số mục cẩm nang tối đa mỗi lượt: chặn việc đọc cả mục lục cùng lúc (đốt hết ngân sách tra cứu)
 MAX_HANDBOOK_READS_PER_STEP = 4
+SEARCH_TOOLS = frozenset({"search_documents", "search_knowledge"})
+DUPLICATE_SEARCH_MESSAGE = (
+    "Truy vấn này trùng hệt một lần tìm trước trong phiên nên không chạy lại (kết quả sẽ y như cũ, "
+    "không tính vào giới hạn tra cứu). Nếu chưa thấy thông tin cần tìm: đổi từ khóa (thuật ngữ kế toán "
+    "tương đương, mã chỉ tiêu, tên mục thuyết minh), bỏ hoặc đổi `doc_id` sang tài liệu khác, hoặc dùng "
+    "`list_documents` để xem hồ sơ còn tài liệu nào chưa tra."
+)
+
+
+def _search_key(tool_name: str, args: dict[str, Any]) -> str | None:
+    """Khóa so trùng của một lệnh search (bỏ `top_k`, chuẩn hóa hoa/thường và khoảng trắng); None nếu không phải search."""
+    if tool_name not in SEARCH_TOOLS:
+        return None
+    norm = {
+        k: " ".join(str(v).lower().split())
+        for k, v in sorted(args.items())
+        if k != "top_k" and v is not None and str(v).strip()
+    }
+    return f"{tool_name}:{json.dumps(norm, ensure_ascii=False, sort_keys=True)}"
 # Phản hồi rỗng (không chữ, không gọi tool) là lỗi thoáng qua của nhà cung cấp: gọi lại tối đa từng này lần
 MAX_EMPTY_RESPONSE_RETRIES = 2
 
@@ -592,8 +613,13 @@ class AgentLoop:
                 runnable: list[tuple[int, Any, dict[str, Any], Any]] = []
                 handbook_left = MAX_HANDBOOK_READS_PER_STEP
                 handbook_skipped: set[int] = set()
+                duplicate_skipped: set[int] = set()
                 for idx, tc in enumerate(res.tool_calls):
                     is_calc = tc.name == CALCULATE_TOOL
+                    search_key = _search_key(tc.name, tc.arguments if isinstance(tc.arguments, dict) else {})
+                    if search_key is not None and search_key in state.search_keys:
+                        duplicate_skipped.add(idx)
+                        continue
                     if tc.name == HANDBOOK_TOOL:
                         if handbook_left <= 0:
                             handbook_skipped.add(idx)
@@ -619,6 +645,8 @@ class AgentLoop:
                     state.tool_calls_count += 1
                     if is_calc:
                         state.calculate_calls += 1
+                    if search_key is not None:
+                        state.search_keys.add(search_key)
                     runnable.append((idx, tc, tc_args, tool_span))
 
                 # Pha 2: các tool đều read-only và tự mở session riêng -> chạy đồng thời
@@ -639,7 +667,9 @@ class AgentLoop:
                 for idx, tc in enumerate(res.tool_calls):
                     tool_res = outcomes.get(idx)
                     if tool_res is None:
-                        if idx in handbook_skipped:
+                        if idx in duplicate_skipped:
+                            message = DUPLICATE_SEARCH_MESSAGE
+                        elif idx in handbook_skipped:
                             message = (
                                 f"Mỗi lượt chỉ đọc tối đa {MAX_HANDBOOK_READS_PER_STEP} mục cẩm nang. Chỉ đọc các mục "
                                 "liên quan trực tiếp tới câu hỏi; đọc thêm ở lượt sau nếu thật sự cần."
@@ -714,6 +744,19 @@ class AgentLoop:
                 )
                 if state.empty_responses > MAX_EMPTY_RESPONSE_RETRIES:
                     raise AgentLLMError("Mô hình trả về phản hồi rỗng nhiều lần")
+                continue
+            # Model viết lệnh gọi tool thành chữ (nhà cung cấp không tách được): không coi là câu trả lời,
+            # nhắc một lần để gọi tool đúng cách hoặc trả lời cuối. Lần sau parser bỏ phần cú pháp thô.
+            if (
+                contains_tool_call_markup(res.content)
+                and not state.markup_retried
+                and state.check_limits() is None
+                and self._context_has_room(state, tool_specs, MIN_TOOL_ROUND_TOKENS)
+            ):
+                state.markup_retried = True
+                logger.warning("agent_tool_call_markup_retry", extra={"run_id": str(state.run_id)})
+                state.messages.append({"role": "assistant", "content": res.content or ""})
+                state.messages.append({"role": "user", "content": TOOL_CALL_MARKUP_RETRY_PROMPT})
                 continue
             # Kế hoạch còn phép tính chưa làm và còn ngân sách -> nhắc một lần rồi cho chạy tiếp
             if (
@@ -961,6 +1004,10 @@ class AgentLoop:
         )
         # Khi không có `allowed_fields` thì fields_invalid luôn False: hành vi chat giữ nguyên
         if (repaired.is_valid_json and not repaired.fields_invalid) or not initial_parsed.final_answer:
+            return repaired
+        # Bản viết lại vẫn hỏng cú pháp nhưng còn nhặt được bằng chứng có thật, bản đầu thì không có:
+        # giữ bản viết lại, nếu không guard trích dẫn sẽ thay cả câu trả lời đúng bằng thông báo lỗi
+        if repaired.final_answer and repaired.evidences and not initial_parsed.evidences and not repaired.fields_invalid:
             return repaired
         # Bản đầu bị cắt (thường mất evidences): bản viết lại vẫn parse được câu trả lời thì ưu tiên bản viết lại
         if truncated and not _is_truncated(repair_res) and repaired.final_answer:

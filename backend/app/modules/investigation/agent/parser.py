@@ -39,6 +39,12 @@ from app.modules.investigation.agent.state import (
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL | re.IGNORECASE)
 _UNCLOSED_THINK_RE = re.compile(r"^\s*<think>.*$", flags=re.DOTALL | re.IGNORECASE)
 _FENCED_JSON_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", flags=re.DOTALL | re.IGNORECASE)
+# Lệnh gọi tool viết thành chữ (định dạng gốc của Gemma `<|tool_call>call:x{...}<tool_call|>`, hoặc
+# `<tool_call>...</tool_call>`) khi nhà cung cấp không tách được thành `tool_calls`: không bao giờ là câu trả lời.
+_TOOL_CALL_BLOCK_RE = re.compile(
+    r"<\|?tool_call\|?>.*?(?:<\|?/?tool_call\|?>|$)", flags=re.DOTALL | re.IGNORECASE
+)
+_BARE_TOOL_CALL_RE = re.compile(r"^\s*call:[A-Za-z_]\w*\s*\{[^\n]*$", flags=re.MULTILINE)
 
 _UUID_PATTERN = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _ID_KEY_PATTERN = r"(?:record_id|chunk_id|external_query_record_id|document_chunk_id)"
@@ -234,6 +240,21 @@ def strip_thinking_tags(raw_text: str) -> str:
     if "<think>" in cleaned.lower() and "</think>" not in cleaned.lower():
         cleaned = _UNCLOSED_THINK_RE.sub("", cleaned)
     return cleaned.strip()
+
+
+def contains_tool_call_markup(raw_text: str | None) -> bool:
+    """Phản hồi có lệnh gọi tool dạng văn bản (không được nhà cung cấp tách thành `tool_calls`)."""
+    if not raw_text:
+        return False
+    return bool(_TOOL_CALL_BLOCK_RE.search(raw_text) or _BARE_TOOL_CALL_RE.search(raw_text))
+
+
+def strip_tool_call_markup(raw_text: str) -> str:
+    """Bỏ các lệnh gọi tool dạng văn bản khỏi phản hồi."""
+    if not raw_text:
+        return ""
+    cleaned = _TOOL_CALL_BLOCK_RE.sub("", raw_text)
+    return _BARE_TOOL_CALL_RE.sub("", cleaned).strip()
 
 
 def extract_json_object(raw_text: str) -> dict[str, Any] | None:
@@ -523,6 +544,48 @@ def _filter_and_ground_evidences(
     return grounded_evidences, dropped_ids
 
 
+_EVIDENCE_START_RE = re.compile(r'(?=\{\s*"extracted_content")')
+_EXTRACTED_CONTENT_RE = re.compile(r'"extracted_content"\s*:\s*"((?:[^"\\]|\\.)*)"', flags=re.DOTALL)
+_SALVAGE_CITATION_ID_RE = re.compile(rf'"({_ID_KEY_PATTERN})"\s*:\s*"({_UUID_PATTERN})"')
+_SALVAGE_QUOTE_RE = re.compile(r'"quote_snippet"\s*:\s*"((?:[^"\\]|\\.)*)"', flags=re.DOTALL)
+
+
+def _json_unescape(raw: str) -> str:
+    try:
+        return str(json.loads(f'"{raw}"'))
+    except json.JSONDecodeError:
+        return raw.replace('\\"', '"').replace("\\n", "\n")
+
+
+def _salvage_evidences(text: str) -> list[EvidenceItemSchema]:
+    """Nhặt từng bằng chứng khi khối JSON kết luận hỏng cú pháp ở một chỗ (vd thiếu `":` sau một khóa).
+
+    Chỉ lấy `chunk_id`/`record_id` dạng UUID; mọi trích dẫn vẫn phải qua `_filter_and_ground_evidences`
+    (phải có trong bộ nhớ phiên), nên không mở đường cho trích dẫn bịa. Trích đoạn hỏng thì để trống để
+    bước đối chiếu lấy lại đoạn trích từ bộ nhớ.
+    """
+    start = text.find('"evidences"')
+    if start < 0:
+        return []
+    out: list[EvidenceItemSchema] = []
+    for segment in _EVIDENCE_START_RE.split(text[start:])[1:]:
+        content_match = _EXTRACTED_CONTENT_RE.search(segment)
+        id_matches = list(_SALVAGE_CITATION_ID_RE.finditer(segment))
+        if content_match is None or not id_matches:
+            continue
+        citations: list[CitationItemSchema] = []
+        for idx, m in enumerate(id_matches):
+            window_end = id_matches[idx + 1].start() if idx + 1 < len(id_matches) else len(segment)
+            quote_match = _SALVAGE_QUOTE_RE.search(segment, m.end(), window_end)
+            snippet = _json_unescape(quote_match.group(1)) if quote_match else ""
+            key = "chunk_id" if m.group(1) in ("chunk_id", "document_chunk_id") else "record_id"
+            citations.append(CitationItemSchema(**{key: m.group(2), "quote_snippet": snippet}))
+        out.append(
+            EvidenceItemSchema(extracted_content=_json_unescape(content_match.group(1)), citations=citations)
+        )
+    return out
+
+
 def _build_fallback_evidences_from_answer(
     final_answer: str,
     working_memory: dict[str, ChunkMemoryItem],
@@ -679,7 +742,7 @@ def parse_agent_final_output(
     ext_memory = external_records or {}
     chunk_lookup = _build_memory_lookup(memory)
     record_lookup = _build_external_record_lookup(ext_memory)
-    cleaned_text = strip_thinking_tags(raw_text or "")
+    cleaned_text = strip_tool_call_markup(strip_thinking_tags(raw_text or ""))
 
     extracted_dict = extract_json_object(raw_text or "")
     if extracted_dict is None or "final_answer" not in extracted_dict:
@@ -745,12 +808,22 @@ def parse_agent_final_output(
     # Fallback an toàn khi LLM không trả về đúng JSON schema
     salvaged = _salvage_final_answer(cleaned_text)
     fallback_answer = cleaned_text if salvaged is None else salvaged
+    if not fallback_answer:
+        # Chỉ còn lệnh gọi tool dạng chữ: không để chuỗi rỗng hay cú pháp thô lọt ra màn hình
+        fallback_answer = _UNREADABLE_ANSWER
     insufficient = _detect_insufficient_evidence(fallback_answer)
     fallback_evidences: list[ParsedEvidence] = []
+    fallback_dropped: list[str] = []
     if not insufficient and (memory or ext_memory):
-        fallback_evidences = _build_fallback_evidences_from_answer(
-            fallback_answer, memory, ext_memory
-        )
+        if salvaged is not None:
+            # JSON kết luận hỏng một chỗ: giữ các bằng chứng đã khai, vẫn đối chiếu với bộ nhớ phiên
+            fallback_evidences, fallback_dropped = _filter_and_ground_evidences(
+                _salvage_evidences(cleaned_text), chunk_lookup, record_lookup
+            )
+        if not fallback_evidences:
+            fallback_evidences = _build_fallback_evidences_from_answer(
+                fallback_answer, memory, ext_memory
+            )
 
     fallback_answer = _normalize_inline_citations(fallback_answer, fallback_evidences)
 
@@ -759,7 +832,7 @@ def parse_agent_final_output(
         insufficient_evidence=insufficient,
         evidences=fallback_evidences,
         is_valid_json=False,
-        dropped_citation_ids=[],
+        dropped_citation_ids=fallback_dropped,
         fields=[],
         fields_invalid=allowed_fields is not None,
     )

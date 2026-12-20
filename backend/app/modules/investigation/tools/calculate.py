@@ -49,6 +49,31 @@ class SafeExpressionError(ValueError):
     """Lỗi biểu thức không hợp lệ hoặc không an toàn khi tính toán."""
 
 
+def find_unused_variables(expression: str, variables: dict[str, float]) -> list[str]:
+    """Biến đã khai báo nhưng biểu thức không dùng, cả theo tên lẫn theo giá trị.
+
+    Bắt lỗi chép nhầm số: khai báo biến của kỳ này nhưng biểu thức lại gõ số của kỳ khác.
+    Biểu thức hỏng cú pháp trả rỗng (để `evaluate_safe_expression` báo lỗi cú pháp như cũ).
+    """
+    if not variables:
+        return []
+    try:
+        tree = ast.parse(expression, mode="eval")
+    except SyntaxError:
+        return []
+    names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    literals = [
+        float(n.value)
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool)
+    ]
+
+    def _in_literals(value: float) -> bool:
+        return any(math.isclose(value, lit, rel_tol=1e-9, abs_tol=1e-9) for lit in literals)
+
+    return [k for k, v in variables.items() if k not in names and not _in_literals(v)]
+
+
 def evaluate_safe_expression(expression: str, variables: dict[str, float]) -> float:
     """Phân tích và tính giá trị biểu thức toán học an toàn qua `ast.parse(mode='eval')`."""
     try:
@@ -237,6 +262,23 @@ class CalculateTool(BaseTool):
 
         unit = str(kwargs.get("unit") or "").strip() or None
         period = str(kwargs.get("period") or "").strip() or None
+
+        unused = find_unused_variables(expression, clean_vars)
+        if unused:
+            listed = ", ".join(f"{k}={clean_vars[k]:g}" for k in unused)
+            return ToolResult(
+                content={
+                    "formula_name": formula_name,
+                    "expression": expression,
+                    "variables": clean_vars,
+                    "error": (
+                        f"Biểu thức không dùng các biến đã khai báo: {listed} (không có tên biến, cũng không có "
+                        "giá trị đó trong biểu thức). Có thể đã chép nhầm số của kỳ/chỉ tiêu khác. Hãy viết lại "
+                        "biểu thức bằng TÊN biến (vd 'a / b'), hoặc bỏ các biến không dùng."
+                    ),
+                },
+                is_error=True,
+            )
 
         try:
             raw_result = evaluate_safe_expression(expression, clean_vars)

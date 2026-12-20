@@ -155,8 +155,12 @@ def _answer(chunk_id: uuid.UUID):
     )
 
 
+_SEARCH_SEQ = iter(range(1_000_000))
+
+
 def _search():
-    return FakeLLMGateway.tool_call("search_documents")
+    # Mỗi lệnh một truy vấn khác: lệnh search trùng hệt không được chạy lại
+    return FakeLLMGateway.tool_call("search_documents", query=f"doanh thu {next(_SEARCH_SEQ)}")
 
 
 def _down():

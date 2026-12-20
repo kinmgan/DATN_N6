@@ -133,6 +133,10 @@ class AgentState:
     grounding_retried: bool = False
     # Đã cho model một lượt sửa các số bộ kiểm chứng không đối chiếu được với nguồn
     verify_retried: bool = False
+    # Đã nhắc một lần vì model viết lệnh gọi tool thành chữ thay vì gọi qua function calling
+    markup_retried: bool = False
+    # Khóa (tool + tham số chuẩn hóa) của các lệnh search đã chạy: lệnh trùng không chạy lại, không tốn ngân sách
+    search_keys: set[str] = field(default_factory=set)
     empty_responses: int = 0  # số lần LLM trả về rỗng (không chữ, không gọi tool)
     working_memory: dict[str, ChunkMemoryItem] = field(default_factory=dict)
     external_records: dict[str, ExternalRecordMemoryItem] = field(default_factory=dict)

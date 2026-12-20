@@ -155,8 +155,9 @@ async def test_cancel_during_a_tool_keeps_the_previous_step_checkpoint(redis):
     turn_id = uuid.uuid4()
     llm = FakeLLMGateway(
         [
-            FakeLLMGateway.tool_call("search_documents"),
-            FakeLLMGateway.tool_call("search_documents"),
+            # Hai truy vấn khác nhau: lệnh search trùng hệt sẽ không được chạy lại
+            FakeLLMGateway.tool_call("search_documents", query="doanh thu 2024"),
+            FakeLLMGateway.tool_call("search_documents", query="lợi nhuận 2024"),
         ]
     )
     state = _state()
