@@ -134,6 +134,8 @@ async def test_audit_service_kb_detail_and_exports() -> None:
         file_size_bytes=12_345,
         page_count=12,
         updated_at=now,
+        updated_by_id=uuid.uuid4(),
+        updated_by_username="admin_kb",
         citation_count=1,
         last_cited_at=now,
     )
@@ -161,9 +163,12 @@ async def test_audit_service_kb_detail_and_exports() -> None:
     assert list_res.total == 1
     assert list_res.items[0].is_latest is True
     assert list_res.items[0].citation_count == 1
+    assert list_res.items[0].updated_by is not None
+    assert list_res.items[0].updated_by.username == "admin_kb"
 
     detail = await svc.get_kb_version_detail(ver_id)
     assert detail.version_id == ver_id
+    assert detail.updated_by is not None and detail.updated_by.username == "admin_kb"
     assert len(detail.citations) == 1
     assert detail.citations[0].company_name == "Công ty CP Đông Hải Bến Tre"
 
@@ -171,6 +176,7 @@ async def test_audit_service_kb_detail_and_exports() -> None:
     csv_chunks = [c async for c in svc.export_kb_csv(_make_filter())]
     csv_text = "".join(csv_chunks)
     assert "P01 DemoBank Credit Policy v2" in csv_text
+    assert "admin_kb" in csv_text
     assert "ACTIVE" in csv_text
 
     # XLSX export (valid zip header PK)

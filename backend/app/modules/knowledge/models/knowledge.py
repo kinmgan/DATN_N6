@@ -67,6 +67,7 @@ class KnowledgeDocumentVersion(Base):
             name="ck_kdv_effective_range",
         ),
         Index("idx_kdv_content", "content_id"),
+        Index("idx_kdv_updated_by", "updated_by", postgresql_where=text("updated_by IS NOT NULL")),
     )
 
     version_id: Mapped[uuid.UUID] = mapped_column(
@@ -84,6 +85,9 @@ class KnowledgeDocumentVersion(Base):
     expiry_date: Mapped[date | None] = mapped_column(Date)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()"), onupdate=text("now()")
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="SET NULL")
     )
 
     document: Mapped[KnowledgeDocument] = relationship(back_populates="versions", lazy="raise")

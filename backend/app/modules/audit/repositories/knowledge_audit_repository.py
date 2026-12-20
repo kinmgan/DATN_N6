@@ -14,6 +14,7 @@ from app.modules.conversation.models.conversation_thread import ConversationThre
 from app.modules.conversation.models.interaction_turn import InteractionTurn
 from app.modules.credit.models.company import Company
 from app.modules.credit.models.credit_application import CreditApplication
+from app.modules.identity.models.user import User
 from app.modules.investigation.models.citation import Citation, CitationReference
 from app.modules.investigation.models.evidence import Evidence
 from app.modules.investigation.models.investigation_run import InvestigationRun
@@ -117,6 +118,8 @@ class KnowledgeAuditRepository:
                 DocumentContent.file_size_bytes,
                 DocumentContent.page_count,
                 KnowledgeDocumentVersion.updated_at,
+                KnowledgeDocumentVersion.updated_by.label("updated_by_id"),
+                User.username.label("updated_by_username"),
                 cit_count_expr,
                 citation_sub.c.last_cited_at,
             )
@@ -135,6 +138,10 @@ class KnowledgeAuditRepository:
             .join(
                 DocumentContent,
                 DocumentContent.content_id == KnowledgeDocumentVersion.content_id,
+            )
+            .outerjoin(
+                User,
+                User.user_id == KnowledgeDocumentVersion.updated_by,
             )
             .outerjoin(
                 citation_sub,

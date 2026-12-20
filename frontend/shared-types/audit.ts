@@ -180,6 +180,7 @@ export interface KbAuditVersionItem {
   page_count: number | null
 
   updated_at: string
+  updated_by: AuditUserRef | null
   citation_count: number
   last_cited_at: string | null
 }

@@ -412,7 +412,10 @@ export function KbAuditTab({
                         )}
                       </td>
                       <td className="px-4 py-3 text-right text-xs text-muted whitespace-nowrap">
-                        {fmtDateTime(item.updated_at)}
+                        <div>{fmtDateTime(item.updated_at)}</div>
+                        <div className="text-[11px] text-heading/80 mt-0.5">
+                          {item.updated_by?.username ?? 'Hệ thống / Seed'}
+                        </div>
                       </td>
                     </tr>
                   )
@@ -525,6 +528,12 @@ export function KbAuditTab({
                         <span className="text-muted">Cập nhật: </span>
                         <span className="text-heading font-medium">
                           {fmtDateTime(detail.updated_at)}
+                        </span>
+                      </div>
+                      <div className="col-span-2">
+                        <span className="text-muted">Người cập nhật: </span>
+                        <span className="text-heading font-medium">
+                          {detail.updated_by?.username ?? 'Hệ thống / Seed'}
                         </span>
                       </div>
                       <div className="col-span-2">

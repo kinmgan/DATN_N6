@@ -223,6 +223,7 @@ class KbAuditVersionItemOut(BaseModel):
     page_count: int | None = None
 
     updated_at: datetime
+    updated_by: AuditUserRef | None = None
     citation_count: int = 0
     last_cited_at: datetime | None = None
 

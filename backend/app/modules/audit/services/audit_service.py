@@ -367,7 +367,7 @@ class AuditService:
             "version_id", "doc_id", "category_title", "title",
             "version_number", "latest_version_number", "effective_status",
             "effective_date", "expiry_date", "processing_status",
-            "citation_count", "last_cited_at", "updated_at", "content_hash",
+            "citation_count", "last_cited_at", "updated_by", "updated_at", "content_hash",
         ])
         yield output.getvalue()
         output.seek(0)
@@ -388,6 +388,7 @@ class AuditService:
                 item.processing_status,
                 item.citation_count,
                 item.last_cited_at.isoformat() if item.last_cited_at else "",
+                item.updated_by.username if item.updated_by else "",
                 item.updated_at.isoformat(),
                 item.content_hash,
             ])
@@ -408,7 +409,7 @@ class AuditService:
             ("Phiên bản", 12), ("Trạng thái hiệu lực", 20),
             ("Hiệu lực từ", 14), ("Hết hiệu lực", 14),
             ("Trạng thái xử lý", 16), ("Lượt Agent trích dẫn", 18),
-            ("Cập nhật lúc", 20), ("SHA-256", 18), ("Version ID", 38),
+            ("Người cập nhật", 18), ("Cập nhật lúc", 20), ("SHA-256", 18), ("Version ID", 38),
         ]
         eff_vi = {
             "ACTIVE": ("Đang áp dụng", "C6EFCE", "006100"),
@@ -450,7 +451,7 @@ class AuditService:
         ws.row_dimensions[header_row].height = 24
 
         zebra = PatternFill("solid", fgColor="F9FAFB")
-        center_cols = {1, 4, 5, 6, 7, 8, 9, 10}
+        center_cols = {1, 4, 5, 6, 7, 8, 9, 10, 11}
         for i, row in enumerate(rows, start=1):
             item = _kb_row_to_item(row)
             label, bg, fg = eff_vi.get(item.effective_status, (item.effective_status, None, None))
@@ -464,6 +465,7 @@ class AuditService:
                 item.expiry_date or "",
                 item.processing_status,
                 item.citation_count,
+                item.updated_by.username if item.updated_by else "Hệ thống / Seed",
                 item.updated_at.astimezone(vn_tz).strftime("%d/%m/%Y %H:%M:%S"),
                 item.content_hash[:12],
                 str(item.version_id),
@@ -494,6 +496,13 @@ class AuditService:
 def _kb_row_to_item(row: Any) -> KbAuditVersionItemOut:
     proc = row.processing_status
     proc_val = proc.value if hasattr(proc, "value") else str(proc)
+    updated_by_id = getattr(row, "updated_by_id", None)
+    updated_by_username = getattr(row, "updated_by_username", None)
+    updated_by_ref = (
+        AuditUserRef(user_id=updated_by_id, username=updated_by_username or "")
+        if updated_by_id is not None
+        else None
+    )
     return KbAuditVersionItemOut(
         version_id=row.version_id,
         doc_id=row.doc_id,
@@ -513,6 +522,7 @@ def _kb_row_to_item(row: Any) -> KbAuditVersionItemOut:
         file_size_bytes=int(row.file_size_bytes or 0),
         page_count=row.page_count,
         updated_at=row.updated_at,
+        updated_by=updated_by_ref,
         citation_count=int(row.citation_count or 0),
         last_cited_at=row.last_cited_at,
     )

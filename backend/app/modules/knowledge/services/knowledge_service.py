@@ -201,6 +201,7 @@ class KnowledgeService:
         filename: str | None,
         effective_date: date | None = None,
         expiry_date: date | None = None,
+        updated_by: uuid.UUID | None = None,
     ) -> tuple[KnowledgeDocument, KnowledgeDocumentVersion, DocumentContent, bool]:
         await self.categories.get_or_raise(knowledge_category_id)
         clean_title = title.strip()
@@ -226,6 +227,7 @@ class KnowledgeService:
             title=clean_title,
             effective_date=effective_date,
             expiry_date=expiry_date,
+            updated_by=updated_by,
         )
         return doc, version, content, created_content
 
@@ -239,6 +241,7 @@ class KnowledgeService:
         filename: str | None,
         effective_date: date | None = None,
         expiry_date: date | None = None,
+        updated_by: uuid.UUID | None = None,
     ) -> tuple[KnowledgeDocumentVersion, DocumentContent, bool]:
         await self.documents.get_or_raise(doc_id)
         clean_title = title.strip()
@@ -266,6 +269,7 @@ class KnowledgeService:
             title=clean_title,
             effective_date=effective_date,
             expiry_date=expiry_date,
+            updated_by=updated_by,
         )
         return version, content, created_content
 
@@ -284,6 +288,7 @@ class KnowledgeService:
         effective_date: date | None = None,
         expiry_date: date | None = None,
         fields_set: set[str] | None = None,
+        updated_by: uuid.UUID | None = None,
     ) -> tuple[KnowledgeDocumentVersion, DocumentContent]:
         pair = await self.versions.get_with_content(version_id)
         if pair is None:
@@ -308,6 +313,8 @@ class KnowledgeService:
             updates["expiry_date"] = expiry_date
 
         if updates:
+            if updated_by is not None:
+                updates["updated_by"] = updated_by
             ver = await self.versions.update(ver, **updates)
         return ver, content
 

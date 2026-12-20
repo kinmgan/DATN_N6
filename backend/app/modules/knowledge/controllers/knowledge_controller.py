@@ -180,7 +180,7 @@ async def create_document(
     effective_date: date | None = Form(None),
     expiry_date: date | None = Form(None),
     file: UploadFile = File(...),
-    _admin: User = Depends(require_admin),
+    admin: User = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ):
     svc = KnowledgeService(session)
@@ -193,6 +193,7 @@ async def create_document(
         filename=file.filename,
         effective_date=effective_date,
         expiry_date=expiry_date,
+        updated_by=admin.user_id,
     )
     cat = await svc.categories.get_or_raise(knowledge_category_id)
     await session.commit()
@@ -233,7 +234,7 @@ async def upload_new_version(
     effective_date: date | None = Form(None),
     expiry_date: date | None = Form(None),
     file: UploadFile = File(...),
-    _admin: User = Depends(require_admin),
+    admin: User = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ):
     svc = KnowledgeService(session)
@@ -246,6 +247,7 @@ async def upload_new_version(
         filename=file.filename,
         effective_date=effective_date,
         expiry_date=expiry_date,
+        updated_by=admin.user_id,
     )
     await session.commit()
     await svc.dispatch_pending_ingests()
@@ -256,7 +258,7 @@ async def upload_new_version(
 async def update_version(
     version_id: uuid.UUID,
     body: KnowledgeVersionUpdateRequest,
-    _admin: User = Depends(require_admin),
+    admin: User = Depends(require_admin),
     svc: KnowledgeService = Depends(_svc),
 ):
     ver, content = await svc.update_version(
@@ -265,6 +267,7 @@ async def update_version(
         effective_date=body.effective_date,
         expiry_date=body.expiry_date,
         fields_set=body.model_fields_set,
+        updated_by=admin.user_id,
     )
     return _to_version_detail(ver, content)
 
