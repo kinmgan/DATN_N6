@@ -1,6 +1,36 @@
-# Hệ thống Hỗ trợ Thẩm định Tín dụng Ngân hàng (Banking Credit Investigation — N6)
+# Hệ thống Hỗ trợ Xác minh Thông tin trong Thẩm định Hồ sơ Vay Doanh nghiệp sử dụng Mô hình Ngôn ngữ Lớn (DATN_N6)
 
-Hệ thống hỗ trợ chuyên viên ngân hàng thẩm định hồ sơ tín dụng doanh nghiệp, kết hợp quản lý không gian làm việc (Workspace), xử lý tài liệu tự động (OCR, Chunking, Vector Embedding), tra cứu dữ liệu đa nguồn (LOS, DMS, CIC, T24) và trợ lý AI Agent truy vết bằng chứng (Evidence & Citation) kèm nhật ký kiểm toán bất biến.
+## Tổng quan & Định vị hệ thống
+
+Dự án xây dựng một **trợ lý AI Agent hỗ trợ xác minh thông tin** phục vụ giai đoạn thẩm định hồ sơ vay khách hàng doanh nghiệp tại ngân hàng thương mại (khảo sát quy trình thực tế tại SHB, tham chiếu Luật Các tổ chức tín dụng năm 2024 và Thông tư 39/2016/TT-NHNN).
+
+Trong thực tế, giai đoạn thẩm định tín dụng doanh nghiệp thường kéo dài từ vài tuần đến vài tháng do chuyên viên phải chuyển đổi liên tục giữa nhiều hệ thống (LOS, DMS, CIC, T24), đối chiếu thủ công báo cáo tài chính và chứng từ dễ lệch kỳ/pháp nhân/đơn vị, đồng thời khó truy vết ngược nguồn khi lập tờ trình và phản biện. Tuy nhiên, việc sử dụng trực tiếp các công cụ LLM phổ thông không đáp ứng được yêu cầu tuân thủ quy trình, bảo mật dữ liệu và khả năng giải trình của ngành ngân hàng.
+
+Hệ thống được định vị là **công cụ hỗ trợ điều tra và xác minh có kiểm soát**, không thay thế vai trò và trách nhiệm pháp lý của chuyên viên thẩm định:
+
+- **Khung nghiệp vụ chặt chẽ, LLM có thể thay thế:** Hệ thống định nghĩa sẵn quy trình, ràng buộc và công cụ xác minh; mô hình ngôn ngữ lớn đóng vai trò hiểu ngôn ngữ và lập kế hoạch điều tra linh hoạt, có thể thay đổi qua cấu hình mà không ảnh hưởng đến tính đúng đắn của nghiệp vụ.
+- **Độ tin cậy và khả năng giải trình:** Mọi kết luận phải đi kèm bằng chứng trích nguồn tới đúng tài liệu/trang hoặc bản ghi có thật, mọi phép tính thực hiện qua công cụ tính toán, và khi thiếu căn cứ hoặc nguồn không truy cập được phải nêu rõ thay vì suy diễn.
+- **Chỉ đọc, nội bộ và kiểm toán bất biến:** Hệ thống chỉ có quyền đọc (read-only) đối với các hệ thống nguồn (LOS, DMS, CIC, T24 — được mô phỏng theo cấu trúc thực tế trong phạm vi đồ án), định hướng triển khai trong hạ tầng ngân hàng (hoặc gói Enterprise có cam kết bảo mật), phân quyền theo vai trò và hồ sơ được giao, cùng nhật ký kiểm toán chỉ thêm dòng (append-only).
+
+### Phạm vi hệ thống
+
+**Trong phạm vi (In-Scope)** — áp dụng cho hồ sơ vay doanh nghiệp đã được RM khởi tạo trên LOS, có tài liệu trên DMS và được phân công thẩm định:
+
+- **Chuyên viên thẩm định (`ANALYST`):**
+  - Nhận **giấy làm việc thẩm định theo khối** đã được điền sơ bộ kèm tài liệu tham chiếu khi hồ sơ sẵn sàng; chỉnh sửa trực tiếp, đồng cộng tác, gộp bản theo khối và xem lịch sử phiên bản.
+  - Đặt câu hỏi xác minh bằng ngôn ngữ tự nhiên để AI Agent tự lập kế hoạch điều tra, tra cứu và đối chiếu đa nguồn (hồ sơ DMS, CIC, T24, văn bản quy định), trả về kết luận kèm mức độ đủ căn cứ và trích dẫn kiểm chứng được.
+  - Số hóa tài liệu (OCR) kèm đối chiếu song song với bản gốc; tra cứu trực tiếp DMS, CIC, T24 không qua Agent; lưu và đánh giá các câu trả lời quan trọng.
+- **Quản trị viên / Trưởng phòng (`ADMIN`):**
+  - Tiếp nhận hồ sơ từ LOS, kích hoạt chuẩn bị workspace, phân công/hủy phân công chuyên viên và đóng hồ sơ (giữ nguyên dữ liệu và nhật ký).
+  - Quản lý kho văn bản quy định nội bộ và văn bản pháp luật theo ngày hiệu lực; quản lý mẫu thẩm định.
+  - Theo dõi hiệu năng AI Agent và tra cứu nhật ký kiểm toán toàn bộ thao tác của người dùng và Agent.
+
+**Ngoài phạm vi (Out-of-Scope)** — các tác vụ thuộc thẩm quyền, chuyên môn độc lập và trách nhiệm pháp lý của con người:
+
+- Đưa ra kiến nghị hoặc quyết định cấp tín dụng; tự động soạn tờ trình tín dụng hoàn chỉnh.
+- Định giá tài sản bảo đảm, ý kiến pháp chế, xếp hạng tín dụng nội bộ, kiểm tra giới hạn cấp tín dụng.
+- Phần việc tiếp nhận khách hàng của RM, khảo sát thực địa, tra cứu đăng ký biện pháp bảo đảm ngoài ngân hàng và các bước sau phê duyệt (giải ngân, giám sát khoản vay).
+- Ghi hoặc sửa dữ liệu trên các hệ thống nguồn, hoặc kết nối trực tiếp hệ thống vận hành thật của một ngân hàng cụ thể.
 
 ---
 
