@@ -113,3 +113,17 @@
   --color-body: #123646;
   --color-muted: #1f4b52;
 }
+
+/* Sidebar xanh lá nhạt #C0DAAA: chữ đen, mục đang chọn nền trắng. */
+.theme-matcha {
+  --color-surface: #c0daaa;
+  --color-surface-elevated: #ffffff;
+  --color-platinum: #aed094;
+  --color-line: rgb(0 0 0 / 0.12);
+  --color-heading: #000000;
+  --color-body: #111111;
+  --color-muted: #2f3b26;
+  --color-brand: #1b475d;
+  --color-brand-hover: #143648;
+  --color-brand-foreground: #ffffff;
+}

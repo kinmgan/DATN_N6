@@ -4,11 +4,8 @@ import {
   Check,
   ClipboardList,
   FileText,
-  Folder,
-  FolderOpen,
   Loader2,
   LogOut,
-  MessageSquare,
   PanelLeftClose,
   Pencil,
   RefreshCw,
@@ -208,7 +205,7 @@ export function WorkspaceSidebar() {
   return (
     <aside
       aria-label="Thanh điều hướng Không gian thẩm định"
-      className={`print:hidden theme-teal shrink-0 h-full bg-surface border-r border-line/60 flex flex-col transition-all duration-200 ease-in-out overflow-hidden ${isSidebarOpen ? 'w-72' : 'w-0 border-r-0'
+      className={`print:hidden theme-matcha shrink-0 h-full bg-surface border-r border-line flex flex-col transition-all duration-200 ease-in-out overflow-hidden ${isSidebarOpen ? 'w-72' : 'w-0 border-r-0'
         }`}
     >
       <div className="w-72 h-full flex flex-col">
@@ -233,7 +230,7 @@ export function WorkspaceSidebar() {
             onClick={toggleSidebar}
             title="Thu gọn thanh bên"
             aria-label="Thu gọn thanh bên"
-            className="p-1 rounded-md text-muted hover:text-heading hover:bg-platinum/35 transition-colors cursor-pointer"
+            className="p-1 rounded-md text-muted hover:text-heading hover:bg-black/5 transition-colors cursor-pointer"
           >
             <PanelLeftClose className="w-4 h-4" />
           </button>
@@ -253,7 +250,7 @@ export function WorkspaceSidebar() {
               <span>Đang tải danh sách...</span>
             </div>
           ) : workspacesError && workspaces.length === 0 ? (
-            <div className="mx-1.5 p-3 rounded-lg border border-red-300/40 bg-red-500/10 text-xs text-red-200 space-y-2">
+            <div className="mx-1.5 p-3 rounded-lg border border-red-300 bg-red-50 text-xs text-red-700 space-y-2">
               <div className="flex items-start gap-1.5">
                 <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                 <span>{workspacesError}</span>
@@ -261,7 +258,7 @@ export function WorkspaceSidebar() {
               <button
                 type="button"
                 onClick={() => void fetchWorkspaces()}
-                className="inline-flex items-center gap-1 font-medium text-red-200 hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 font-medium text-red-700 hover:underline cursor-pointer"
               >
                 <RefreshCw className="w-3 h-3" />
                 <span>Thử lại</span>
@@ -291,7 +288,6 @@ export function WorkspaceSidebar() {
                   loadingMoreThreadsByWorkspace[ws.workspace_id],
                 )
                 const displayTitle = formatWorkspaceDisplayTitle(ws.title)
-                const IconComponent = isActive ? FolderOpen : Folder
                 const normalizedSearch = foldForSearch(threadSearchQuery.trim())
                 const filteredThreads =
                   isActive && normalizedSearch
@@ -316,19 +312,16 @@ export function WorkspaceSidebar() {
                     {/* Dòng Workspace */}
                     <div
                       className={`group relative flex items-start justify-between gap-1 rounded-xl border px-3 py-2.5 text-sm transition-colors ${isActive
-                        ? 'bg-platinum/80 border-white/15 text-brand font-semibold'
-                        : 'border-transparent text-heading font-medium hover:bg-platinum/40'
+                        ? 'bg-surface-elevated border-black/10 text-heading font-semibold shadow-2xs'
+                        : 'border-transparent text-heading font-medium hover:bg-white/45'
                         }`}
                     >
                       <button
                         type="button"
                         onClick={() => handleSelectWorkspace(ws.workspace_id)}
                         title={ws.title}
-                        className="flex-1 min-w-0 flex items-start gap-3 text-left cursor-pointer focus:outline-none"
+                        className="flex-1 min-w-0 text-left cursor-pointer focus:outline-none"
                       >
-                        <IconComponent
-                          className={`w-5 h-5 mt-px shrink-0 ${isActive ? 'text-brand' : 'text-muted'}`}
-                        />
                         <span className="line-clamp-2 leading-snug">{displayTitle}</span>
                       </button>
 
@@ -349,7 +342,7 @@ export function WorkspaceSidebar() {
 
                     {/* Accordion: Chức năng chính & danh sách cuộc trò chuyện khi Workspace đang mở */}
                     {isActive && (
-                      <div className="mt-1.5 ml-5 pl-3 border-l border-line space-y-1 py-1">
+                      <div className="mt-1.5 ml-2.5 pl-3 border-l border-line space-y-1 py-1">
                         {/* Lối vào cố định: Báo cáo thẩm định (nổi bật) & Hỏi đáp / Tra cứu */}
                         <div className="space-y-1 pb-1.5 mb-1 border-b border-line/70">
                           <button
@@ -357,8 +350,8 @@ export function WorkspaceSidebar() {
                             onClick={() => handleSelectWorkspace(ws.workspace_id)}
                             className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[13px] text-left transition-colors cursor-pointer ${
                               isAppraisalActive
-                                ? 'bg-brand text-brand-foreground font-semibold shadow-2xs'
-                                : 'bg-brand/15 text-brand border border-brand/30 hover:bg-brand/25 font-semibold'
+                                ? 'bg-surface-elevated text-heading font-semibold shadow-2xs'
+                                : 'text-body hover:text-heading hover:bg-white/45 font-medium'
                             }`}
                           >
                             <ClipboardList className="w-3.5 h-3.5 shrink-0" />
@@ -370,8 +363,8 @@ export function WorkspaceSidebar() {
                             onClick={() => handleOpenWorkspaceHub(ws.workspace_id)}
                             className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[13px] text-left transition-colors cursor-pointer ${
                               isHubActive
-                                ? 'bg-platinum/80 text-brand font-semibold'
-                                : 'text-body hover:text-heading hover:bg-platinum/40'
+                                ? 'bg-surface-elevated text-heading font-semibold shadow-2xs'
+                                : 'text-body hover:text-heading hover:bg-white/45'
                             }`}
                           >
                             <FileText className="w-3.5 h-3.5 shrink-0 opacity-85" />
@@ -394,7 +387,7 @@ export function WorkspaceSidebar() {
                               }}
                               placeholder="Lọc cuộc trò chuyện..."
                               aria-label="Lọc cuộc trò chuyện"
-                              className="w-full rounded-lg border border-line bg-platinum/30 pl-8 pr-7 py-1.5 text-[13px] text-heading placeholder:text-muted focus:outline-none focus:border-brand/60 transition-colors"
+                              className="w-full rounded-lg border border-line bg-white/50 pl-8 pr-7 py-1.5 text-[13px] text-heading placeholder:text-muted focus:outline-none focus:bg-white/80 focus:border-black/30 transition-colors"
                             />
                             {threadSearchQuery && (
                               <button
@@ -489,8 +482,8 @@ export function WorkspaceSidebar() {
                                   key={thread.thread_id}
                                   className={`group/thread flex items-center justify-between gap-1 rounded-lg transition-colors ${
                                     isThreadActive
-                                      ? 'bg-platinum/80 text-brand font-semibold'
-                                      : 'text-body hover:text-heading hover:bg-platinum/40'
+                                      ? 'bg-surface-elevated text-heading font-semibold shadow-2xs'
+                                      : 'text-body hover:text-heading hover:bg-white/45'
                                   }`}
                                 >
                                   <button
@@ -503,9 +496,8 @@ export function WorkspaceSidebar() {
                                       )
                                     }
                                     title={thread.title || 'Cuộc trò chuyện không tiêu đề'}
-                                    className="min-w-0 flex-1 flex items-center gap-2 px-2.5 py-2 text-[13px] text-left cursor-pointer"
+                                    className="min-w-0 flex-1 px-2.5 py-2 text-[13px] text-left cursor-pointer"
                                   >
-                                    <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-80" />
                                     <span className="block truncate">
                                       {thread.title || 'Cuộc trò chuyện không tiêu đề'}
                                     </span>
@@ -617,7 +609,7 @@ export function WorkspaceSidebar() {
               onClick={handleLogout}
               title="Đăng xuất"
               aria-label="Đăng xuất"
-              className="p-1.5 rounded-md text-muted hover:text-red-300 hover:bg-red-400/10 transition-colors cursor-pointer shrink-0"
+              className="p-1.5 rounded-md text-muted hover:text-red-700 hover:bg-red-600/10 transition-colors cursor-pointer shrink-0"
             >
               <LogOut className="w-4 h-4" />
             </button>
