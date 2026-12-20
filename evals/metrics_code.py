@@ -24,7 +24,9 @@ from evals.schemas import (
     TraceRecord,
 )
 from evals.scoring_v2 import (
+    fold_dashes,
     generation_cost_usd,
+    keyword_norm,
     latency_breakdown,
     score_facts_v2,
     score_finding_key_numbers,
@@ -43,10 +45,23 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 
-def normalize_for_match(text: str) -> str:
-    """Lowercase, strip thousand separators between digits, collapse whitespace."""
+SCORER_VERSIONS = ("2.1", "2.0", "1.1")
+
+
+def is_dash_insensitive(scorer_version: str) -> bool:
+    """Scorer 2.1+: "16/NQ-HĐQT" and "16/NQ HĐQT" match (evidence strings, fact keywords, anchors)."""
+    return scorer_version not in ("2.0", "1.1")
+
+
+def normalize_for_match(text: str, fold: bool = False) -> str:
+    """Lowercase, strip thousand separators between digits, collapse whitespace.
+
+    `fold=True` (scorer 2.1) also turns hyphens / dashes into spaces; apply it to both needle and haystack.
+    """
     t = (text or "").lower()
     t = re.sub(r"(?<=\d)[.,](?=\d)", "", t)
+    if fold:
+        t = fold_dashes(t)
     t = re.sub(r"\s+", " ", t).strip()
     return t
 
@@ -493,10 +508,11 @@ async def load_evidence_corpora(
 # ---------------------------------------------------------------------------
 
 
-def _texts_satisfy(ev: GoldEvidence, norm_text: str) -> bool:
-    all_ok = all(contains_term(normalize_for_match(s), norm_text) for s in ev.must_contain_all)
+def _texts_satisfy(ev: GoldEvidence, norm_text: str, fold: bool = False) -> bool:
+    """`norm_text` must come from `normalize_for_match(..., fold=fold)`."""
+    all_ok = all(contains_term(normalize_for_match(s, fold), norm_text) for s in ev.must_contain_all)
     any_ok = (not ev.must_contain_any) or any(
-        contains_term(normalize_for_match(s), norm_text) for s in ev.must_contain_any
+        contains_term(normalize_for_match(s, fold), norm_text) for s in ev.must_contain_any
     )
     return all_ok and any_ok
 
@@ -595,8 +611,11 @@ def _match_gold_evidence(
     trace: TraceRecord,
     doc_content_ids: dict[str, str | None] | None = None,
     legacy_single_tool: bool = False,
+    fold: bool = False,
 ) -> tuple[bool, int | None]:
     """Return `(matched, best_rank)` for a single GoldEvidence item.
+
+    `fold=True` (scorer 2.1) makes the string match hyphen / dash insensitive.
 
     Document evidence is matched per retrieval call against that call's top-8, restricted to the tools
     of the evidence's domain (see `_evidence_source_tools`) and to its acceptable locations (document +
@@ -634,21 +653,21 @@ def _match_gold_evidence(
     for top8 in call_top8_lists:
         for loc_cid, loc_page in locations:
             eligible = [
-                (idx, normalize_for_match(ch.content))
+                (idx, normalize_for_match(ch.content, fold))
                 for idx, ch in enumerate(top8, start=1)
                 if _chunk_in_location(ch, loc_cid, loc_page)
             ]
             if not eligible:
                 continue
             # 1. Single-chunk match
-            rank = next((idx for idx, txt in eligible if _texts_satisfy(ev, txt)), None)
+            rank = next((idx for idx, txt in eligible if _texts_satisfy(ev, txt, fold)), None)
             # 2. Split-chunk match inside the same location
-            if rank is None and _texts_satisfy(ev, "\n".join(txt for _, txt in eligible)):
+            if rank is None and _texts_satisfy(ev, "\n".join(txt for _, txt in eligible), fold):
                 rank = next(
                     (
                         idx
                         for idx, txt in eligible
-                        if any(contains_term(normalize_for_match(s), txt) for s in ev.must_contain_all)
+                        if any(contains_term(normalize_for_match(s, fold), txt) for s in ev.must_contain_all)
                     ),
                     eligible[0][0],
                 )
@@ -711,7 +730,15 @@ def score_trace_code(
 
     `legacy_single_tool=True` re-scores traces produced before the `search_documents` / `search_knowledge`
     split (golden < 2.0): knowledge evidence may then be satisfied from `search_documents` output.
+
+    `scorer_version="2.1"`: as 2.0, plus hyphen / dash-insensitive evidence strings, fact keywords and
+    anchors, and the extra aliases of `scoring_v2._ALIASES_V21`. 2.0 stays available, unchanged, so old
+    runs can be re-scored exactly as they were reported.
     """
+    if scorer_version not in SCORER_VERSIONS:
+        raise ValueError(f"scorer_version không hợp lệ: {scorer_version!r} (cho phép: {SCORER_VERSIONS})")
+    v21 = is_dash_insensitive(scorer_version)
+
     # 1. Intent Accuracy
     intent_pred = trace.intent
     accepted_intents = {question.expected_intent, *question.acceptable_intents}
@@ -723,7 +750,7 @@ def score_trace_code(
     evidence_matches: dict[str, bool] = {}
     ranks: list[int] = []
     for ev in question.gold_evidence:
-        matched, rank = _match_gold_evidence(ev, trace, doc_content_ids, legacy_single_tool)
+        matched, rank = _match_gold_evidence(ev, trace, doc_content_ids, legacy_single_tool, fold=v21)
         evidence_matches[ev.id] = matched
         if matched and rank is not None and ev.source in ("workspace", "knowledge"):
             ranks.append(rank)
@@ -874,17 +901,17 @@ def score_trace_code(
             if numeric_spec_matches(gf.numeric, extracted_nums, text=answer_text)  # type: ignore[arg-type]
         )
     else:
-        fact_info = score_facts_v2(question.gold_facts, answer_text)
+        fact_info = score_facts_v2(question.gold_facts, answer_text, extended=v21)
         num_matched = fact_info["num_matched"]
     num_fact_recall = round(num_matched / len(numeric_facts), 4) if numeric_facts else None
 
     kw_facts = [gf for gf in question.gold_facts if gf.keywords_any or gf.keywords_all]
     if kw_facts:
-        ans_low = answer_text.lower()
+        ans_low = keyword_norm(answer_text, v21)
         kw_hits = 0
         for gf in kw_facts:
-            any_ok = (not gf.keywords_any) or any(k.lower() in ans_low for k in gf.keywords_any)
-            all_ok = all(k.lower() in ans_low for k in gf.keywords_all)
+            any_ok = (not gf.keywords_any) or any(keyword_norm(k, v21) in ans_low for k in gf.keywords_any)
+            all_ok = all(keyword_norm(k, v21) in ans_low for k in gf.keywords_all)
             if any_ok and all_ok:
                 kw_hits += 1
         keyword_match_rate: float | None = round(kw_hits / len(kw_facts), 4)

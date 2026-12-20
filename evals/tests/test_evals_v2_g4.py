@@ -46,8 +46,8 @@ GOLDEN = load_golden_dataset(EVALS_DIR / "golden" / "golden_set.json")
 Q = {q.id: q for q in GOLDEN.questions}
 
 
-def test_versions_bumped_to_2_0_0():
-    assert __version__ == "2.0.0" and RUBRIC_VERSION == "2.0.0" and SCORER_VERSION == "2.0"
+def test_versions_v2():
+    assert __version__ == "2.0.0" and RUBRIC_VERSION == "2.0.0" and SCORER_VERSION == "2.1"
 
 
 # --------------------------------------------------------------------- G4.1 stats

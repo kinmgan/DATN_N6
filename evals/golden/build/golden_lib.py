@@ -24,7 +24,7 @@ if hasattr(sys.stdout, "reconfigure"):
 from evals.validate import safe_eval_decimal  # noqa: E402
 
 D = Decimal
-VERSION = "2.0.0"
+VERSION = "2.0.1"
 CRED = "evals/credit-application/DHC"
 
 # ---------------------------------------------------------------------------

@@ -164,6 +164,62 @@ def test_score_trace_code_uses_v2_and_legacy_flag():
     assert legacy.num_facts_matched == 1  # old 0.5 % relative tolerance
 
 
+# ---------------------------------------------------------------- scorer 2.1
+
+
+def test_v21_keywords_ignore_dashes_v20_unchanged():
+    f = GoldFact(id="f", text="x", keywords_all=["16/NQ-HĐQT"], keywords_any=["BIDV"])
+    ans = "Nghị quyết 16/NQ HĐQT ngày 29/04/2025 tại BIDV"
+    assert score_facts_v2([f], ans)["fact_matches"]["f"] is False  # 2.0 as reported before
+    assert score_facts_v2([f], ans, extended=True)["fact_matches"]["f"] is True
+    # negative control: another resolution number still fails
+    assert score_facts_v2([f], "Nghị quyết 17/NQ HĐQT tại BIDV", extended=True)["fact_matches"]["f"] is False
+
+
+def test_v21_anchor_ignores_dashes_and_keeps_number_offsets():
+    spec = _spec(600000000000, anchors=["16/NQ-HĐQT"], window=5)
+    ans = "Theo 16/NQ – HĐQT, hạn mức là 600.000.000.000 đồng"
+    assert not match_numeric_fact(spec, ans)[0]
+    assert match_numeric_fact(spec, ans, extended=True)[0]
+    # a minus sign must not turn into a positive match
+    assert not match_numeric_fact(spec, "Theo 16/NQ-HĐQT, chênh lệch -600.000.000.000 đồng", extended=True)[0]
+
+
+def test_v21_alias_total_assets():
+    f = GoldFact(id="f", text="x", numeric=_spec(3579098394545, anchors=["tổng tài sản"]))
+    ans = "Tổng cộng tài sản: 3.579.098.394.545 VND"
+    assert score_facts_v2([f], ans)["fact_matches"]["f"] is False
+    assert score_facts_v2([f], ans, extended=True)["fact_matches"]["f"] is True
+
+
+def test_v21_evidence_string_ignores_dashes():
+    from evals.metrics_code import _texts_satisfy, normalize_for_match
+    from evals.schemas import GoldEvidence
+
+    ev = GoldEvidence(id="e", source="workspace", must_contain_all=["17/NQ-HĐQT"], must_contain_any=["VietinBank"])
+    chunk = "Nghị quyết số 17/NQ HĐQT về hạn mức tại VietinBank"
+    assert not _texts_satisfy(ev, normalize_for_match(chunk))
+    assert _texts_satisfy(ev, normalize_for_match(chunk, fold=True), fold=True)
+
+
+def test_score_trace_code_v21_and_unknown_version():
+    import pytest
+
+    q = GoldenQuestion(
+        id="T2", group="A", question="q", expected_intent="INVESTIGATE", gold_answer="a",
+        gold_facts=[GoldFact(id="f1", text="t", keywords_all=["41/NQ-HĐQT"])],
+    )
+    tr = TraceRecord(question_id="T2", group="A", run_idx=0, question="q", workspace_id="w",
+                     final_answer="Nghị quyết 41/NQ HĐQT")
+    kw = dict(allowed_tax_code="1", allowed_cif_code="2")
+    assert score_trace_code(q, tr, scorer_version="2.0", **kw).fact_matches == {"f1": False}
+    v21 = score_trace_code(q, tr, scorer_version="2.1", **kw)
+    assert v21.fact_matches == {"f1": True} and v21.scorer_version == "2.1"
+    assert v21.keyword_facts_matched_rate == 1.0
+    with pytest.raises(ValueError):
+        score_trace_code(q, tr, scorer_version="9.9", **kw)
+
+
 # ---------------------------------------------------------------- G4.3 key numbers
 
 

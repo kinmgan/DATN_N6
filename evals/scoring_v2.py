@@ -56,11 +56,35 @@ _ALIASES: list[tuple[re.Pattern[str], str]] = [
 ]
 
 
-def canon_text(text: str) -> str:
-    """Expand abbreviations (see `_ALIASES`). Idempotent; keeps case of untouched text."""
+# Scorer 2.1 only: extra synonyms seen in real answers ("Tổng cộng tài sản" is the balance-sheet line name).
+# Kept apart from `_ALIASES` so that scorer 2.0 re-scores old runs byte-for-byte as before.
+_ALIASES_V21: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(p, re.IGNORECASE | re.UNICODE), r)
+    for p, r in ((r"tổng\s+cộng\s+tài\s+sản", "tổng tài sản"),)
+]
+
+# Hyphen / dash variants. Scorer 2.1 folds them to a space (one char for one char, so offsets are kept):
+# documents write "16/NQ HĐQT" or "16/NQ-HĐQT" for the same resolution number.
+_DASH_RE = re.compile(r"[-‐‑‒–—]")
+
+
+def fold_dashes(text: str) -> str:
+    """Replace every hyphen / dash with a space, keeping the string length."""
+    return _DASH_RE.sub(" ", text or "")
+
+
+def _ws(text: str) -> str:
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
+def canon_text(text: str, extended: bool = False) -> str:
+    """Expand abbreviations (see `_ALIASES`; `extended` adds scorer-2.1 `_ALIASES_V21`). Idempotent."""
     out = text or ""
     for pat, rep in _ALIASES:
         out = pat.sub(rep, out)
+    if extended:
+        for pat, rep in _ALIASES_V21:
+            out = pat.sub(rep, out)
     return out
 
 
@@ -187,11 +211,22 @@ def _word_gap(text: str, a: int, b: int) -> int:
     return len(re.findall(r"\s+", text[lo:hi]))
 
 
-def _anchor_spans(text_low: str, anchors: list[str]) -> list[tuple[int, int]]:
+def _anchor_spans(text_low: str, anchors: list[str], extended: bool = False) -> list[tuple[int, int]]:
+    """Find anchor phrases in `text_low`.
+
+    2.0: exact substring of the single-spaced anchor. 2.1 (`extended`, `text_low` already dash-folded):
+    dashes in the anchor are folded too and any run of whitespace may separate its words.
+    """
     spans: list[tuple[int, int]] = []
     for a in anchors:
-        al = re.sub(r"\s+", " ", canon_text(a).lower()).strip()
+        al = re.sub(r"\s+", " ", canon_text(a, extended).lower()).strip()
+        if extended:
+            al = _ws(fold_dashes(al))
         if not al:
+            continue
+        if extended:
+            pat = re.compile(r"\s+".join(re.escape(w) for w in al.split(" ")))
+            spans.extend((m.start(), m.end()) for m in pat.finditer(text_low))
             continue
         start = 0
         while (i := text_low.find(al, start)) >= 0:
@@ -200,13 +235,19 @@ def _anchor_spans(text_low: str, anchors: list[str]) -> list[tuple[int, int]]:
     return spans
 
 
-def match_numeric_fact(spec: NumericSpec, text: str, mentions: list[NumberMention] | None = None) -> tuple[bool, bool]:
+def match_numeric_fact(
+    spec: NumericSpec,
+    text: str,
+    mentions: list[NumberMention] | None = None,
+    extended: bool = False,
+) -> tuple[bool, bool]:
     """Scorer v2 numeric fact -> `(matched, value_present_but_not_anchored)`.
 
     `matched` needs a mention that equals the value at its displayed precision AND (when the spec has
-    entity anchors) lies within `anchor_window_words` words of one anchor.
+    entity anchors) lies within `anchor_window_words` words of one anchor. `extended` = scorer 2.1
+    (extra aliases, dash-insensitive anchors); numbers are still read from the unfolded text.
     """
-    text = canon_text(text)
+    text = canon_text(text, extended)
     ments = mentions if mentions is not None else extract_mentions(text)
     candidates = [m for m in ments if mention_matches_value(spec, m)]
     if not candidates:
@@ -215,7 +256,9 @@ def match_numeric_fact(spec: NumericSpec, text: str, mentions: list[NumberMentio
     if not anchors:
         return True, False
     low = (text or "").lower()
-    spans = _anchor_spans(low, anchors)
+    if extended:
+        low = fold_dashes(low)  # same length: mention offsets stay valid
+    spans = _anchor_spans(low, anchors, extended)
     if not spans:
         return False, True
     win = spec.anchor_window_words
@@ -228,21 +271,29 @@ def match_numeric_fact(spec: NumericSpec, text: str, mentions: list[NumberMentio
     return False, True
 
 
-def keyword_fact_ok(gf: GoldFact, answer_low: str) -> bool:
-    any_ok = (not gf.keywords_any) or any(k.lower() in answer_low for k in gf.keywords_any)
-    all_ok = all(k.lower() in answer_low for k in gf.keywords_all)
+def keyword_norm(text: str, extended: bool = False) -> str:
+    """Lowercase; scorer 2.1 also folds dashes and collapses whitespace (apply to answer AND keywords)."""
+    low = (text or "").lower()
+    return _ws(fold_dashes(low)) if extended else low
+
+
+def keyword_fact_ok(gf: GoldFact, answer_low: str, extended: bool = False) -> bool:
+    """`answer_low` must come from `keyword_norm(answer, extended)`."""
+    any_ok = (not gf.keywords_any) or any(keyword_norm(k, extended) in answer_low for k in gf.keywords_any)
+    all_ok = all(keyword_norm(k, extended) in answer_low for k in gf.keywords_all)
     return any_ok and all_ok
 
 
-def score_facts_v2(facts: list[GoldFact], answer: str) -> dict[str, Any]:
+def score_facts_v2(facts: list[GoldFact], answer: str, extended: bool = False) -> dict[str, Any]:
     """Weighted fact score (required fact = 2x; any missing required fact caps the score below 0.5).
 
     A fact passes when its numeric condition (anchored, precision-aware) AND its keyword conditions hold.
     Facts with neither are not scorable by code and are skipped (the judge covers them).
+    `extended=True` is scorer 2.1: extra aliases and dash/whitespace-insensitive anchors and keywords.
     """
-    answer = canon_text(answer)
+    answer = canon_text(answer, extended)
     mentions = extract_mentions(answer)
-    low = (answer or "").lower()
+    low = keyword_norm(answer, extended)
     matches: dict[str, bool] = {}
     misses: list[str] = []
     num_total = num_ok = 0
@@ -255,14 +306,14 @@ def score_facts_v2(facts: list[GoldFact], answer: str) -> dict[str, Any]:
             continue
         ok = True
         if has_num:
-            n_ok, unanchored = match_numeric_fact(gf.numeric, answer, mentions)  # type: ignore[arg-type]
+            n_ok, unanchored = match_numeric_fact(gf.numeric, answer, mentions, extended)  # type: ignore[arg-type]
             num_total += 1
             num_ok += 1 if n_ok else 0
             if unanchored:
                 misses.append(gf.id)
             ok = n_ok
         if ok and has_kw:
-            ok = keyword_fact_ok(gf, low)
+            ok = keyword_fact_ok(gf, low, extended)
         matches[gf.id] = ok
         total_w += gf.weight
         got_w += gf.weight if ok else 0

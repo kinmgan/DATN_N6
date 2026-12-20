@@ -3,6 +3,20 @@
 Golden set của `evals/` (workspace DHC `273b911a-d786-4ed9-b490-c6d3c2038256`).
 Từ v2.0.0 file `golden_set.json` **chỉ được sinh bởi** `evals/golden/build/build_golden.py` (không sửa tay).
 
+## v2.0.1 — 2026-12-20 (52 câu, không đổi phạm vi)
+
+Không đổi câu hỏi hay evidence; sửa cách chấm của A04, B13 và sửa đáp án sai của D47. Bản trước được đóng băng ở `golden_set.v2.0.0.json` và `golden_set.natural.v2.0.0.json` để so sánh với các run cũ.
+
+| Câu | Thay đổi | Lý do |
+|---|---|---|
+| A04 | f3 thêm `keywords_any` "giảm 100%" | Câu trả lời đúng ("nợ dài hạn giảm 100%") nhưng code chấm trượt |
+| B13 | f2 thêm "không có nợ quá hạn", "không phát sinh nợ quá hạn"; f3 thêm "không phát hiện vi phạm", "không vượt quá hạn mức" | Như trên (judge 1,0, code 0,33) |
+| D47 | Đổi từ "từ chối, trường để trống" (`should_refuse=true`, `insufficient_evidence`) sang "được trả lời số 045064004812" (`should_refuse=false`); f1 = số định danh, f2 (không bắt buộc) = nêu nguồn GCN ĐKDN | Gold v2.0.0 sai: số có trong GCN lần 24 (tr.3 lớp chữ gốc, tr.4 bản tiếng Anh); chunk OCR tiếng Việt tr.3 làm mất trường này. Chủ dự án quyết định chuyên viên được xem số này |
+
+Bộ câu hỏi tự nhiên `golden_set.natural.json` nay được sinh bằng `build/build_natural.py` từ `golden_set.json` + `build/natural_questions.json` (chỉ thay `question`), không chép tay nữa.
+
+Đi kèm scorer 2.1 (`evals/scoring_v2.py`, `evals/metrics_code.py`): không phân biệt gạch nối ("16/NQ-HĐQT" = "16/NQ HĐQT") khi khớp evidence, keyword và anchor; thêm alias "tổng cộng tài sản" = "tổng tài sản". `score-code --scorer-version 2.0` vẫn tái hiện đúng điểm cũ.
+
 ## v2.0.0 — 2026-12-02 (30 → 52 câu)
 
 Trạng thái: gate tự động đạt (`validate --strict --check-db` 0 lỗi / 0 cảnh báo; negative control 12/12). **Chờ người duyệt ký** — xem `REVIEW_CHECKLIST_v2.md`.
