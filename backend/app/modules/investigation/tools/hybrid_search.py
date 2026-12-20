@@ -31,7 +31,7 @@ from app.modules.knowledge.repositories.knowledge_repository import ChunkHit
 from app.modules.knowledge.services.knowledge_service import KnowledgeService
 from app.modules.workspace.models import SourceDocument
 
-DEFAULT_TOP_K = 5
+DEFAULT_TOP_K = 8  # khớp ngưỡng Hit@8 / Recall@8 của evals (trước 2026-12-20: 5)
 MAX_TOP_K = 15
 STRONG_VECTOR_DISTANCE_THRESHOLD = 0.42
 MEDIUM_VECTOR_DISTANCE_THRESHOLD = 0.52
