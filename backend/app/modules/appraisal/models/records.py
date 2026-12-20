@@ -125,7 +125,8 @@ class AppraisalBlockEvent(Base):
     """Bảng `appraisal_block_events` - Một thao tác trên một khối (nhật ký của trang thẩm định).
 
     `block_id`: khối AI dùng section_id, khối người dùng dùng blockId trong `doc`. `field_id` chỉ khi vô hiệu hóa /
-    bật lại một field. Thao tác AI có `generation_id`; thao tác lưu trang có `page_version_id`.
+    bật lại một field. Thao tác AI có `generation_id`; thao tác lưu trang có `page_version_id`. Vô hiệu hóa/bật lại
+    có `generation_id` của lần sinh đang hiển thị, trống nếu section chưa sinh (áp dụng cho mọi lần sinh sau).
     """
 
     __tablename__ = "appraisal_block_events"

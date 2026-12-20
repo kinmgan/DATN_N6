@@ -44,7 +44,6 @@ def initial_page_doc(sections: list[AppraisalSection]) -> dict:
                     "blockId": str(s.section_id),
                     "sectionId": str(s.section_id),
                     "hidden": False,
-                    "conflict": None,
                 },
             }
             for s in sections

@@ -5,7 +5,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { AppraisalSectionNodeView } from '../AppraisalSectionNodeView'
 
-/** Các loại khối cấp cao nhất mang `blockId`, `hidden`, `conflict` (mục 0.9 của kế hoạch) */
+/** Các loại khối cấp cao nhất mang `blockId`, `hidden` (mục 0.9 của kế hoạch) */
 const BLOCK_TYPES = [
   'paragraph',
   'heading',
@@ -39,12 +39,6 @@ export const BlockMeta = Extension.create({
             keepOnSplit: false,
             parseHTML: (el) => el.getAttribute('data-hidden') === 'true',
             renderHTML: (attrs) => (attrs.hidden ? { 'data-hidden': 'true' } : {}),
-          },
-          conflict: {
-            default: null,
-            keepOnSplit: false,
-            parseHTML: () => null,
-            renderHTML: (attrs) => (attrs.conflict ? { 'data-conflict': 'true' } : {}),
           },
         },
       },

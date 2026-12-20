@@ -7,15 +7,22 @@ import copy
 import pytest
 
 from app.modules.appraisal.enums import AppraisalAction as A
-from app.modules.appraisal.services.page_merge import DocError, initial_section_node, merge, validate_doc
+from app.modules.appraisal.services.page_merge import (
+    DocError,
+    canonical_doc,
+    initial_section_node,
+    merge,
+    same_block,
+    validate_doc,
+)
 
 S1, S2 = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
 
 
-def para(block_id: str, text: str, *, hidden: bool = False, conflict=None) -> dict:
+def para(block_id: str, text: str, *, hidden: bool = False) -> dict:
     return {
         "type": "paragraph",
-        "attrs": {"blockId": block_id, "hidden": hidden, "conflict": conflict},
+        "attrs": {"blockId": block_id, "hidden": hidden},
         "content": [{"type": "text", "text": text}],
     }
 
@@ -28,10 +35,6 @@ def run(base, theirs, mine, **kw):
     params = dict(
         active_section_ids=[S1, S2],
         removable_section_ids=[],
-        mine_user_id="me",
-        theirs_user_id="other",
-        theirs_version_no=5,
-        new_version_no=6,
     )
     params.update(kw)
     return merge(base, theirs, mine, **params)
@@ -58,7 +61,7 @@ def test_only_one_side_edits_takes_edited_version():
     mine["content"][2] = para("a", "A-mine")
     r = run(BASE, copy.deepcopy(BASE), mine)
     assert r.doc["content"][2]["content"][0]["text"] == "A-mine"
-    assert actions(r) == [("a", A.EDIT)] and r.conflict_block_ids == []
+    assert actions(r) == [("a", A.EDIT)] and r.conflicts == []
 
 
 def test_both_add_new_blocks_keeps_both_and_inserts_after_predecessor():
@@ -71,48 +74,76 @@ def test_both_add_new_blocks_keeps_both_and_inserts_after_predecessor():
     assert actions(r) == [("m1", A.CREATE)]
 
 
-def test_both_edit_same_block_keeps_mine_and_flags_conflict_with_theirs():
-    theirs = copy.deepcopy(BASE)
-    theirs["content"][2] = para("a", "A-theirs")
-    mine = copy.deepcopy(BASE)
-    mine["content"][2] = para("a", "A-mine")
+def edited(text: str, *, hidden: bool = False) -> dict:
+    d = copy.deepcopy(BASE)
+    d["content"][2] = para("a", text, hidden=hidden)
+    return d
+
+
+def state(result) -> tuple[str, bool]:
+    node = result.doc["content"][2]
+    return node["content"][0]["text"], node["attrs"]["hidden"]
+
+
+def test_both_edit_same_block_asks_then_applies_choice():
+    theirs, mine = edited("A-theirs"), edited("A-mine")
     r = run(BASE, theirs, mine)
-    node = r.doc["content"][2]
-    assert node["content"][0]["text"] == "A-mine"
-    conflict = node["attrs"]["conflict"]
-    assert conflict["user_id"] == "other" and conflict["version_no"] == 5
-    assert conflict["content"]["content"][0]["text"] == "A-theirs"
-    assert r.conflict_block_ids == ["a"] and actions(r) == [("a", A.EDIT)]
+    assert [(x.block_id, x.mine["content"][0]["text"], x.theirs["content"][0]["text"]) for x in r.conflicts] == [
+        ("a", "A-mine", "A-theirs")
+    ]
+    for choice, text in (("MINE", "A-mine"), ("THEIRS", "A-theirs")):
+        r = run(BASE, theirs, mine, resolutions={"a": choice})
+        assert r.conflicts == [] and state(r) == (text, False) and actions(r) == [("a", A.RESOLVE_CONFLICT)]
+        assert "conflict" not in r.doc["content"][2]["attrs"]
 
 
 def test_same_edit_on_both_sides_is_not_a_conflict():
     both = copy.deepcopy(BASE)
     both["content"][2] = para("a", "same")
     r = run(BASE, both, copy.deepcopy(both))
-    assert r.conflict_block_ids == []
+    assert r.conflicts == []
 
 
-def test_hide_vs_edit_keeps_block_visible_with_conflict():
-    # Mình ẩn, bên kia sửa
-    theirs = copy.deepcopy(BASE)
-    theirs["content"][2] = para("a", "A-theirs")
-    mine = copy.deepcopy(BASE)
-    mine["content"][2] = para("a", "A0", hidden=True)
-    r = run(BASE, theirs, mine)
-    node = r.doc["content"][2]
-    assert node["attrs"]["hidden"] is False and node["content"][0]["text"] == "A-theirs"
-    assert node["attrs"]["conflict"]["user_id"] == "me" and node["attrs"]["conflict"]["content"]["attrs"] == {"blockId": "a"}
-    assert r.conflict_block_ids == ["a"] and actions(r) == [("a", A.HIDE)]
+def test_hide_vs_edit_asks_then_applies_choice():
+    # Mình ẩn, bên kia sửa: chọn ẩn thì vẫn giữ phần sửa của bên kia bên trong
+    theirs, mine = edited("A-theirs"), edited("A0", hidden=True)
+    assert [x.block_id for x in run(BASE, theirs, mine).conflicts] == ["a"]
+    assert state(run(BASE, theirs, mine, resolutions={"a": "MINE"})) == ("A-theirs", True)
+    assert state(run(BASE, theirs, mine, resolutions={"a": "THEIRS"})) == ("A-theirs", False)
 
     # Bên kia ẩn, mình sửa
+    theirs, mine = edited("A0", hidden=True), edited("A-mine")
+    assert [x.block_id for x in run(BASE, theirs, mine).conflicts] == ["a"]
+    assert state(run(BASE, theirs, mine, resolutions={"a": "MINE"})) == ("A-mine", False)
+    assert state(run(BASE, theirs, mine, resolutions={"a": "THEIRS"})) == ("A0", True)
+
+
+def test_other_side_deleted_block_i_edited_asks():
     theirs = copy.deepcopy(BASE)
-    theirs["content"][2] = para("a", "A0", hidden=True)
-    mine = copy.deepcopy(BASE)
-    mine["content"][2] = para("a", "A-mine")
-    r = run(BASE, theirs, mine)
-    node = r.doc["content"][2]
-    assert node["attrs"]["hidden"] is False and node["content"][0]["text"] == "A-mine"
-    assert node["attrs"]["conflict"]["user_id"] == "other"
+    del theirs["content"][2]
+    r = run(BASE, theirs, edited("A-mine"))
+    assert [(x.block_id, x.theirs) for x in r.conflicts] == [("a", None)]
+    r = run(BASE, theirs, edited("A-mine"), resolutions={"a": "MINE"})
+    assert ids(r) == [S1, S2, "a"] and actions(r) == [("a", A.RESOLVE_CONFLICT)]
+    r = run(BASE, theirs, edited("A-mine"), resolutions={"a": "THEIRS"})
+    assert ids(r) == [S1, S2] and actions(r) == [("a", A.RESOLVE_CONFLICT)]
+    # Mình không sửa khối đó: chấp nhận việc xóa, không hỏi
+    r = run(BASE, theirs, copy.deepcopy(BASE))
+    assert r.conflicts == [] and ids(r) == [S1, S2] and r.events == []
+
+
+def test_resolution_without_conflict_is_ignored_and_legacy_attr_is_dropped():
+    r = run(BASE, copy.deepcopy(BASE), edited("A-mine"), resolutions={"a": "THEIRS"})
+    assert state(r) == ("A-mine", False) and actions(r) == [("a", A.EDIT)]
+
+    legacy = copy.deepcopy(BASE)
+    for node in legacy["content"]:
+        node["attrs"]["conflict"] = None
+    assert canonical_doc(legacy) == BASE
+    r = run(legacy, copy.deepcopy(legacy), copy.deepcopy(BASE))
+    assert r.doc == BASE and r.events == []
+    assert same_block(legacy, BASE, "a") and not same_block(edited("x"), BASE, "a")
+    assert same_block(BASE, BASE, "khong-co") and not same_block(doc(), BASE, "a")
 
 
 def test_hide_and_unhide_events_without_conflict():
@@ -147,13 +178,7 @@ def test_insertions_do_not_count_as_move():
     assert ids(r)[0] == "t0" and r.events == []
 
 
-def test_resolve_conflict_event_and_remove_from_page():
-    conflict = {"content": para("a", "X"), "user_id": "other", "version_no": 3}
-    base = doc(initial_section_node(S1), para("a", "A", conflict=conflict))
-    mine = doc(initial_section_node(S1), para("a", "A"))
-    r = run(base, copy.deepcopy(base), mine, active_section_ids=[S1])
-    assert actions(r) == [("a", A.RESOLVE_CONFLICT)] and r.doc["content"][1]["attrs"]["conflict"] is None
-
+def test_remove_deleted_section_from_page():
     base = doc(initial_section_node(S1), initial_section_node(S2))
     mine = doc(initial_section_node(S1))
     r = run(base, copy.deepcopy(base), mine, active_section_ids=[S1], removable_section_ids=[S2])

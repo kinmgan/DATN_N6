@@ -78,13 +78,3 @@ export function nodeText(node: AppraisalDocNode | null | undefined): string {
 export function hasProblem(section: AppraisalSectionView): boolean {
   return section.labels.length > 0 || section.status === 'FAILED'
 }
-
-export interface ConflictItem {
-  blockId: string
-  mine: string
-  theirs: string
-}
-
-export function toConflictItem(blockId: string, mine: AppraisalDocNode, theirs: AppraisalDocNode): ConflictItem {
-  return { blockId, mine: nodeText(mine), theirs: nodeText(theirs) }
-}

@@ -80,7 +80,13 @@ async def save_page(
     session: AsyncSession = Depends(get_session),
 ) -> SavePageOut:
     return await AppraisalPageWriteService(session).save_page(
-        workspace.workspace_id, user.user_id, page_id, body.base_version_no, body.doc
+        workspace.workspace_id,
+        user.user_id,
+        page_id,
+        body.base_version_no,
+        body.doc,
+        resolutions=body.resolutions,
+        resolved_version_no=body.resolved_version_no,
     )
 
 
@@ -116,7 +122,12 @@ async def disable_field(
     session: AsyncSession = Depends(get_session),
 ) -> FieldStateOut:
     return await AppraisalPageWriteService(session).disable_field(
-        workspace.workspace_id, user.user_id, field_id, body.reasons, body.comment
+        workspace.workspace_id,
+        user.user_id,
+        field_id,
+        generation_id=body.generation_id,
+        reasons=body.reasons,
+        comment=body.comment,
     )
 
 

@@ -1,15 +1,17 @@
 import type {
+  AppraisalConflictResolution,
   AppraisalDoc,
   AppraisalFieldView,
+  AppraisalPageDetail,
   AppraisalSectionView,
   EnrichedCitationOut,
   FeedbackReason,
 } from '@shared/index'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, ClipboardList, History, Loader2, MessageSquare, Printer, RefreshCw } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { AppraisalEditor, type SaveState } from '@/components/appraisal/AppraisalEditor'
+import { AppraisalEditor } from '@/components/appraisal/AppraisalEditor'
 import { AskWidget, type AskWidgetContext } from '@/components/appraisal/AskWidget'
 import { DisableFieldModal } from '@/components/appraisal/DisableFieldModal'
 import { HistoryPanel } from '@/components/appraisal/HistoryPanel'
@@ -21,8 +23,10 @@ import { type SidePanelTarget, WorkspaceSidePanel } from '@/components/workspace
 import { useAppraisalPage } from '@/hooks/useAppraisalPage'
 import { useTextSelection } from '@/hooks/useTextSelection'
 import { getErrorMessage } from '@/lib/api-client'
+import { appraisalDraftKey } from '@/lib/appraisalDraft'
 import { appraisalService } from '@/services/appraisal.service'
 import { workspaceService } from '@/services/workspace.service'
+import { useAuthStore } from '@/stores/auth.store'
 
 export default function WorkspaceAppraisalPage() {
   const { workspaceId, pageId } = useParams<{ workspaceId: string; pageId?: string }>()
@@ -30,23 +34,16 @@ export default function WorkspaceAppraisalPage() {
   return <AppraisalContent workspaceId={workspaceId} pageId={pageId} />
 }
 
-const SAVE_TEXT: Record<SaveState, string> = {
-  saved: 'Đã lưu',
-  dirty: 'Chưa lưu...',
-  saving: 'Đang lưu...',
-  error: 'Lưu lỗi, sẽ thử lại',
-}
-
 function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId?: string }) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const userId = useAuthStore((state) => state.user?.user_id)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const { selection, clear: clearSelection } = useTextSelection(contentRef)
   const [askContext, setAskContext] = useState<(AskWidgetContext & { id: number }) | null>(null)
   const [sidePanelTarget, setSidePanelTarget] = useState<SidePanelTarget | null>(null)
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
-  const versionRef = useRef<{ pageId: string; version: number } | null>(null)
-  const [saveState, setSaveState] = useState<SaveState>('saved')
   const [actionError, setActionError] = useState<string | null>(null)
   const [regen, setRegen] = useState<AppraisalSectionView | null>(null)
   const [disabling, setDisabling] = useState<{ section: AppraisalSectionView; field: AppraisalFieldView } | null>(null)
@@ -69,15 +66,18 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const { markPending, invalidate, isBusy } = page
 
   const handleSave = useCallback(
-    async (doc: AppraisalDoc) => {
-      const detail = page.data
-      if (!detail || !activePageId) throw new Error('Trang chưa sẵn sàng')
-      const base = versionRef.current?.pageId === activePageId ? versionRef.current.version : detail.version_no
-      const result = await appraisalService.savePage(workspaceId, activePageId, base, doc)
-      versionRef.current = { pageId: activePageId, version: result.version_no }
+    async (baseVersion: number, doc: AppraisalDoc, resolution?: AppraisalConflictResolution) => {
+      if (!activePageId) throw new Error('Trang chưa sẵn sàng')
+      const result = await appraisalService.savePage(workspaceId, activePageId, baseVersion, doc, resolution)
+      if (!result.saved) return result
+      // Cập nhật cache để mở lại trang không hiện nội dung trước khi lưu
+      queryClient.setQueryData<AppraisalPageDetail>(['appraisal-page', workspaceId, activePageId], (old) =>
+        old && old.version_no <= result.version_no ? { ...old, version_no: result.version_no, doc: result.doc } : old,
+      )
+      void queryClient.invalidateQueries({ queryKey: ['appraisal-history', workspaceId, activePageId] })
       return result
     },
-    [page.data, activePageId, workspaceId],
+    [queryClient, activePageId, workspaceId],
   )
 
   const handleSelectCitation = useCallback((citation: EnrichedCitationOut) => {
@@ -119,11 +119,13 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
     setSubmitting(true)
     setModalError(null)
     try {
-      await appraisalService.disableField(workspaceId, disabling.field.field_id, reasons, comment)
+      const generationId = disabling.section.generation?.generation_id ?? null
+      await appraisalService.disableField(workspaceId, disabling.field.field_id, generationId, reasons, comment)
       setDisabling(null)
       await invalidate()
     } catch (error) {
       setModalError(getErrorMessage(error, 'Không thể vô hiệu hóa field.'))
+      void invalidate()
     } finally {
       setSubmitting(false)
     }
@@ -208,16 +210,18 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
         Hồ sơ này chưa có mẫu thẩm định. Vui lòng liên hệ quản trị viên để được thiết lập.
       </div>
     )
-  } else if (page.data && ctxValue) {
+  } else if (page.data && ctxValue && userId) {
     body = (
       <AppraisalContext.Provider value={ctxValue}>
         <div ref={contentRef}>
           <AppraisalEditor
             key={`${page.data.page_id}`}
-            initialDoc={page.data.doc}
+            serverDoc={page.data.doc}
+            serverVersion={page.data.version_no}
             readOnly={readOnly}
+            draftKey={appraisalDraftKey(userId, workspaceId, page.data.page_id)}
+            userId={userId}
             onSave={handleSave}
-            onSaveStateChange={(state) => setSaveState(state)}
           />
         </div>
       </AppraisalContext.Provider>
@@ -241,9 +245,6 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
               </h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {!readOnly && page.data && (
-                <span className={`text-xs ${saveState === 'error' ? 'text-red-600' : 'text-muted'}`}>{SAVE_TEXT[saveState]}</span>
-              )}
               {readOnly && page.data && <span className="text-xs rounded-full border border-line bg-surface px-2 py-0.5 text-muted">Hồ sơ đã đóng · chỉ đọc</span>}
               <Link
                 to={`/workspaces/${encodeURIComponent(workspaceId)}`}
@@ -267,13 +268,13 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
           </header>
 
           {pages && pages.length > 1 && (
-            <nav className="flex flex-wrap gap-1 border-b border-line appraisal-noprint" aria-label="Các trang thẩm định">
+            <nav className="flex flex-nowrap gap-1 overflow-x-auto border-b border-line appraisal-noprint" aria-label="Các trang thẩm định">
               {pages.map((p) => (
                 <button
                   key={p.page_id}
                   type="button"
                   onClick={() => navigate(`/workspaces/${encodeURIComponent(workspaceId)}/appraisal/${p.page_id}`)}
-                  className={`px-3.5 py-2 text-sm -mb-px border-b-2 cursor-pointer transition-colors ${
+                  className={`shrink-0 whitespace-nowrap px-3.5 py-2 text-sm -mb-px border-b-2 cursor-pointer transition-colors ${
                     p.page_id === activePageId ? 'border-brand font-semibold text-heading' : 'border-transparent text-muted hover:text-heading'
                   }`}
                 >
@@ -301,7 +302,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
         <AskWidget key={askContext.id} workspaceId={workspaceId} context={askContext} onClose={() => setAskContext(null)} onSelectCitation={handleSelectCitation} />
       )}
       {regen && <RegenerateModal section={regen} submitting={submitting} error={modalError} onSubmit={submitRegenerate} onClose={() => setRegen(null)} />}
-      {disabling && <DisableFieldModal field={disabling.field} submitting={submitting} error={modalError} onSubmit={submitDisable} onClose={() => setDisabling(null)} />}
+      {disabling && <DisableFieldModal field={disabling.field} generated={disabling.section.generation !== null} submitting={submitting} error={modalError} onSubmit={submitDisable} onClose={() => setDisabling(null)} />}
       {isSidePanelOpen && (
         <WorkspaceSidePanel workspaceId={workspaceId} target={sidePanelTarget} onClose={() => { setIsSidePanelOpen(false); setSidePanelTarget(null) }} />
       )}

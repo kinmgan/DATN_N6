@@ -1,4 +1,4 @@
-import type { AppraisalCell, AppraisalFieldView, AppraisalSectionView, EnrichedCitationOut } from '@shared/index'
+import type { AppraisalCell, AppraisalDisabledInfo, AppraisalFieldView, AppraisalSectionView, EnrichedCitationOut } from '@shared/index'
 import { Ban, RotateCcw, Trash2 } from 'lucide-react'
 import { CellValue } from './CellValue'
 import { formatDateTime, formatPeriod } from './appraisalUtils'
@@ -21,6 +21,21 @@ function cellAt(field: AppraisalFieldView, period: string | null, rowIndex: numb
   return field.cells.find((c) => c.period === period && c.row_index === rowIndex)
 }
 
+/** Nhắc kiểm tra lại: field từng bị vô hiệu hóa ở một lần sinh trước, AI có thể sinh lại đúng giá trị sai cũ */
+export function PreviouslyDisabledBadge({ info }: { info: AppraisalDisabledInfo | null }) {
+  if (!info) return null
+  const reasons = info.reasons.map((r) => REASON_TEXT[r] ?? r).join(', ')
+  const detail = [reasons, info.comment && `“${info.comment}”`].filter(Boolean).join(' · ')
+  return (
+    <span
+      title={`${info.by_name ?? 'Chuyên viên'} đã vô hiệu hóa lúc ${formatDateTime(info.at)}${detail ? ` · ${detail}` : ''}`}
+      className="text-[11px] font-normal normal-case tracking-normal rounded border border-amber-300 bg-amber-50 px-1 text-amber-900 appraisal-noprint"
+    >
+      Từng bị tắt ở lần sinh trước
+    </span>
+  )
+}
+
 interface FieldNameProps {
   section: AppraisalSectionView
   field: AppraisalFieldView
@@ -37,6 +52,7 @@ function FieldName({ section, field }: FieldNameProps) {
           Đã bỏ khỏi template
         </span>
       )}
+      <PreviouslyDisabledBadge info={field.previously_disabled} />
       {!ctx.readOnly && !field.disabled && (
         <button
           type="button"

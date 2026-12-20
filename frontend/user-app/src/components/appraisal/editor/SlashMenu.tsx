@@ -61,11 +61,6 @@ function readSlashState(editor: Editor): SlashState | null {
   return { from: $from.start(), to: $from.end(), query: match[1], left: coords.left, top: coords.top, bottom: coords.bottom }
 }
 
-/** Menu "/" đang mở: autosave phải chờ, nếu không bản hợp nhất từ server sẽ nạp lại doc và đóng menu */
-export function isSlashMenuActive(editor: Editor): boolean {
-  return readSlashState(editor) !== null
-}
-
 /** Menu "/" chọn loại khối, kiểu Notion */
 export function SlashMenu({ editor }: { editor: Editor }) {
   const [state, setState] = useState<SlashState | null>(null)

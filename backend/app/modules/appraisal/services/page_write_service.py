@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
@@ -13,8 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.enums import FeedbackReason, TurnStatus
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError, UnprocessableError
 from app.infrastructure.redis import enqueue_job_payload
-from app.modules.appraisal.dtos.appraisal_page import DisabledInfo
 from app.modules.appraisal.dtos.appraisal_page_write import (
+    ConflictOut,
     FieldStateOut,
     HistoryEventOut,
     RefreshOut,
@@ -30,7 +31,15 @@ from app.modules.appraisal.models.template import (
 )
 from app.modules.appraisal.services.generation_service import is_turn_stuck, latest_generation
 from app.modules.appraisal.services.page_bootstrap import ensure_workspace_pages, list_workspace_sections
-from app.modules.appraisal.services.page_merge import DocError, merge, validate_doc
+from app.modules.appraisal.services.page_merge import (
+    Choice,
+    ConflictSpec,
+    DocError,
+    canonical_doc,
+    merge,
+    same_block,
+    validate_doc,
+)
 from app.modules.appraisal.services.page_read_service import AppraisalPageReadService
 from app.modules.conversation.services.intent_gate_service import IntentGateService
 from app.modules.identity.models import User
@@ -63,6 +72,9 @@ class AppraisalPageWriteService:
         page_id: uuid.UUID,
         base_version_no: int,
         doc: dict[str, Any],
+        *,
+        resolutions: Mapping[str, Choice] | None = None,
+        resolved_version_no: int | None = None,
     ) -> SavePageOut:
         await ensure_workspace_pages(self.session, workspace_id)
         active = await list_workspace_sections(self.session, workspace_id)
@@ -78,23 +90,35 @@ class AppraisalPageWriteService:
             text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
             {"key": f"appraisal-page:{workspace_id}:{page_id}"},
         )
-        versions = (
-            await self.session.scalars(
-                select(AppraisalPageVersion)
-                .where(AppraisalPageVersion.workspace_id == workspace_id, AppraisalPageVersion.page_id == page_id)
-                .order_by(AppraisalPageVersion.version_no.desc())
-            )
-        ).all()
-        if not versions:
+        # Chỉ cần bản mới nhất và bản gốc của client để gộp, không tải cả lịch sử
+        of_page = select(AppraisalPageVersion).where(
+            AppraisalPageVersion.workspace_id == workspace_id, AppraisalPageVersion.page_id == page_id
+        )
+        latest = await self.session.scalar(of_page.order_by(AppraisalPageVersion.version_no.desc()).limit(1))
+        if latest is None:
             raise NotFoundError("Trang chưa được khởi tạo")
-        latest = versions[0]
-        base = next((v for v in versions if v.version_no == base_version_no), None)
+        base = (
+            latest
+            if latest.version_no == base_version_no
+            else await self.session.scalar(of_page.where(AppraisalPageVersion.version_no == base_version_no))
+        )
         if base is None:
             raise BadRequestError("Phiên bản gốc không tồn tại")
         try:
             validate_doc(doc, section_ids=[str(s.section_id) for s in all_sections])
         except DocError as e:
             raise UnprocessableError(str(e)) from e
+
+        # Lựa chọn chỉ áp dụng cho khối mà bên kia chưa đổi thêm kể từ lúc người lưu xem; khối đã đổi thì hỏi lại
+        choices: dict[str, Choice] = {}
+        if resolutions and resolved_version_no is not None:
+            seen = (
+                latest
+                if latest.version_no == resolved_version_no
+                else await self.session.scalar(of_page.where(AppraisalPageVersion.version_no == resolved_version_no))
+            )
+            if seen is not None:
+                choices = {bid: c for bid, c in resolutions.items() if same_block(seen.doc, latest.doc, bid)}
 
         new_version_no = latest.version_no + 1
         result = merge(
@@ -103,12 +127,16 @@ class AppraisalPageWriteService:
             doc,
             active_section_ids=active_ids,
             removable_section_ids=removable,
-            mine_user_id=str(user_id),
-            theirs_user_id=str(latest.saved_by) if latest.saved_by else None,
-            theirs_version_no=latest.version_no,
-            new_version_no=new_version_no,
+            resolutions=choices,
         )
-        if not result.events and result.doc == latest.doc:
+        if result.conflicts:
+            return SavePageOut(
+                saved=False,
+                version_no=latest.version_no,
+                doc=latest.doc,
+                conflicts=await self._describe_conflicts(workspace_id, page_id, base.version_no, result.conflicts),
+            )
+        if not result.events and result.doc == canonical_doc(latest.doc):
             return SavePageOut(version_no=latest.version_no, doc=latest.doc)
 
         version = AppraisalPageVersion(
@@ -138,9 +166,52 @@ class AppraisalPageWriteService:
         return SavePageOut(
             version_no=new_version_no,
             doc=result.doc,
-            conflict_block_ids=result.conflict_block_ids,
             changed_block_ids=result.changed_block_ids,
         )
+
+    async def _describe_conflicts(
+        self, workspace_id: uuid.UUID, page_id: uuid.UUID, base_version_no: int, conflicts: Sequence[ConflictSpec]
+    ) -> list[ConflictOut]:
+        """Kèm tên và thời điểm của người thực sự đổi từng khối kể từ bản gốc (không hẳn là người lưu gần nhất)."""
+        after_base = (
+            AppraisalPageVersion.workspace_id == workspace_id,
+            AppraisalPageVersion.page_id == page_id,
+            AppraisalPageVersion.version_no > base_version_no,
+        )
+        out: list[ConflictOut] = []
+        for item in conflicts:
+            if item.theirs is None:  # xóa khối không có sự kiện: tìm phiên bản đầu tiên vắng khối
+                has_block = AppraisalPageVersion.doc.contains({"content": [{"attrs": {"blockId": item.block_id}}]})
+                stmt = (
+                    select(AppraisalPageVersion.saved_by, User.username, AppraisalPageVersion.saved_at)
+                    .outerjoin(User, User.user_id == AppraisalPageVersion.saved_by)
+                    .where(*after_base, ~has_block)
+                    .order_by(AppraisalPageVersion.version_no)
+                )
+            else:
+                stmt = (
+                    select(AppraisalBlockEvent.user_id, User.username, AppraisalBlockEvent.created_at)
+                    .join(AppraisalPageVersion, AppraisalPageVersion.version_id == AppraisalBlockEvent.page_version_id)
+                    .outerjoin(User, User.user_id == AppraisalBlockEvent.user_id)
+                    .where(
+                        *after_base,
+                        AppraisalBlockEvent.block_id == item.block_id,
+                        AppraisalBlockEvent.action != AppraisalAction.MOVE,
+                    )
+                    .order_by(AppraisalPageVersion.version_no.desc())
+                )
+            who = (await self.session.execute(stmt.limit(1))).first()
+            out.append(
+                ConflictOut(
+                    block_id=item.block_id,
+                    mine=item.mine,
+                    theirs=item.theirs,
+                    theirs_user_id=who[0] if who else None,
+                    theirs_user_name=who[1] if who else None,
+                    theirs_at=who[2] if who else None,
+                )
+            )
+        return out
 
     # ── Sinh lại ─────────────────────────────────────────────────────────────
 
@@ -221,49 +292,57 @@ class AppraisalPageWriteService:
             raise NotFoundError("Field không tồn tại")
         return row[0], row[1], row[2]
 
-    async def _field_state(self, workspace_id: uuid.UUID, field_id: uuid.UUID) -> DisabledInfo | None:
-        row = (
-            await self.session.execute(
-                select(AppraisalBlockEvent, User.username)
-                .outerjoin(User, User.user_id == AppraisalBlockEvent.user_id)
-                .where(
-                    AppraisalBlockEvent.workspace_id == workspace_id,
-                    AppraisalBlockEvent.field_id == field_id,
-                    AppraisalBlockEvent.action.in_([AppraisalAction.DISABLE, AppraisalAction.ENABLE]),
-                )
-                .order_by(AppraisalBlockEvent.created_at.desc(), AppraisalBlockEvent.event_id)
-                .limit(1)
-            )
-        ).first()
-        if row is None or row[0].action != AppraisalAction.DISABLE or row[0].user_id is None:
-            return None
-        event, username = row
-        return DisabledInfo(
-            by=event.user_id,
-            by_name=username,
-            at=event.created_at,
-            reasons=list(event.reasons or []),
-            comment=event.comment,
+    async def _lock_field(self, workspace_id: uuid.UUID, field_id: uuid.UUID) -> None:
+        await self.session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"appraisal-field:{workspace_id}:{field_id}"}
         )
 
-    async def _set_field_state(
+    async def disable_field(
         self,
         workspace_id: uuid.UUID,
         user_id: uuid.UUID,
         field_id: uuid.UUID,
         *,
-        disable: bool,
-        reasons: list[FeedbackReason] | None,
-        comment: str | None,
+        generation_id: uuid.UUID | None,
+        reasons: list[FeedbackReason],
+        comment: str,
+    ) -> FieldStateOut:
+        """Tắt field cho lần sinh đang hiển thị; section chưa có kết quả thì tắt cho cả hồ sơ (generation_id trống)."""
+        _, section, page = await self._locate_field(workspace_id, field_id)
+        await self._lock_field(workspace_id, field_id)
+        reader = AppraisalPageReadService(self.session)
+        shown_id, state = await reader.field_disabled_state(workspace_id, section.section_id, field_id)
+        if generation_id != shown_id:
+            raise ConflictError("Mục vừa có kết quả mới, vui lòng tải lại trang rồi kiểm tra lại")
+        if state.current is not None:
+            raise ConflictError("Field đã bị vô hiệu hóa")
+        self.session.add(
+            AppraisalBlockEvent(
+                workspace_id=workspace_id,
+                page_id=page.page_id,
+                block_id=str(section.section_id),
+                field_id=field_id,
+                actor_type=AppraisalActorType.USER,
+                user_id=user_id,
+                action=AppraisalAction.DISABLE,
+                generation_id=shown_id,
+                reasons=reasons,
+                comment=comment.strip(),
+            )
+        )
+        await self.session.flush()
+        _, state = await reader.field_disabled_state(workspace_id, section.section_id, field_id)
+        return FieldStateOut(field_id=field_id, disabled=state.current)
+
+    async def enable_field(
+        self, workspace_id: uuid.UUID, user_id: uuid.UUID, field_id: uuid.UUID, comment: str | None
     ) -> FieldStateOut:
         _, section, page = await self._locate_field(workspace_id, field_id)
-        await self.session.execute(
-            text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"appraisal-field:{workspace_id}:{field_id}"}
+        await self._lock_field(workspace_id, field_id)
+        _, state = await AppraisalPageReadService(self.session).field_disabled_state(
+            workspace_id, section.section_id, field_id
         )
-        current = await self._field_state(workspace_id, field_id)
-        if disable and current is not None:
-            raise ConflictError("Field đã bị vô hiệu hóa")
-        if not disable and current is None:
+        if state.current is None:
             raise ConflictError("Field chưa bị vô hiệu hóa")
         self.session.add(
             AppraisalBlockEvent(
@@ -273,27 +352,13 @@ class AppraisalPageWriteService:
                 field_id=field_id,
                 actor_type=AppraisalActorType.USER,
                 user_id=user_id,
-                action=AppraisalAction.DISABLE if disable else AppraisalAction.ENABLE,
-                reasons=reasons if disable else None,
+                action=AppraisalAction.ENABLE,
+                generation_id=state.scope,  # cùng phạm vi với sự kiện vô hiệu hóa đang có hiệu lực
                 comment=(comment.strip() or None) if comment else None,
             )
         )
         await self.session.flush()
-        return FieldStateOut(field_id=field_id, disabled=await self._field_state(workspace_id, field_id))
-
-    async def disable_field(
-        self, workspace_id: uuid.UUID, user_id: uuid.UUID, field_id: uuid.UUID, reasons: list[FeedbackReason], comment: str
-    ) -> FieldStateOut:
-        return await self._set_field_state(
-            workspace_id, user_id, field_id, disable=True, reasons=reasons, comment=comment
-        )
-
-    async def enable_field(
-        self, workspace_id: uuid.UUID, user_id: uuid.UUID, field_id: uuid.UUID, comment: str | None
-    ) -> FieldStateOut:
-        return await self._set_field_state(
-            workspace_id, user_id, field_id, disable=False, reasons=None, comment=comment
-        )
+        return FieldStateOut(field_id=field_id, disabled=None)
 
     # ── Lịch sử ──────────────────────────────────────────────────────────────
 

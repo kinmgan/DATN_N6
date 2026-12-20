@@ -1,4 +1,5 @@
 import type {
+  AppraisalConflictResolution,
   AppraisalDoc,
   AppraisalFieldState,
   AppraisalHistoryEvent,
@@ -29,10 +30,15 @@ export const appraisalService = {
     pageId: string,
     baseVersionNo: number,
     doc: AppraisalDoc,
+    resolution?: AppraisalConflictResolution,
   ): Promise<AppraisalSavePageOut> {
     const { data } = await apiClient.put<AppraisalSavePageOut>(
       `${base(workspaceId)}/pages/${pageId}`,
-      { base_version_no: baseVersionNo, doc },
+      {
+        base_version_no: baseVersionNo,
+        doc,
+        ...(resolution && { resolutions: resolution.choices, resolved_version_no: resolution.version }),
+      },
     )
     return data
   },
@@ -52,15 +58,17 @@ export const appraisalService = {
     return data
   },
 
+  /** `generationId`: lần sinh đang hiển thị; null khi mục chưa sinh (tắt cho cả hồ sơ) */
   async disableField(
     workspaceId: string,
     fieldId: string,
+    generationId: string | null,
     reasons: FeedbackReason[],
     comment: string,
   ): Promise<AppraisalFieldState> {
     const { data } = await apiClient.post<AppraisalFieldState>(
       `${base(workspaceId)}/fields/${fieldId}/disable`,
-      { reasons, comment },
+      { generation_id: generationId, reasons, comment },
     )
     return data
   },

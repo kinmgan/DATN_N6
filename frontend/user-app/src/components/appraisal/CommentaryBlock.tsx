@@ -1,7 +1,7 @@
 import type { AppraisalSectionView, EnrichedCitationOut } from '@shared/index'
 import { buildCitationIdMap, buildNumberedCitations } from '@/components/investigation/citationUtils'
 import { type CitationRenderContext, renderMarkdownContent } from '@/components/conversation/markdownRenderer'
-import { DisabledNotice } from './SectionTable'
+import { DisabledNotice, PreviouslyDisabledBadge } from './SectionTable'
 import type { AppraisalFieldView } from '@shared/index'
 
 interface CommentaryBlockProps {
@@ -30,6 +30,7 @@ export function CommentaryBlock({ section, onSelectCitation }: CommentaryBlockPr
 
   return (
     <div className="space-y-2">
+      <PreviouslyDisabledBadge info={commentary.previously_disabled} />
       <div className="border-l-2 border-sage pl-4 py-1">
         {renderMarkdownContent(commentary.answer, citeCtx)}
       </div>

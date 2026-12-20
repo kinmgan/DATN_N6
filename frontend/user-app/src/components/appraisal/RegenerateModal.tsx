@@ -25,7 +25,9 @@ export function RegenerateModal({ section, submitting, error, onSubmit, onClose 
               {section.status === 'NOT_GENERATED' ? 'Sinh' : 'Sinh lại'} “{section.title}”
             </h2>
             <p className="text-xs text-muted mt-0.5">
-              Kết quả cũ vẫn xem được trong lịch sử. Field đã vô hiệu hóa giữ nguyên trạng thái.
+              {section.generation
+                ? 'Kết quả cũ vẫn được giữ lại. Field đã vô hiệu hóa ở kết quả hiện tại sẽ hiện lại để bạn kiểm tra giá trị mới.'
+                : 'Field đã vô hiệu hóa khi mục chưa sinh vẫn giữ nguyên trạng thái.'}
             </p>
           </div>
           <button type="button" onClick={onClose} className="text-muted hover:text-heading cursor-pointer" aria-label="Đóng">

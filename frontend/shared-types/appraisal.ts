@@ -53,6 +53,8 @@ export interface AppraisalFieldView {
   data_type: string
   deleted: boolean
   disabled: AppraisalDisabledInfo | null
+  /** Đang hiệu lực nhưng từng bị vô hiệu hóa ở một lần sinh trước */
+  previously_disabled: AppraisalDisabledInfo | null
   cells: AppraisalCell[]
 }
 
@@ -69,6 +71,7 @@ export interface AppraisalCommentary {
   answer: string | null
   evidences: EnrichedEvidenceOut[]
   disabled: AppraisalDisabledInfo | null
+  previously_disabled: AppraisalDisabledInfo | null
 }
 
 export interface AppraisalSectionView {
@@ -119,10 +122,31 @@ export interface AppraisalPageDetail {
   read_only: boolean
 }
 
+export type AppraisalConflictChoice = 'MINE' | 'THEIRS'
+
+/** Đoạn mà người đang lưu và người khác thay đổi khác nhau */
+export interface AppraisalConflict {
+  block_id: string
+  mine: AppraisalDocNode
+  /** null: bên kia đã xóa đoạn này */
+  theirs: AppraisalDocNode | null
+  theirs_user_id: string | null
+  theirs_user_name: string | null
+  theirs_at: string | null
+}
+
+export interface AppraisalConflictResolution {
+  /** Phiên bản trên server mà người dùng đã xem khi chọn */
+  version: number
+  choices: Record<string, AppraisalConflictChoice>
+}
+
 export interface AppraisalSavePageOut {
+  /** false: có xung đột, chưa ghi gì; `version_no`/`doc` là bản mới nhất trên server */
+  saved: boolean
   version_no: number
   doc: AppraisalDoc
-  conflict_block_ids: string[]
+  conflicts: AppraisalConflict[]
   changed_block_ids: string[]
 }
 

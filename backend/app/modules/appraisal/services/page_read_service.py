@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import TerminationReason, TurnStatus, WorkspaceStatus
@@ -71,6 +71,54 @@ class _Pick:
 
 
 @dataclass(slots=True)
+class DisabledState:
+    """Trạng thái vô hiệu hóa của một field ứng với lần sinh đang hiển thị."""
+
+    current: DisabledInfo | None = None
+    previous: DisabledInfo | None = None
+    scope: uuid.UUID | None = None  # generation_id của sự kiện đang có hiệu lực
+
+
+def _disabled_info(event: AppraisalBlockEvent, username: str | None) -> DisabledInfo | None:
+    if event.action != AppraisalAction.DISABLE or event.user_id is None:
+        return None
+    return DisabledInfo(
+        by=event.user_id,
+        by_name=username,
+        at=event.created_at,
+        reasons=list(event.reasons or []),
+        comment=event.comment,
+    )
+
+
+def resolve_disabled(
+    events: Sequence[tuple[AppraisalBlockEvent, str | None]], shown: AppraisalGeneration | None
+) -> DisabledState:
+    """`events`: DISABLE/ENABLE của một field, mới nhất trước.
+
+    - Có `generation_id`: đánh giá kết quả của lần sinh đó, sinh lại thì hết hiệu lực.
+    - Không có `generation_id` (tắt khi chưa sinh): field không hợp với hồ sơ, giữ qua mọi lần sinh.
+    """
+    shown_id = shown.generation_id if shown is not None else None
+    applied = next((e for e in events if e[0].generation_id is None or e[0].generation_id == shown_id), None)
+    if applied is not None and (info := _disabled_info(*applied)) is not None:
+        return DisabledState(current=info, scope=applied[0].generation_id)
+    if shown is None:
+        return DisabledState()
+    earlier = next(
+        (
+            e
+            for e in events
+            if e[0].generation_id not in (None, shown_id) and e[0].created_at < shown.created_at
+        ),
+        None,
+    )
+    if earlier is None or (applied is not None and applied[0].created_at > earlier[0].created_at):
+        return DisabledState()
+    return DisabledState(previous=_disabled_info(*earlier))
+
+
+@dataclass(slots=True)
 class _Ctx:
     workspace_id: uuid.UUID
     active: list[tuple[AppraisalPage, AppraisalSection]]
@@ -78,7 +126,7 @@ class _Ctx:
     fields: dict[uuid.UUID, list[AppraisalField]]  # theo section, gồm cả field đã xóa mềm
     picks: dict[uuid.UUID, _Pick]
     runs: dict[uuid.UUID, InvestigationRun]
-    disabled: dict[uuid.UUID, DisabledInfo]
+    disabled: dict[uuid.UUID, DisabledState]  # theo field_id, ứng với lần sinh đang hiển thị
     values: dict[uuid.UUID, list[AppraisalFieldValue]]  # theo generation đang hiển thị
     fingerprint: str
     enriched: dict[uuid.UUID, list[EnrichedEvidenceOut]] = field(default_factory=dict)  # theo run_id
@@ -187,18 +235,7 @@ class AppraisalPageReadService:
             for gen, turn in rows.all():
                 history[gen.section_id].append((gen, turn))
 
-        failed_comments: dict[uuid.UUID, str | None] = {
-            e.generation_id: e.comment
-            for e in (
-                await s.scalars(
-                    select(AppraisalBlockEvent).where(
-                        AppraisalBlockEvent.workspace_id == workspace_id,
-                        AppraisalBlockEvent.action == AppraisalAction.GENERATION_FAILED,
-                    )
-                )
-            ).all()
-            if e.generation_id is not None
-        }
+        failed_comments = await self._load_failed_comments(workspace_id)
 
         picks: dict[uuid.UUID, _Pick] = {}
         for sid in ids:
@@ -239,7 +276,14 @@ class AppraisalPageReadService:
             fields=fields,
             picks=picks,
             runs=runs,
-            disabled=await self._load_disabled(workspace_id),
+            disabled=await self._load_disabled(
+                workspace_id,
+                {
+                    f.field_id: picks[sid].shown[0] if picks[sid].shown is not None else None  # type: ignore[index]
+                    for sid in ids
+                    for f in fields[sid]
+                },
+            ),
             values=values,
             fingerprint=await compute_workspace_fingerprint(s, workspace_id),
         )
@@ -258,7 +302,9 @@ class AppraisalPageReadService:
         self._build_lookup(ctx)
         return ctx
 
-    async def _load_disabled(self, workspace_id: uuid.UUID) -> dict[uuid.UUID, DisabledInfo]:
+    async def _load_disabled(
+        self, workspace_id: uuid.UUID, shown_by_field: dict[uuid.UUID, AppraisalGeneration | None]
+    ) -> dict[uuid.UUID, DisabledState]:
         rows = (
             await self.session.execute(
                 select(AppraisalBlockEvent, User.username)
@@ -266,23 +312,42 @@ class AppraisalPageReadService:
                 .where(
                     AppraisalBlockEvent.workspace_id == workspace_id,
                     AppraisalBlockEvent.action.in_([AppraisalAction.DISABLE, AppraisalAction.ENABLE]),
-                    AppraisalBlockEvent.field_id.is_not(None),
+                    AppraisalBlockEvent.field_id.in_(shown_by_field),
                 )
-                .ext(distinct_on(AppraisalBlockEvent.field_id))
-                .order_by(AppraisalBlockEvent.field_id, AppraisalBlockEvent.created_at.desc())
+                .order_by(AppraisalBlockEvent.created_at.desc(), AppraisalBlockEvent.event_id)
             )
         ).all()
-        out: dict[uuid.UUID, DisabledInfo] = {}
+        events: dict[uuid.UUID, list[tuple[AppraisalBlockEvent, str | None]]] = defaultdict(list)
         for event, username in rows:
-            if event.action == AppraisalAction.DISABLE and event.user_id is not None:
-                out[event.field_id] = DisabledInfo(
-                    by=event.user_id,
-                    by_name=username,
-                    at=event.created_at,
-                    reasons=list(event.reasons or []),
-                    comment=event.comment,
-                )
-        return out
+            events[event.field_id].append((event, username))
+        return {fid: resolve_disabled(events[fid], shown) for fid, shown in shown_by_field.items()}
+
+    async def field_disabled_state(
+        self, workspace_id: uuid.UUID, section_id: uuid.UUID, field_id: uuid.UUID
+    ) -> tuple[uuid.UUID | None, DisabledState]:
+        """(lần sinh đang hiển thị của section, trạng thái vô hiệu hóa của field ứng với lần sinh đó)."""
+        history = (
+            await self.session.execute(
+                select(AppraisalGeneration, InteractionTurn)
+                .outerjoin(InteractionTurn, InteractionTurn.turn_id == AppraisalGeneration.turn_id)
+                .where(AppraisalGeneration.workspace_id == workspace_id, AppraisalGeneration.section_id == section_id)
+                .order_by(AppraisalGeneration.created_at.desc())
+            )
+        ).all()
+        failed = await self._load_failed_comments(workspace_id)
+        pick = _pick_section([(gen, turn) for gen, turn in history], failed, datetime.now(UTC))
+        shown = pick.shown[0] if pick.shown is not None else None
+        state = (await self._load_disabled(workspace_id, {field_id: shown}))[field_id]
+        return (shown.generation_id if shown is not None else None), state
+
+    async def _load_failed_comments(self, workspace_id: uuid.UUID) -> dict[uuid.UUID, str | None]:
+        events = await self.session.scalars(
+            select(AppraisalBlockEvent).where(
+                AppraisalBlockEvent.workspace_id == workspace_id,
+                AppraisalBlockEvent.action == AppraisalAction.GENERATION_FAILED,
+            )
+        )
+        return {e.generation_id: e.comment for e in events.all() if e.generation_id is not None}
 
     def _build_lookup(self, ctx: _Ctx) -> None:
         """Số của mọi field EXTRACT/SYSTEM còn hiệu lực trong hồ sơ, tra theo (mã, kỳ). Section đứng trước thắng."""
@@ -296,7 +361,7 @@ class AppraisalPageReadService:
                 ):
                     continue
                 ctx.names.setdefault(f.code, f.name)
-                disabled = f.field_id in ctx.disabled
+                disabled = ctx.disabled[f.field_id].current is not None
                 for v in shown_values:
                     if v.field_id != f.field_id or v.row_index is not None:
                         continue
@@ -342,7 +407,8 @@ class AppraisalPageReadService:
                 source_type=f.source_type,
                 data_type=f.data_type,
                 deleted=f.deleted_at is not None,
-                disabled=ctx.disabled.get(f.field_id),
+                disabled=ctx.disabled[f.field_id].current,
+                previously_disabled=ctx.disabled[f.field_id].previous,
             )
             if f.source_type == AppraisalSourceType.COMMENTARY:
                 commentary_field = f
@@ -426,7 +492,8 @@ class AppraisalPageReadService:
                 field_id=commentary_field.field_id,
                 answer=turn.final_answer if turn is not None else None,
                 evidences=[ev for ev in run_evidences if ev.evidence_id not in cited],
-                disabled=ctx.disabled.get(commentary_field.field_id),
+                disabled=ctx.disabled[commentary_field.field_id].current,
+                previously_disabled=ctx.disabled[commentary_field.field_id].previous,
             )
 
         return SectionView(

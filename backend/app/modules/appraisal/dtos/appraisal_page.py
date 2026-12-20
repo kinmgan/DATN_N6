@@ -64,6 +64,8 @@ class FieldView(BaseModel):
     data_type: str
     deleted: bool = False
     disabled: DisabledInfo | None = None
+    # Đang hiệu lực nhưng từng bị vô hiệu hóa ở một lần sinh trước: nhắc chuyên viên kiểm tra lại
+    previously_disabled: DisabledInfo | None = None
     cells: list[CellView] = Field(default_factory=list)
 
 
@@ -81,6 +83,7 @@ class CommentaryView(BaseModel):
     # Evidence của nhận xét, đánh số [n] theo thứ tự (không gồm evidence của ô)
     evidences: list[EnrichedEvidenceOut] = Field(default_factory=list)
     disabled: DisabledInfo | None = None
+    previously_disabled: DisabledInfo | None = None
 
 
 class SectionView(BaseModel):

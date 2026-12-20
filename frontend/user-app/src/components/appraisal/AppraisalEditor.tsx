@@ -1,53 +1,81 @@
-import type { AppraisalDoc, AppraisalDocNode, AppraisalSavePageOut } from '@shared/index'
+import type {
+  AppraisalConflict,
+  AppraisalConflictChoice,
+  AppraisalConflictResolution,
+  AppraisalDoc,
+  AppraisalSavePageOut,
+} from '@shared/index'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorContent, useEditor } from '@tiptap/react'
-import { Bold, Heading2, Heading3, Italic, List, ListOrdered, Minus, Quote, Underline } from 'lucide-react'
+import { Bold, Heading2, Heading3, Italic, List, ListOrdered, Loader2, Minus, Quote, Save, Underline } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ConflictBanner } from './ConflictBanner'
-import { type ConflictItem, toConflictItem } from './appraisalUtils'
+import { getErrorMessage } from '@/lib/api-client'
+import { clearAppraisalDraft, readAppraisalDraft, writeAppraisalDraft } from '@/lib/appraisalDraft'
+import { ConflictDialog } from './ConflictDialog'
+import { formatDateTime } from './appraisalUtils'
 import { BlockHandle, handleBlockDrop } from './editor/BlockHandle'
-import { SlashMenu, isSlashMenuActive } from './editor/SlashMenu'
+import { SlashMenu } from './editor/SlashMenu'
 import { buildAppraisalExtensions } from './editor/extensions'
 
-export type SaveState = 'saved' | 'dirty' | 'saving' | 'error'
-
 interface AppraisalEditorProps {
-  initialDoc: AppraisalDoc
+  /** Nội dung và số phiên bản của cùng một lần tải trang */
+  serverDoc: AppraisalDoc
+  serverVersion: number
   readOnly: boolean
-  /** Lưu doc; trả kết quả hợp nhất từ server */
-  onSave: (doc: AppraisalDoc) => Promise<AppraisalSavePageOut>
-  onSaveStateChange: (state: SaveState, message?: string) => void
+  draftKey: string
+  userId: string
+  /** Lưu doc được soạn từ `baseVersion`; trả kết quả hợp nhất, hoặc danh sách xung đột khi chưa lưu được */
+  onSave: (
+    baseVersion: number,
+    doc: AppraisalDoc,
+    resolution?: AppraisalConflictResolution,
+  ) => Promise<AppraisalSavePageOut>
 }
 
-const AUTOSAVE_MS = 1500
+const DRAFT_DELAY_MS = 500
 
-interface ConflictAttr {
-  content: AppraisalDocNode
+interface PendingConflicts {
+  /** Phiên bản trên server mà người dùng đang so sánh */
+  version: number
+  items: AppraisalConflict[]
 }
 
-function collectConflicts(doc: AppraisalDoc, ids: string[]): ConflictItem[] {
-  const out: ConflictItem[] = []
-  for (const node of doc.content) {
-    const blockId = node.attrs?.blockId as string | undefined
-    const conflict = node.attrs?.conflict as ConflictAttr | null | undefined
-    if (blockId && conflict && (ids.length === 0 || ids.includes(blockId))) {
-      out.push(toConflictItem(blockId, node, conflict.content))
-    }
-  }
-  return out
+/** Nội dung bỏ các đoạn trống ở cuối: TipTap tự thêm đoạn trống khi bấm vào trang, không tính là chỉnh sửa */
+function significantContent(doc: ProseMirrorNode) {
+  let count = doc.childCount
+  while (count > 0 && doc.child(count - 1).type.name === 'paragraph' && doc.child(count - 1).content.size === 0) count--
+  let size = 0
+  for (let i = 0; i < count; i++) size += doc.child(i).nodeSize
+  return doc.content.cut(0, size)
 }
 
-/** Bộ soạn thảo TipTap của trang thẩm định; tự lưu sau khi ngừng gõ và hợp nhất kết quả server trả về */
-export function AppraisalEditor({ initialDoc, readOnly, onSave, onSaveStateChange }: AppraisalEditorProps) {
+/**
+ * Bộ soạn thảo TipTap của trang thẩm định. Chỉ lưu lên server khi bấm "Lưu" hoặc Ctrl+S; phần chưa lưu giữ làm bản nháp
+ * trong trình duyệt. `baseVersion` luôn là phiên bản của nội dung đang nằm trong editor, chỉ đổi cùng lúc với nội dung:
+ * gửi số phiên bản mới kèm nội dung cũ sẽ khiến server hiểu nhầm là người dùng xóa bài của đồng nghiệp.
+ */
+export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, userId, onSave }: AppraisalEditorProps) {
   const extensions = useMemo(() => buildAppraisalExtensions(), [])
-  const [conflicts, setConflicts] = useState<ConflictItem[]>(() => collectConflicts(initialDoc, []))
-  const timer = useRef<number | null>(null)
+  const [draft] = useState(() => (readOnly ? null : readAppraisalDraft(draftKey)))
+  const [restoredAt, setRestoredAt] = useState<string | null>(draft?.savedAt ?? null)
+  const [dirty, setDirty] = useState(draft !== null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState<PendingConflicts | null>(null)
+  const dirtyRef = useRef(draft !== null)
   const savingRef = useRef(false)
-  const dirtyRef = useRef(false)
+  const pendingRef = useRef<PendingConflicts | null>(null)
+  /** Lựa chọn đã có trong lần lưu đang dở: server chỉ hỏi lại đoạn vừa bị đổi thêm */
+  const choicesRef = useRef<Record<string, AppraisalConflictChoice>>({})
+  const baseVersionRef = useRef(draft?.baseVersion ?? serverVersion)
+  /** Nội dung đã lưu tương ứng `baseVersion`; null khi không biết (bản nháp soạn từ phiên bản cũ hơn) */
+  const savedDocRef = useRef<ProseMirrorNode | null>(null)
+  const draftTimer = useRef<number | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
   const editor = useEditor({
     extensions,
-    content: initialDoc,
+    content: draft?.doc ?? serverDoc,
     editable: !readOnly,
     editorProps: {
       attributes: { class: 'appraisal-prose focus:outline-none' },
@@ -55,100 +83,152 @@ export function AppraisalEditor({ initialDoc, readOnly, onSave, onSaveStateChang
     },
   })
 
-  const onSaveRef = useRef(onSave)
-  const onStateRef = useRef(onSaveStateChange)
-  useEffect(() => {
-    onSaveRef.current = onSave
-    onStateRef.current = onSaveStateChange
-  })
-
-  const flushRef = useRef<() => Promise<void>>(async () => {})
-  const schedule = useCallback(() => {
-    if (timer.current) window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => {
-      timer.current = null
-      void flushRef.current()
-    }, AUTOSAVE_MS)
+  const markDirty = useCallback((value: boolean) => {
+    dirtyRef.current = value
+    setDirty(value)
   }, [])
 
+  /** Nạp nội dung của server cùng số phiên bản của nó; giữ nguyên editor nếu nội dung không khác */
+  const loadServerDoc = useCallback(
+    (doc: AppraisalDoc, version: number) => {
+      if (!editor || editor.isDestroyed) return
+      if (!editor.schema.nodeFromJSON(doc).eq(editor.state.doc)) {
+        const { from, to } = editor.state.selection
+        editor.chain().setMeta('addToHistory', false).setContent(doc, { emitUpdate: false }).run()
+        const max = editor.state.doc.content.size
+        editor.commands.setTextSelection({ from: Math.min(from, max), to: Math.min(to, max) })
+      }
+      baseVersionRef.current = version
+      savedDocRef.current = editor.state.doc
+    },
+    [editor],
+  )
+
+  // Mốc để biết có thay đổi hay chưa
+  const initialServer = useRef({ doc: serverDoc, version: serverVersion })
   useEffect(() => {
-    flushRef.current = async () => {
-      if (!editor || savingRef.current || !dirtyRef.current) return
-      // Đang chọn khối bằng menu "/": hoãn lưu để không nạp lại doc làm menu biến mất
-      if (isSlashMenuActive(editor)) {
-        schedule()
-        return
-      }
-      savingRef.current = true
-      dirtyRef.current = false
-      onStateRef.current('saving')
-      try {
-        const result = await onSaveRef.current(editor.getJSON() as AppraisalDoc)
-        if (dirtyRef.current) {
-          // Người dùng gõ tiếp trong lúc lưu: lưu lại lần sau, chưa ghi đè nội dung đang gõ
-          onStateRef.current('dirty')
-        } else {
-          // Chỉ nạp lại khi bản hợp nhất khác thực sự với nội dung đang soạn (tránh giật màn hình và mất vị trí con trỏ)
-          const current = editor.getJSON()
-          if (JSON.stringify(current) !== JSON.stringify(result.doc)) {
-            const { from, to } = editor.state.selection
-            editor.commands.setContent(result.doc, { emitUpdate: false })
-            const max = editor.state.doc.content.size
-            try {
-              editor.commands.setTextSelection({ from: Math.min(from, max), to: Math.min(to, max) })
-            } catch {
-              // Vị trí cũ không còn hợp lệ: giữ con trỏ mặc định
-            }
-          }
-          setConflicts(collectConflicts(result.doc, result.conflict_block_ids))
-          onStateRef.current('saved')
-        }
-      } catch (error) {
-        dirtyRef.current = true
-        onStateRef.current('error', error instanceof Error ? error.message : undefined)
-      } finally {
-        savingRef.current = false
-        if (dirtyRef.current && !timer.current) schedule()
-      }
-    }
-  }, [editor, schedule])
+    if (!editor || savedDocRef.current) return
+    const { doc, version } = initialServer.current
+    if (!draft) savedDocRef.current = editor.state.doc
+    else if (draft.baseVersion === version) savedDocRef.current = editor.schema.nodeFromJSON(doc)
+  }, [editor, draft])
+
+  // Trang được tải lại và có phiên bản mới hơn: chỉ nạp khi không có gì chưa lưu
+  useEffect(() => {
+    if (dirtyRef.current || savingRef.current || serverVersion <= baseVersionRef.current) return
+    loadServerDoc(serverDoc, serverVersion)
+  }, [serverDoc, serverVersion, loadServerDoc])
+
+  const flushDraft = useCallback(() => {
+    if (draftTimer.current) window.clearTimeout(draftTimer.current)
+    draftTimer.current = null
+    if (!editor || !dirtyRef.current) return
+    writeAppraisalDraft(draftKey, {
+      baseVersion: baseVersionRef.current,
+      doc: editor.getJSON() as AppraisalDoc,
+      savedAt: new Date().toISOString(),
+    })
+  }, [editor, draftKey])
 
   useEffect(() => {
     if (!editor) return
     const onUpdate = () => {
-      dirtyRef.current = true
-      onStateRef.current('dirty')
-      schedule()
+      const saved = savedDocRef.current
+      const changed = !saved || !significantContent(saved).eq(significantContent(editor.state.doc))
+      markDirty(changed)
+      if (draftTimer.current) window.clearTimeout(draftTimer.current)
+      draftTimer.current = null
+      if (changed) draftTimer.current = window.setTimeout(flushDraft, DRAFT_DELAY_MS)
+      else clearAppraisalDraft(draftKey)
     }
     editor.on('update', onUpdate)
     return () => {
       editor.off('update', onUpdate)
+      // Rời trang khi chưa lưu: ghi nốt bản nháp
+      if (draftTimer.current) flushDraft()
     }
-  }, [editor, schedule])
+  }, [editor, draftKey, flushDraft, markDirty])
 
-  // Lưu nốt khi rời trang
-  useEffect(
-    () => () => {
-      if (timer.current) window.clearTimeout(timer.current)
-      if (dirtyRef.current) void flushRef.current()
-    },
-    [],
-  )
+  const showConflicts = useCallback((value: PendingConflicts | null) => {
+    pendingRef.current = value
+    setPending(value)
+    if (!value) choicesRef.current = {}
+  }, [])
 
-  const resolve = (blockId: string, useTheirs: boolean) => {
-    if (!editor) return
-    const json = editor.getJSON() as AppraisalDoc
-    const next = json.content.map((node) => {
-      if (node.attrs?.blockId !== blockId) return node
-      const conflict = node.attrs?.conflict as ConflictAttr | null
-      const attrs = { ...node.attrs, conflict: null }
-      if (useTheirs && conflict) {
-        return { ...conflict.content, attrs: { ...conflict.content.attrs, blockId, hidden: node.attrs?.hidden ?? false, conflict: null } }
+  const save = useCallback(async (resolution?: AppraisalConflictResolution) => {
+    if (!editor || readOnly || savingRef.current || !dirtyRef.current) return
+    if (pendingRef.current && !resolution) return // đang chọn bản trong hộp thoại
+    const hadFocus = editor.isFocused
+    flushDraft()
+    savingRef.current = true
+    setSaving(true)
+    setError(null)
+    editor.setEditable(false, false)
+    try {
+      const result = await onSave(baseVersionRef.current, editor.getJSON() as AppraisalDoc, resolution)
+      if (!result.saved) {
+        // Chưa ghi gì: giữ nguyên nội dung, số phiên bản gốc và bản nháp, chờ người dùng chọn
+        showConflicts({ version: result.version_no, items: result.conflicts })
+        return
       }
-      return { ...node, attrs }
-    })
-    editor.commands.setContent({ type: 'doc', content: next }, { emitUpdate: true })
-    setConflicts((prev) => prev.filter((c) => c.blockId !== blockId))
+      showConflicts(null)
+      clearAppraisalDraft(draftKey)
+      loadServerDoc(result.doc, result.version_no)
+      markDirty(false)
+      setRestoredAt(null)
+    } catch (e) {
+      setError(getErrorMessage(e, 'Không lưu được, vui lòng thử lại.'))
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+      if (!editor.isDestroyed && !pendingRef.current) {
+        editor.setEditable(true, false)
+        if (hadFocus) editor.commands.focus()
+      }
+    }
+  }, [editor, readOnly, draftKey, flushDraft, loadServerDoc, markDirty, showConflicts, onSave])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return
+      event.preventDefault()
+      void save()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [save])
+
+  // Đóng hoặc tải lại tab khi chưa lưu: trình duyệt hỏi lại
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      flushDraft()
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty, flushDraft])
+
+  const discardDraft = () => {
+    if (draftTimer.current) window.clearTimeout(draftTimer.current)
+    draftTimer.current = null
+    clearAppraisalDraft(draftKey)
+    loadServerDoc(serverDoc, serverVersion)
+    markDirty(false)
+    setRestoredAt(null)
+    setError(null)
+  }
+
+  const confirmChoices = (choices: Record<string, AppraisalConflictChoice>) => {
+    if (!pending) return
+    choicesRef.current = { ...choicesRef.current, ...choices }
+    void save({ version: pending.version, choices: choicesRef.current })
+  }
+
+  const cancelConflicts = () => {
+    showConflicts(null)
+    setError(null)
+    editor?.setEditable(true, false)
   }
 
   if (!editor) return null
@@ -167,8 +247,26 @@ export function AppraisalEditor({ initialDoc, readOnly, onSave, onSaveStateChang
     `rounded-md p-1.5 cursor-pointer ${active ? 'bg-brand text-brand-foreground' : 'text-muted hover:bg-surface hover:text-heading'}`
 
   return (
-    <div className="space-y-3">
-      <ConflictBanner items={conflicts} onKeepMine={(id) => resolve(id, false)} onUseTheirs={(id) => resolve(id, true)} />
+    <div className={`space-y-3 ${saving ? 'pointer-events-none' : ''}`} aria-busy={saving}>
+      {restoredAt && !readOnly && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-surface px-4 py-2 text-xs text-body appraisal-noprint">
+          <span>Đã mở lại bản nháp chưa lưu từ {formatDateTime(restoredAt)}. Bấm “Lưu” để ghi vào hồ sơ.</span>
+          <button type="button" onClick={discardDraft} className="font-medium text-brand hover:underline cursor-pointer">
+            Bỏ bản nháp
+          </button>
+        </div>
+      )}
+      {pending && (
+        <ConflictDialog
+          key={`${pending.version}:${pending.items.map((i) => i.block_id).join()}`}
+          conflicts={pending.items}
+          currentUserId={userId}
+          saving={saving}
+          error={error}
+          onConfirm={confirmChoices}
+          onCancel={cancelConflicts}
+        />
+      )}
       {!readOnly && (
         <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-line bg-surface-elevated/95 backdrop-blur px-1 py-1.5 appraisal-noprint">
           <button type="button" title="Đậm" className={btn(editor.isActive('bold'))} onClick={() => editor.chain().focus().toggleBold().run()}><Bold className="w-4 h-4" /></button>
@@ -181,6 +279,20 @@ export function AppraisalEditor({ initialDoc, readOnly, onSave, onSaveStateChang
           <button type="button" title="Danh sách số" className={btn(editor.isActive('orderedList'))} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered className="w-4 h-4" /></button>
           <button type="button" title="Trích dẫn" className={btn(editor.isActive('blockquote'))} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quote className="w-4 h-4" /></button>
           <button type="button" title="Đường kẻ" className={btn(false)} onClick={() => editor.chain().focus().setHorizontalRule().run()}><Minus className="w-4 h-4" /></button>
+          <div className="ml-auto flex items-center gap-2">
+            <span role="status" className={`text-xs ${error ? 'text-red-600' : 'text-muted'}`}>
+              {saving ? 'Đang lưu...' : (error ?? (dirty ? 'Có thay đổi chưa lưu' : 'Đã lưu'))}
+            </span>
+            <button
+              type="button"
+              title="Lưu (Ctrl+S)"
+              disabled={!dirty || saving}
+              onClick={() => void save()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-hover disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Lưu
+            </button>
+          </div>
         </div>
       )}
       <div ref={containerRef} className={`relative ${readOnly ? '' : 'pl-14'}`}>
