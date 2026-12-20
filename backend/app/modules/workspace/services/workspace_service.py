@@ -603,6 +603,7 @@ class WorkspaceService:
             return doc_content, meta
 
         # 2. Kiểm tra trong KnowledgeDocumentVersion đang còn hiệu lực
+        # (giữ cho phép xem theo content_id của phiên bản cũ để đối chiếu citation/audit)
         current_date = func.current_date()
         kn_stmt = (
             select(
@@ -709,11 +710,24 @@ class WorkspaceService:
             )
 
         current_date = func.current_date()
+        latest_sub = (
+            select(
+                KnowledgeDocumentVersion.knowledge_document_id.label("doc_id"),
+                func.max(KnowledgeDocumentVersion.version_number).label("max_ver"),
+            )
+            .group_by(KnowledgeDocumentVersion.knowledge_document_id)
+            .subquery()
+        )
         kn_stmt = (
             select(
                 KnowledgeDocumentVersion,
                 KnowledgeCategory.title.label("category_title"),
                 DocumentContent,
+            )
+            .join(
+                latest_sub,
+                (KnowledgeDocumentVersion.knowledge_document_id == latest_sub.c.doc_id)
+                & (KnowledgeDocumentVersion.version_number == latest_sub.c.max_ver),
             )
             .join(
                 KnowledgeDocument,

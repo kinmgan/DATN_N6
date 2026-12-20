@@ -142,6 +142,14 @@ class ListDocumentsTool(BaseTool):
 
             if scope in ("all", "knowledge"):
                 current_date = func.current_date()
+                latest_sub = (
+                    select(
+                        KnowledgeDocumentVersion.knowledge_document_id.label("doc_id"),
+                        func.max(KnowledgeDocumentVersion.version_number).label("max_ver"),
+                    )
+                    .group_by(KnowledgeDocumentVersion.knowledge_document_id)
+                    .subquery()
+                )
                 kn_stmt = (
                     select(
                         KnowledgeDocumentVersion.knowledge_document_id.label("doc_id"),
@@ -152,6 +160,11 @@ class ListDocumentsTool(BaseTool):
                         DocumentContent.status,
                         KnowledgeDocumentVersion.effective_date,
                         KnowledgeDocumentVersion.expiry_date,
+                    )
+                    .join(
+                        latest_sub,
+                        (KnowledgeDocumentVersion.knowledge_document_id == latest_sub.c.doc_id)
+                        & (KnowledgeDocumentVersion.version_number == latest_sub.c.max_ver),
                     )
                     .join(
                         KnowledgeDocument,

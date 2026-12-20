@@ -374,15 +374,32 @@ async def resolve_knowledge_content_meta_map(
     doc_id: uuid.UUID | None = None,
     category: str | None = None,
 ) -> dict[uuid.UUID, DocumentMeta]:
-    """Phân giải tập `content_id -> DocumentMeta` thuộc Kho tri thức (`knowledge`) đang còn hiệu lực."""
+    """Phân giải tập `content_id -> DocumentMeta` thuộc Kho tri thức (`knowledge`).
+
+    Chỉ lấy phiên bản mới nhất (`max(version_number)`) của mỗi tài liệu đang còn hiệu lực;
+    các phiên bản cũ vẫn giữ nguyên trong DB để phục vụ audit và trích dẫn lịch sử.
+    """
     meta_map: dict[uuid.UUID, DocumentMeta] = {}
     current_date = func.current_date()
+    latest_sub = (
+        select(
+            KnowledgeDocumentVersion.knowledge_document_id.label("doc_id"),
+            func.max(KnowledgeDocumentVersion.version_number).label("max_ver"),
+        )
+        .group_by(KnowledgeDocumentVersion.knowledge_document_id)
+        .subquery()
+    )
     kn_stmt = (
         select(
             KnowledgeDocumentVersion.content_id,
             KnowledgeDocumentVersion.knowledge_document_id.label("doc_id"),
             KnowledgeDocumentVersion.title.label("doc_title"),
             KnowledgeCategory.title.label("category_title"),
+        )
+        .join(
+            latest_sub,
+            (KnowledgeDocumentVersion.knowledge_document_id == latest_sub.c.doc_id)
+            & (KnowledgeDocumentVersion.version_number == latest_sub.c.max_ver),
         )
         .join(
             KnowledgeDocument,
