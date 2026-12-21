@@ -1,7 +1,9 @@
 import type {
   AppraisalConflictResolution,
+  AppraisalContinueOut,
   AppraisalDoc,
   AppraisalFieldState,
+  AppraisalFlow,
   AppraisalHistoryEvent,
   AppraisalPageDetail,
   AppraisalPageSummary,
@@ -17,6 +19,16 @@ const base = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspac
 export const appraisalService = {
   async listPages(workspaceId: string): Promise<AppraisalPageSummary[]> {
     const { data } = await apiClient.get<AppraisalPageSummary[]>(`${base(workspaceId)}/pages`)
+    return data
+  },
+
+  async getFlow(workspaceId: string): Promise<AppraisalFlow> {
+    const { data } = await apiClient.get<AppraisalFlow>(`${base(workspaceId)}/flow`)
+    return data
+  },
+
+  async continueAfterScreening(workspaceId: string): Promise<AppraisalContinueOut> {
+    const { data } = await apiClient.post<AppraisalContinueOut>(`${base(workspaceId)}/continue`)
     return data
   },
 

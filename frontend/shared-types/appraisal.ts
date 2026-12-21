@@ -176,3 +176,44 @@ export interface AppraisalHistoryEvent {
   comment: string | null
   created_at: string
 }
+
+// ── Luồng thẩm định: cổng sàng lọc (bước 2) và 6 bước ─────────────────────────
+
+export type AppraisalScreeningResult = 'PASS' | 'NEEDS_SUPPLEMENT' | 'FAIL' | 'UNKNOWN'
+
+export type AppraisalFlowStepStatus = 'WAITING' | 'BLOCKED' | 'GENERATING' | 'PARTIAL' | 'FAILED' | 'DONE' | 'READY'
+
+export interface AppraisalScreeningItem {
+  section_id: string
+  page_id: string
+  title: string
+  status: AppraisalSectionStatus
+  result: AppraisalScreeningResult
+}
+
+export interface AppraisalScreening {
+  result: AppraisalScreeningResult
+  items: AppraisalScreeningItem[]
+  /** Mọi section sàng lọc đã sinh xong (thành công hoặc lỗi) */
+  finished: boolean
+  /** Cổng "Không đạt": các trang sau chờ chuyên viên quyết */
+  blocked: boolean
+  /** Sàng lọc xong mà các trang sau chưa được sinh */
+  can_continue: boolean
+}
+
+export interface AppraisalFlowStep {
+  step: number
+  label: string
+  status: AppraisalFlowStepStatus
+  page_ids: string[]
+}
+
+export interface AppraisalFlow {
+  screening: AppraisalScreening
+  steps: AppraisalFlowStep[]
+}
+
+export interface AppraisalContinueOut {
+  accepted: string[]
+}

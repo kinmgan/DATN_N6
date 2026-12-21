@@ -1,5 +1,6 @@
 import type {
   AppraisalDocNode,
+  AppraisalScreeningResult,
   AppraisalSectionLabel,
   AppraisalSectionStatus,
   AppraisalSectionView,
@@ -77,4 +78,12 @@ export function nodeText(node: AppraisalDocNode | null | undefined): string {
 
 export function hasProblem(section: AppraisalSectionView): boolean {
   return section.labels.length > 0 || section.status === 'FAILED'
+}
+
+/** Nhãn và màu của kết luận sàng lọc (cổng bước 2) */
+export const SCREENING_STYLE: Record<AppraisalScreeningResult, { label: string; className: string }> = {
+  PASS: { label: 'Đạt', className: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
+  NEEDS_SUPPLEMENT: { label: 'Cần bổ sung', className: 'border-amber-200 bg-amber-50 text-amber-800' },
+  FAIL: { label: 'Không đạt', className: 'border-red-200 bg-red-50 text-red-700' },
+  UNKNOWN: { label: 'Chưa rõ', className: 'border-line bg-surface text-muted' },
 }

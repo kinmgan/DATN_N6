@@ -3,21 +3,25 @@ import type {
   AppraisalDoc,
   AppraisalFieldView,
   AppraisalPageDetail,
+  AppraisalScreeningItem,
   AppraisalSectionView,
   EnrichedCitationOut,
   FeedbackReason,
 } from '@shared/index'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, ClipboardList, History, Loader2, MessageSquare, Printer, RefreshCw } from 'lucide-react'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { AppraisalEditor } from '@/components/appraisal/AppraisalEditor'
+import { AppraisalEditor, type AppraisalInsertRequest } from '@/components/appraisal/AppraisalEditor'
 import { AskWidget, type AskWidgetContext } from '@/components/appraisal/AskWidget'
 import { DisableFieldModal } from '@/components/appraisal/DisableFieldModal'
+import { FlowStepper } from '@/components/appraisal/FlowStepper'
 import { HistoryPanel } from '@/components/appraisal/HistoryPanel'
 import { RegenerateModal } from '@/components/appraisal/RegenerateModal'
+import { ScreeningBanner } from '@/components/appraisal/ScreeningBanner'
 import { SelectionAskButton } from '@/components/appraisal/SelectionAskButton'
 import { AppraisalContext, type AppraisalContextValue } from '@/components/appraisal/appraisalContext'
+import { SCREENING_STYLE } from '@/components/appraisal/appraisalUtils'
 import { citationToSidePanelTarget } from '@/components/investigation/citationUtils'
 import { type SidePanelTarget, WorkspaceSidePanel } from '@/components/workspace/WorkspaceSidePanel'
 import { useAppraisalPage } from '@/hooks/useAppraisalPage'
@@ -41,6 +45,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const contentRef = useRef<HTMLDivElement | null>(null)
   const { selection, clear: clearSelection } = useTextSelection(contentRef)
   const [askContext, setAskContext] = useState<(AskWidgetContext & { id: number }) | null>(null)
+  const [insertRequest, setInsertRequest] = useState<AppraisalInsertRequest | null>(null)
   const [sidePanelTarget, setSidePanelTarget] = useState<SidePanelTarget | null>(null)
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -60,10 +65,52 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
     refetchInterval: 8000,
   })
 
+  const flowQuery = useQuery({
+    queryKey: ['appraisal-flow', workspaceId],
+    queryFn: () => appraisalService.getFlow(workspaceId),
+    refetchInterval: 8000,
+  })
+
   const pages = pagesQuery.data
   const activePageId = pageId ?? pages?.[0]?.page_id
   const page = useAppraisalPage(workspaceId, activePageId)
   const { markPending, invalidate, isBusy } = page
+
+  // Mở một section từ banner sàng lọc: chuyển trang rồi cuộn tới khối khi trang đã tải
+  const [scrollTarget, setScrollTarget] = useState<string | null>(null)
+  useEffect(() => {
+    if (!scrollTarget || !page.data || !page.data.sections[scrollTarget]) return
+    const el = contentRef.current?.querySelector(`[data-block-id="${scrollTarget}"]`)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      setScrollTarget(null)
+    }
+  }, [scrollTarget, page.data])
+
+  const openPage = useCallback(
+    (targetPageId: string) => navigate(`/workspaces/${encodeURIComponent(workspaceId)}/appraisal/${targetPageId}`),
+    [navigate, workspaceId],
+  )
+
+  const openScreeningSection = useCallback(
+    (item: AppraisalScreeningItem) => {
+      setScrollTarget(item.section_id)
+      if (item.page_id !== activePageId) openPage(item.page_id)
+    },
+    [activePageId, openPage],
+  )
+
+  const continueAfterScreening = useCallback(async () => {
+    setActionError(null)
+    try {
+      await appraisalService.continueAfterScreening(workspaceId)
+    } catch (error) {
+      setActionError(getErrorMessage(error, 'Không thể sinh tiếp các trang.'))
+    } finally {
+      void queryClient.invalidateQueries({ queryKey: ['appraisal-flow', workspaceId] })
+      void queryClient.invalidateQueries({ queryKey: ['appraisal-pages', workspaceId] })
+    }
+  }, [queryClient, workspaceId])
 
   const handleSave = useCallback(
     async (baseVersion: number, doc: AppraisalDoc, resolution?: AppraisalConflictResolution) => {
@@ -80,6 +127,11 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
     [queryClient, activePageId, workspaceId],
   )
 
+  const handleInsertHandled = useCallback((inserted: boolean) => {
+    setInsertRequest(null)
+    if (!inserted) setActionError('Không tìm thấy mục trên trang hiện tại để chèn.')
+  }, [])
+
   const handleSelectCitation = useCallback((citation: EnrichedCitationOut) => {
     const target = citationToSidePanelTarget(citation)
     if (!target) {
@@ -91,8 +143,8 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   }, [])
 
   const handleAsk = useCallback(
-    (sel: { text: string; source: string }) => {
-      setAskContext((prev) => ({ text: sel.text, source: sel.source, id: (prev?.id ?? 0) + 1 }))
+    (sel: { text: string; source: string; sectionId?: string }) => {
+      setAskContext((prev) => ({ text: sel.text, source: sel.source, sectionId: sel.sectionId, id: (prev?.id ?? 0) + 1 }))
       clearSelection()
     },
     [clearSelection],
@@ -222,10 +274,22 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
             draftKey={appraisalDraftKey(userId, workspaceId, page.data.page_id)}
             userId={userId}
             onSave={handleSave}
+            insertRequest={insertRequest}
+            onInsertHandled={handleInsertHandled}
           />
         </div>
       </AppraisalContext.Provider>
     )
+  }
+
+  const insertToReport = (sectionId: string, paragraphs: string[]): boolean => {
+    if (readOnly || !page.data?.sections[sectionId]) {
+      setActionError(readOnly ? 'Hồ sơ đã đóng, không thể chèn vào tờ trình.' : 'Mục này nằm ở trang khác. Mở lại trang chứa mục rồi chèn.')
+      return false
+    }
+    setActionError(null)
+    setInsertRequest((prev) => ({ id: (prev?.id ?? 0) + 1, sectionId, paragraphs }))
+    return true
   }
 
   const anyBusy = page.data ? Object.keys(page.data.sections).some((id) => isBusy(id)) : false
@@ -267,13 +331,34 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
             </div>
           </header>
 
+          {flowQuery.data && pages && pages.length > 0 && (
+            <div className="space-y-2">
+              <FlowStepper
+                steps={flowQuery.data.steps}
+                activePageId={activePageId}
+                screeningLabel={
+                  flowQuery.data.screening.items.length > 0 && flowQuery.data.screening.finished
+                    ? SCREENING_STYLE[flowQuery.data.screening.result]
+                    : null
+                }
+                onOpenPage={openPage}
+              />
+              <ScreeningBanner
+                screening={flowQuery.data.screening}
+                readOnly={readOnly}
+                onOpenSection={openScreeningSection}
+                onContinue={continueAfterScreening}
+              />
+            </div>
+          )}
+
           {pages && pages.length > 1 && (
             <nav className="flex flex-nowrap gap-1 overflow-x-auto border-b border-line appraisal-noprint" aria-label="Các trang thẩm định">
               {pages.map((p) => (
                 <button
                   key={p.page_id}
                   type="button"
-                  onClick={() => navigate(`/workspaces/${encodeURIComponent(workspaceId)}/appraisal/${p.page_id}`)}
+                  onClick={() => openPage(p.page_id)}
                   className={`shrink-0 whitespace-nowrap px-3.5 py-2 text-sm -mb-px border-b-2 cursor-pointer transition-colors ${
                     p.page_id === activePageId ? 'border-brand font-semibold text-heading' : 'border-transparent text-muted hover:text-heading'
                   }`}
@@ -299,7 +384,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
 
       {selection && <SelectionAskButton selection={selection} onAsk={handleAsk} />}
       {askContext && (
-        <AskWidget key={askContext.id} workspaceId={workspaceId} context={askContext} onClose={() => setAskContext(null)} onSelectCitation={handleSelectCitation} />
+        <AskWidget key={askContext.id} workspaceId={workspaceId} context={askContext} onClose={() => setAskContext(null)} onSelectCitation={handleSelectCitation} onInsertToReport={insertToReport} />
       )}
       {regen && <RegenerateModal section={regen} submitting={submitting} error={modalError} onSubmit={submitRegenerate} onClose={() => setRegen(null)} />}
       {disabling && <DisableFieldModal field={disabling.field} generated={disabling.section.generation !== null} submitting={submitting} error={modalError} onSubmit={submitDisable} onClose={() => setDisabling(null)} />}

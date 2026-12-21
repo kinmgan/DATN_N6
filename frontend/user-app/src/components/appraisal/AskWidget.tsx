@@ -1,5 +1,5 @@
 import type { EnrichedCitationOut } from '@shared/index'
-import { ArrowUp, ExternalLink, Maximize2, Minus, Square, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUp, ExternalLink, Maximize2, Minus, Square, X } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { TurnMessageList } from '@/components/conversation/TurnMessageList'
@@ -8,13 +8,15 @@ import { conversationService } from '@/services/conversation.service'
 import { useAuthStore } from '@/stores/auth.store'
 import { useConversationStore } from '@/stores/conversation.store'
 import { useWorkspaceStore } from '@/stores/workspace.store'
-import { buildAskQuery, buildAskThreadTitle } from './askWidgetUtils'
+import { buildAskQuery, buildAskThreadTitle, buildReportInsertion } from './askWidgetUtils'
 
 export interface AskWidgetContext {
   /** Đoạn được bôi đen */
   text: string
   /** Tiêu đề khối chứa đoạn bôi đen */
   source: string
+  /** Section chứa đoạn bôi đen; có thì cho "Đưa vào tờ trình" */
+  sectionId?: string
 }
 
 export interface AskWidgetProps {
@@ -22,9 +24,11 @@ export interface AskWidgetProps {
   context: AskWidgetContext
   onClose: () => void
   onSelectCitation?: (citation: EnrichedCitationOut) => void
+  /** Chèn câu trả lời vào tờ trình ngay sau khối của section; trả false nếu không chèn được */
+  onInsertToReport?: (sectionId: string, paragraphs: string[]) => boolean
 }
 
-export function AskWidget({ workspaceId, context, onClose, onSelectCitation }: AskWidgetProps) {
+export function AskWidget({ workspaceId, context, onClose, onSelectCitation, onInsertToReport }: AskWidgetProps) {
   const [threadId, setThreadId] = useState<string | null>(null)
   const [input, setInput] = useState('')
   const [minimized, setMinimized] = useState(false)
@@ -54,6 +58,18 @@ export function AskWidget({ workspaceId, context, onClose, onSelectCitation }: A
   const ownThread = currentThread && currentThread.thread_id === threadId ? currentThread : null
   const turns = ownThread?.turns ?? []
   const busy = isCreating || isSendingTurn
+  const lastAnswered = [...turns].reverse().find((t) => t.status === 'COMPLETED' && t.final_answer)
+  const [insertedTurnIds, setInsertedTurnIds] = useState<string[]>([])
+  const canInsert = Boolean(onInsertToReport && context.sectionId && lastAnswered && !busy)
+
+  function handleInsert() {
+    if (!onInsertToReport || !context.sectionId || !lastAnswered) return
+    const paragraphs = buildReportInsertion(lastAnswered)
+    if (paragraphs.length === 0) return
+    if (onInsertToReport(context.sectionId, paragraphs)) {
+      setInsertedTurnIds((ids) => [...ids, lastAnswered.turn_id])
+    }
+  }
 
   useEffect(() => {
     ownThreadIdRef.current = threadId
@@ -226,6 +242,22 @@ export function AskWidget({ workspaceId, context, onClose, onSelectCitation }: A
             userInitial={(user?.username ?? 'C').charAt(0).toUpperCase()}
             onSelectCitation={onSelectCitation}
           />
+        </div>
+      )}
+
+      {canInsert && lastAnswered && (
+        <div className="mx-3 mb-1 flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            onClick={handleInsert}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-accent/60 bg-champagne-light px-2.5 py-1 font-medium text-heading hover:bg-champagne-light/70 cursor-pointer"
+          >
+            <ArrowDownToLine className="w-3.5 h-3.5 text-brand" />
+            Đưa vào tờ trình
+          </button>
+          {insertedTurnIds.includes(lastAnswered.turn_id) && (
+            <span className="text-muted">Đã chèn dưới mục “{context.source}”. Bấm “Lưu” để ghi vào hồ sơ.</span>
+          )}
         </div>
       )}
 

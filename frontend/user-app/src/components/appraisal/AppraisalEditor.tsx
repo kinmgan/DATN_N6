@@ -17,6 +17,13 @@ import { BlockHandle, handleBlockDrop } from './editor/BlockHandle'
 import { SlashMenu } from './editor/SlashMenu'
 import { buildAppraisalExtensions } from './editor/extensions'
 
+/** Lệnh chèn đoạn văn của người dùng ngay sau khối AI của một section (từ "Đưa vào tờ trình") */
+export interface AppraisalInsertRequest {
+  id: number
+  sectionId: string
+  paragraphs: string[]
+}
+
 interface AppraisalEditorProps {
   /** Nội dung và số phiên bản của cùng một lần tải trang */
   serverDoc: AppraisalDoc
@@ -30,6 +37,9 @@ interface AppraisalEditorProps {
     doc: AppraisalDoc,
     resolution?: AppraisalConflictResolution,
   ) => Promise<AppraisalSavePageOut>
+  insertRequest?: AppraisalInsertRequest | null
+  /** Đã xử lý xong `insertRequest` (để trang xóa lệnh, tránh chèn lại khi editor được tạo lại) */
+  onInsertHandled?: (inserted: boolean) => void
 }
 
 const DRAFT_DELAY_MS = 500
@@ -54,7 +64,7 @@ function significantContent(doc: ProseMirrorNode) {
  * trong trình duyệt. `baseVersion` luôn là phiên bản của nội dung đang nằm trong editor, chỉ đổi cùng lúc với nội dung:
  * gửi số phiên bản mới kèm nội dung cũ sẽ khiến server hiểu nhầm là người dùng xóa bài của đồng nghiệp.
  */
-export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, userId, onSave }: AppraisalEditorProps) {
+export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, userId, onSave, insertRequest, onInsertHandled }: AppraisalEditorProps) {
   const extensions = useMemo(() => buildAppraisalExtensions(), [])
   const [draft] = useState(() => (readOnly ? null : readAppraisalDraft(draftKey)))
   const [restoredAt, setRestoredAt] = useState<string | null>(draft?.savedAt ?? null)
@@ -103,6 +113,25 @@ export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, 
     },
     [editor],
   )
+
+  // "Đưa vào tờ trình": chèn sau khối AI của section (không có khối đó trên trang thì bỏ qua). Thay đổi đi qua
+  // luồng cập nhật thường nên trang chuyển sang "chưa lưu" và được giữ làm bản nháp như khi gõ tay.
+  const handledInsert = useRef<number | null>(null)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || readOnly || !insertRequest || handledInsert.current === insertRequest.id) return
+    handledInsert.current = insertRequest.id
+    let pos: number | null = null
+    editor.state.doc.forEach((node, offset) => {
+      if (node.type.name === 'appraisalSection' && node.attrs.sectionId === insertRequest.sectionId) {
+        pos = offset + node.nodeSize
+      }
+    })
+    if (pos !== null) {
+      const nodes = insertRequest.paragraphs.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] }))
+      editor.chain().insertContentAt(pos, nodes).run()
+    }
+    onInsertHandled?.(pos !== null)
+  }, [editor, readOnly, insertRequest, onInsertHandled])
 
   // Mốc để biết có thay đổi hay chưa
   const initialServer = useRef({ doc: serverDoc, version: serverVersion })

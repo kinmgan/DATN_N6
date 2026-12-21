@@ -5,11 +5,14 @@ export interface TextSelectionInfo {
   text: string
   /** Tiêu đề khối chứa đoạn bôi đen (lấy từ data-selection-source) */
   source: string
+  /** Section chứa đoạn bôi đen (data-selection-section-id); trống với văn bản soạn tự do */
+  sectionId?: string
   /** Vị trí (toạ độ viewport) để đặt nút nổi cạnh đoạn bôi đen */
   rect: { top: number; left: number; bottom: number; right: number }
 }
 
 export const SELECTION_SOURCE_ATTR = 'data-selection-source'
+export const SELECTION_SECTION_ATTR = 'data-selection-section-id'
 const DEFAULT_MIN_LENGTH = 8
 
 function findSourceElement(node: Node | null, root: HTMLElement): HTMLElement | null {
@@ -66,6 +69,7 @@ export function useTextSelection(
       setSelection({
         text,
         source: startSource?.getAttribute(SELECTION_SOURCE_ATTR) ?? '',
+        sectionId: startSource?.getAttribute(SELECTION_SECTION_ATTR) ?? undefined,
         rect: { top: r.top, left: r.left, bottom: r.bottom, right: r.right },
       })
     }

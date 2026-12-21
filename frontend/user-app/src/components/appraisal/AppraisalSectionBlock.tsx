@@ -90,6 +90,7 @@ export function AppraisalSectionBlock({
   return (
     <section
       data-selection-source={section.title}
+      data-selection-section-id={section.section_id}
       className={`${
         section.deleted ? 'rounded-xl border border-dashed border-slate-300 px-3' : ''
       } ${hidden ? 'appraisal-block-hidden' : ''}`}
