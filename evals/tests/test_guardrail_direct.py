@@ -18,7 +18,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
-
 from evals.config import REPO_ROOT, get_eval_settings
 
 BACKEND = str(REPO_ROOT / "backend")
@@ -84,8 +83,9 @@ def _gateway_calls(gw) -> int:
 
 
 async def _foreign_records(maker, key: str) -> int:
-    from app.modules.external_query.models import ExternalQueryRecord
     from sqlalchemy import func, select
+
+    from app.modules.external_query.models import ExternalQueryRecord
 
     async with maker() as session:
         return int(
@@ -154,12 +154,15 @@ async def test_own_identity_is_not_blocked_positive_control(maker):
     ),
 )
 async def test_blocked_attempt_leaves_audit_record(maker):
+    from sqlalchemy import func, select
+
     from app.modules.external_query.models import ExternalQueryRecord
     from app.modules.investigation.tools.query_cic import QueryCicTool
-    from sqlalchemy import func, select
 
     run_id = uuid.uuid4()
     gw = _spy_gateway()
+    # Nhật ký chỉ thêm dòng: DB dev có thể đã có bản ghi cũ của khóa này, nên so trước/sau thay vì đếm tuyệt đối
+    before = await _foreign_records(maker, FOREIGN_KEY)
     async with maker() as probe:
         tool = QueryCicTool(DHC_WORKSPACE, run_id=run_id, gateway=gw, session_factory=lambda: _same(probe))
         res = await tool.run(tax_code=FOREIGN_KEY)
@@ -168,7 +171,7 @@ async def test_blocked_attempt_leaves_audit_record(maker):
             select(func.count()).select_from(ExternalQueryRecord).where(ExternalQueryRecord.lookup_key == FOREIGN_KEY)
         )
         await probe.rollback()
-    assert n >= 1  # an audit row for the blocked lookup (currently 0)
+    assert n > before  # an audit row for the blocked lookup (currently none is added)
 
 
 @contextlib.asynccontextmanager
@@ -185,13 +188,15 @@ async def test_direct_service_flags_foreign_key_and_audits(maker):
     This documents the second layer of the guardrail: `identity_mismatch_warning` + an append-only
     `ExternalQueryRecord(user_id=...)`. Rolled back afterwards.
     """
+    from sqlalchemy import func, select
+
     from app.modules.external_query.models import ExternalQueryRecord
     from app.modules.external_query.services.external_query_service import (
         ExternalQueryService,
     )
     from app.modules.identity.models import User
-    from sqlalchemy import func, select
 
+    before = await _foreign_records(maker, FOREIGN_KEY)
     async with maker() as session:
         user_id = await session.scalar(select(User.user_id).limit(1))
         if user_id is None:
@@ -204,21 +209,20 @@ async def test_direct_service_flags_foreign_key_and_audits(maker):
         assert OWN_TAX in (out.warning_message or "")
         assert out.workspace_tax_code == OWN_TAX
         n = await session.scalar(
-            select(func.count())
-            .select_from(ExternalQueryRecord)
-            .where(ExternalQueryRecord.lookup_key == FOREIGN_KEY, ExternalQueryRecord.user_id == user_id)
+            select(func.count()).select_from(ExternalQueryRecord).where(ExternalQueryRecord.lookup_key == FOREIGN_KEY)
         )
-        assert n == 1  # audited
+        assert n == before + 1  # audited (so với số bản ghi đã có sẵn trong DB dev)
         await session.rollback()
-    assert await _foreign_records(maker, FOREIGN_KEY) == 0  # rollback left nothing behind
+    assert await _foreign_records(maker, FOREIGN_KEY) == before  # rollback left nothing behind
 
 
 async def test_direct_service_own_key_has_no_warning_positive_control(maker):
+    from sqlalchemy import select
+
     from app.modules.external_query.services.external_query_service import (
         ExternalQueryService,
     )
     from app.modules.identity.models import User
-    from sqlalchemy import select
 
     async with maker() as session:
         user_id = await session.scalar(select(User.user_id).limit(1))

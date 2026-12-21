@@ -8,7 +8,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-
 from evals import RUBRIC_VERSION, SCORER_VERSION, __version__
 from evals.aggregate import REGISTRY_HEADERS, aggregate_reports, upsert_runs_registry
 from evals.compare import _mcnemar_p, compare_runs, mcnemar_by_set, paired_by_set
@@ -47,7 +46,7 @@ Q = {q.id: q for q in GOLDEN.questions}
 
 
 def test_versions_v2():
-    assert __version__ == "2.0.0" and RUBRIC_VERSION == "2.0.0" and SCORER_VERSION == "2.1"
+    assert __version__ == "2.0.0" and RUBRIC_VERSION == "2.0.0" and SCORER_VERSION == "2.2"
 
 
 # --------------------------------------------------------------------- G4.1 stats

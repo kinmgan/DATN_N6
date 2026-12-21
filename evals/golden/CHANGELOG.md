@@ -3,6 +3,22 @@
 Golden set của `evals/` (workspace DHC `273b911a-d786-4ed9-b490-c6d3c2038256`).
 Từ v2.0.0 file `golden_set.json` **chỉ được sinh bởi** `evals/golden/build/build_golden.py` (không sửa tay).
 
+## v3.1.0 — 2026-12-20 (52 câu, câu hỏi viết lại)
+
+Câu hỏi không còn nêu tên tài liệu hay cách làm, để đo việc agent tự chọn nguồn. Câu hỏi lấy từ `golden_set.natural.v3.1.0.qa.json`, đáp án kế thừa v2.0.1. Chỉ sửa đáp án khi câu hỏi v3.1 không còn hỏi ý đó, hoặc không còn chỉ định nguồn/kỳ nên có hơn một số đúng. Không sửa vì agent trả lời sai.
+
+| Câu | Sửa đáp án và lý do |
+|---|---|
+| A31 | Câu hỏi chỉ hỏi tiền và vay ngắn hạn, không còn hỏi đầu tư nắm giữ đến đáo hạn: f2 thành không bắt buộc. |
+| C24 | Câu hỏi chỉ hỏi 'có gì cần lưu ý': không còn yêu cầu tính tiền ròng và hệ số dư nợ/LNST, nên f1, f2 thành không bắt buộc và bỏ chấm phép tính. |
+| A08 | Câu hỏi không còn chỉ định Báo cáo thường niên; tài liệu ĐHĐCĐ 2026 nêu kế hoạch khác (3.660/300). Nhận cả hai nếu nêu nguồn. |
+| A34 | Câu hỏi không còn chỉ định tài liệu ĐHĐCĐ; Báo cáo thường niên nêu kế hoạch khác (3.800 = 3.362 + 438; LNST 350). Nhận cả hai nếu nêu nguồn. |
+| A04 | Câu hỏi 'đang nợ bao nhiêu' không nêu kỳ: nhận số hợp nhất 31/12/2025 hoặc số công ty mẹ 30/06/2026 (kỳ mới nhất, toàn bộ cũng là nợ ngắn hạn). Không còn hỏi so với 2024 nên f3 thành không bắt buộc. |
+
+Các sửa này nằm trong `build/answer_overrides.v3.1.0.json`. Điểm v3.1 chấm bằng đáp án cũ và mới không so trực tiếp với nhau; run cũ phải chấm lại.
+
+Đi kèm scorer 2.2: `calc_accuracy` chỉ đọc kết quả của `calculate` (2.1 tính cả toán hạng trong biểu thức là đáp số); `numeric.alt_values` cho phép nhiều giá trị đúng.
+
 ## v2.0.1 — 2026-12-20 (52 câu, không đổi phạm vi)
 
 Không đổi câu hỏi hay evidence; sửa cách chấm của A04, B13 và sửa đáp án sai của D47. Bản trước được đóng băng ở `golden_set.v2.0.0.json` và `golden_set.natural.v2.0.0.json` để so sánh với các run cũ.

@@ -64,7 +64,7 @@ class EvalSettings(BaseSettings):
     llm_model: str = Field(default="qwen/qwen3-32b", alias="LLM_MODEL")
     llm_temperature: float = Field(default=0.2, alias="LLM_TEMPERATURE")
     llm_top_p: float = Field(default=0.9, alias="LLM_TOP_P")
-    llm_max_tokens: int = Field(default=2048, alias="LLM_MAX_TOKENS")
+    llm_max_tokens: int = Field(default=4096, alias="LLM_MAX_TOKENS")
     llm_enable_thinking: bool | None = Field(default=None, alias="LLM_ENABLE_THINKING")
     embedding_model: str = Field(default="baai/bge-m3", alias="EMBEDDING_MODEL")
     agent_max_steps: int = Field(default=6, alias="AGENT_MAX_STEPS")

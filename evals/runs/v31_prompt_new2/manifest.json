@@ -1,0 +1,76 @@
+{
+  "run_tag": "v31_prompt_new2",
+  "note": "v3.1, prompt moi + buoc tu soat, server tam 8012",
+  "framework_version": "2.0.0",
+  "rubric_version": "2.0.0",
+  "dataset_version": "2.0.0",
+  "git_commit": "b11c50c",
+  "git_commit_full": "b11c50c34f445f439cad8c99b4cd965eebf00ae3",
+  "git_dirty": true,
+  "system_prompt_sha256": "c7f1464747b3974920da7b25bb7b90b02a9e385a96452b285e90a8e1fff6ff28",
+  "system_prompt_source": "backend\\app\\modules\\investigation\\agent\\prompts.py",
+  "golden_sha256": "f53323532d4fadd2e0a2383650cfe4cfcf1118c320f6cc911da479caf0f4735c",
+  "scorer_version": "2.1",
+  "created_at": "2026-12-20T15:04:18.001487+00:00",
+  "workspace_id": "273b911a-d786-4ed9-b490-c6d3c2038256",
+  "company_name": "Công ty Cổ phần Đông Hải Bến Tre",
+  "agent_model": "google/gemma-4-26b-a4b-it",
+  "model_config": {
+    "llm_model": "google/gemma-4-26b-a4b-it",
+    "llm_base_url": "https://openrouter.ai/api/v1",
+    "llm_temperature": 0.2,
+    "llm_top_p": 0.9,
+    "llm_max_tokens": 2048,
+    "llm_enable_thinking": false
+  },
+  "agent_config": {
+    "agent_max_steps": 8,
+    "agent_max_tool_calls": 7,
+    "enable_intent_gate": true,
+    "intent_confidence_threshold": 0.75
+  },
+  "retrieval_config": {
+    "embedding_model": "baai/bge-m3",
+    "chunk_max_chars": 1200,
+    "chunk_overlap_chars": 150
+  },
+  "judge_config": {
+    "judge_primary_model": "anthropic/claude-haiku-5.5",
+    "judge_secondary_model": "google/gemini-2.5-flash",
+    "judge_tiebreaker_model": "openai/gpt-4.1"
+  },
+  "repeats": 3,
+  "question_ids": [
+    "A31",
+    "A34",
+    "B10",
+    "C18",
+    "C21",
+    "C41",
+    "D30",
+    "E48",
+    "E50",
+    "E51"
+  ],
+  "total_planned_runs": 30,
+  "warnings": [
+    "max_tokens=2048 < 4096 (D6): thinking/long answers may be truncated"
+  ],
+  "max_tokens_meets_d6": false,
+  "enable_thinking_explicit": true,
+  "pricing": {
+    "source": "https://openrouter.ai/api/v1/models",
+    "fetched_at": "2026-12-20T15:04:18.526343+00:00",
+    "models": {
+      "google/gemma-4-26b-a4b-it": {
+        "prompt_per_mtok": 0.056249999999999994,
+        "completion_per_mtok": 0.16875,
+        "cached_prompt_per_mtok": 0.028124999999999997
+      }
+    }
+  },
+  "providers_observed": {
+    "unknown": 163
+  },
+  "generations_total": 163
+}

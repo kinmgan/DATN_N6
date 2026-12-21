@@ -306,7 +306,12 @@ def score_facts_v2(facts: list[GoldFact], answer: str, extended: bool = False) -
             continue
         ok = True
         if has_num:
-            n_ok, unanchored = match_numeric_fact(gf.numeric, answer, mentions, extended)  # type: ignore[arg-type]
+            n_ok = unanchored = False
+            for value in (gf.numeric.value, *gf.numeric.alt_values):  # type: ignore[union-attr]
+                spec = gf.numeric.model_copy(update={"value": value})  # type: ignore[union-attr]
+                hit, loose = match_numeric_fact(spec, answer, mentions, extended)
+                n_ok, unanchored = n_ok or hit, unanchored or loose
+            unanchored = unanchored and not n_ok
             num_total += 1
             num_ok += 1 if n_ok else 0
             if unanchored:

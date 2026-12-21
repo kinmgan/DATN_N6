@@ -72,6 +72,8 @@ class NumericSpec(BaseModel):
     value: float
     unit: Literal["VND", "%", "ratio", "days", "count"] = "VND"
     tolerance: float = 0.005
+    # Giá trị khác cũng đúng, khi hồ sơ có hai nguồn nêu hai số và câu hỏi không chỉ định nguồn (scorer >= 2.0).
+    alt_values: list[float] = Field(default_factory=list)
     # If set, the matching number must appear within `anchor_window` chars of one of these terms
     # (prevents small counts like 1/2/0 from matching citation markers or article numbers).
     anchors_any: list[str] = Field(default_factory=list)

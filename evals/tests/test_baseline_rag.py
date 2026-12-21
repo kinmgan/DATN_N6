@@ -37,10 +37,10 @@ def test_answer_prompt_fails_loudly_when_agent_prompt_changes():
         build_answer_system_prompt("### 0. Chỉ còn một mục\nabc")
 
 
-def test_query_prompt_reuses_agent_query_rules():
-    prompt = build_query_system_prompt(SYSTEM_PROMPT)
+def test_query_prompt_keeps_query_rules():
+    prompt = build_query_system_prompt()
     assert "Mở rộng thuật ngữ kế toán" in prompt
-    assert prompt.count("+ Tìm *") == SYSTEM_PROMPT.count("+ Tìm *")
+    assert prompt.count("+ Tìm *") == 5
 
 
 def test_parse_queries_caps_dedupes_and_ignores_unknown_tools():

@@ -42,12 +42,14 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
 
 # Các mục của SYSTEM_PROMPT dùng lại nguyên văn; mục 2 (dùng tool), 3a (đa lượt), 3b (calculate) không áp dụng.
 _KEPT_SECTIONS = ("0", "0b", "1", "3", "3c", "4")
-# Các gạch đầu dòng dạy cách viết query ở mục 2, dùng lại nguyên văn cho bước viết query.
-_QUERY_RULE_MARKERS = (
-    "**Viết `query` cụ thể:**",
-    "**Mở rộng thuật ngữ kế toán",
-    "+ Tìm *",
-)
+# Quy tắc viết query, chép nguyên văn từ prompt agent trước khi agent chuyển chúng sang mô tả tool.
+QUERY_RULES = """- **Viết `query` cụ thể:** Không chép lại nguyên câu hỏi của chuyên viên. Mỗi query nêu đúng chỉ tiêu, loại tài sản và loại khoản vay cần tìm. Ví dụ thay vì `"mức độ bảo đảm của tài sản thế chấp"` hãy viết `"tỷ lệ cho vay tối đa LTV hàng tồn kho quyền đòi nợ khoản phải thu"`; thay vì `"hạn mức đề xuất"` hãy viết `"xác định hạn mức vốn lưu động theo nhu cầu vốn và doanh thu kế hoạch"`.
+- **Mở rộng thuật ngữ kế toán (Query Expansion cho BCTC):** Khi tìm khoản mục chi tiết trên Báo cáo tài chính, **BẮT BUỘC** mở rộng `query` kèm tên chỉ tiêu chuẩn kế toán (Thông tư 200) và từ khóa phần Thuyết minh BCTC thay vì chỉ truyền 1 từ đơn lẻ. Ví dụ:
++ Tìm *doanh thu thuần / lợi nhuận*: `"doanh thu thuần doanh thu bán hàng và cung cấp dịch vụ báo cáo kết quả hoạt động kinh doanh lợi nhuận sau thuế"`
++ Tìm *trái phiếu / tiền gửi*: `"trái phiếu đầu tư nắm giữ đến ngày đáo hạn đầu tư tài chính ngắn hạn dài hạn lãi suất"`
++ Tìm *vốn điều lệ thực góp*: `"vốn góp của chủ sở hữu vốn điều lệ thuyết minh vốn chủ sở hữu cổ phần"`
++ Tìm *chi tiết nợ vay ngân hàng*: `"vay và nợ thuê tài chính ngắn hạn dài hạn thuyết minh khoản vay lãi suất"`
++ Tìm *phải thu / tồn kho*: `"phải thu ngắn hạn của khách hàng thuyết minh hàng tồn kho dự phòng"`"""
 
 _AGENT_CALC_PHRASE = "rồi tra cứu và gọi `calculate` theo đúng các bước"
 _RAG_CALC_PHRASE = "rồi tính theo đúng các bước"
@@ -105,16 +107,9 @@ def build_answer_system_prompt(system_prompt: str) -> str:
     return "".join(p if p.endswith("\n") else p + "\n" for p in out).strip()
 
 
-def build_query_system_prompt(system_prompt: str) -> str:
-    """Prompt viết query: dùng nguyên văn các quy tắc viết query của agent."""
-    rules = [
-        ln.strip()
-        for ln in split_sections(system_prompt).get("2", "").split("\n")
-        if any(marker in ln for marker in _QUERY_RULE_MARKERS)
-    ]
-    if len(rules) < len(_QUERY_RULE_MARKERS):
-        raise ValueError("Không tìm thấy đủ quy tắc viết query trong SYSTEM_PROMPT của agent.")
-    return QUERY_PROMPT_HEAD + "\n".join(rules) + "\n" + QUERY_PROMPT_TAIL
+def build_query_system_prompt() -> str:
+    """Prompt viết query của baseline (một lần tìm, không có vòng lặp)."""
+    return QUERY_PROMPT_HEAD + QUERY_RULES + "\n" + QUERY_PROMPT_TAIL
 
 
 def parse_queries(data: dict[str, Any] | None, question: str) -> tuple[list[tuple[str, str]], bool]:
@@ -163,7 +158,7 @@ class OneRoundRag:
         # run_id=None: CIC/T24 chỉ đọc bản ghi đã lưu, không tạo dòng mới
         self.tools = {t.name: t for t in build_default_tools(self.workspace_id, run_id=None)}
         self.answer_prompt = build_answer_system_prompt(SYSTEM_PROMPT)
-        self.query_prompt = build_query_system_prompt(SYSTEM_PROMPT)
+        self.query_prompt = build_query_system_prompt()
 
     async def _chat(self, trace: TraceRecord, name: str, messages: list[dict[str, Any]]) -> Any:
         started = time.perf_counter()

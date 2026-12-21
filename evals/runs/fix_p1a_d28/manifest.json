@@ -1,0 +1,71 @@
+{
+  "run_tag": "fix_p1a_d28",
+  "note": "P1a: chặn cú pháp tool thô; top_k=8",
+  "framework_version": "2.0.0",
+  "rubric_version": "2.0.0",
+  "dataset_version": "2.0.1",
+  "git_commit": "fb6765c",
+  "git_commit_full": "fb6765c05f4dc9a475ca1cb42b8a6af849cc7155",
+  "git_dirty": true,
+  "system_prompt_sha256": "8b9fc7aa0b192bc390b7819707081a146f8c9db1d2d8469e1c6fc01160e31d3f",
+  "system_prompt_source": "backend\\app\\modules\\investigation\\agent\\prompts.py",
+  "golden_sha256": "f53323532d4fadd2e0a2383650cfe4cfcf1118c320f6cc911da479caf0f4735c",
+  "scorer_version": "2.1",
+  "created_at": "2026-12-20T09:13:46.278333+00:00",
+  "workspace_id": "273b911a-d786-4ed9-b490-c6d3c2038256",
+  "company_name": "Công ty Cổ phần Đông Hải Bến Tre",
+  "agent_model": "google/gemma-4-26b-a4b-it",
+  "model_config": {
+    "llm_model": "google/gemma-4-26b-a4b-it",
+    "llm_base_url": "https://openrouter.ai/api/v1",
+    "llm_temperature": 0.2,
+    "llm_top_p": 0.9,
+    "llm_max_tokens": 2048,
+    "llm_enable_thinking": false
+  },
+  "agent_config": {
+    "agent_max_steps": 8,
+    "agent_max_tool_calls": 7,
+    "enable_intent_gate": true,
+    "intent_confidence_threshold": 0.75
+  },
+  "retrieval_config": {
+    "embedding_model": "baai/bge-m3",
+    "chunk_max_chars": 1200,
+    "chunk_overlap_chars": 150
+  },
+  "judge_config": {
+    "judge_primary_model": "anthropic/claude-haiku-5.5",
+    "judge_secondary_model": null,
+    "judge_tiebreaker_model": null,
+    "single_judge": true,
+    "rubric_version": "2.0.0",
+    "scorer_version": "2.1"
+  },
+  "repeats": 3,
+  "question_ids": [
+    "D28"
+  ],
+  "total_planned_runs": 3,
+  "warnings": [
+    "max_tokens=2048 < 4096 (D6): thinking/long answers may be truncated"
+  ],
+  "max_tokens_meets_d6": false,
+  "enable_thinking_explicit": true,
+  "pricing": {
+    "source": "https://openrouter.ai/api/v1/models",
+    "fetched_at": "2026-12-20T09:13:46.653378+00:00",
+    "models": {
+      "google/gemma-4-26b-a4b-it": {
+        "prompt_per_mtok": 0.056249999999999994,
+        "completion_per_mtok": 0.16875,
+        "cached_prompt_per_mtok": 0.028124999999999997
+      }
+    }
+  },
+  "providers_observed": {
+    "unknown": 15
+  },
+  "generations_total": 15,
+  "dataset_version_scored": "2.0.1"
+}

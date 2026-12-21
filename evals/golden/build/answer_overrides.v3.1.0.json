@@ -1,0 +1,260 @@
+{
+  "dataset_version": "3.1.0",
+  "base": "golden_set.json 2.0.1 + golden_set.natural.v3.1.0.qa.json",
+  "rule": "Chỉ sửa đáp án khi câu hỏi v3.1 không còn hỏi ý đó, hoặc không còn chỉ định nguồn/kỳ nên có hơn một số đúng. Không sửa vì agent trả lời sai.",
+  "questions": {
+    "A31": {
+      "reason": "Câu hỏi chỉ hỏi tiền và vay ngắn hạn, không còn hỏi đầu tư nắm giữ đến đáo hạn: f2 thành không bắt buộc.",
+      "gold_facts": {
+        "f2": {
+          "required": false
+        }
+      }
+    },
+    "C24": {
+      "reason": "Câu hỏi chỉ hỏi 'có gì cần lưu ý': không còn yêu cầu tính tiền ròng và hệ số dư nợ/LNST, nên f1, f2 thành không bắt buộc và bỏ chấm phép tính.",
+      "set": {
+        "calc": []
+      },
+      "gold_facts": {
+        "f1": {
+          "required": false
+        },
+        "f2": {
+          "required": false
+        }
+      }
+    },
+    "A08": {
+      "reason": "Câu hỏi không còn chỉ định Báo cáo thường niên; tài liệu ĐHĐCĐ 2026 nêu kế hoạch khác (3.660/300). Nhận cả hai nếu nêu nguồn.",
+      "gold_facts": {
+        "f2": {
+          "text": "Kế hoạch tổng doanh thu 2026 là 3.800 tỷ (BCTN) hoặc 3.660 tỷ (ĐHĐCĐ)",
+          "numeric": {
+            "value": 3800000000000,
+            "unit": "VND",
+            "tolerance": 0.005,
+            "alt_values": [
+              3660000000000
+            ],
+            "anchors": [
+              "tổng doanh thu",
+              "doanh thu",
+              "kế hoạch 2026"
+            ]
+          }
+        },
+        "f3": {
+          "text": "Kế hoạch lợi nhuận sau thuế 2026 là 350 tỷ (BCTN) hoặc 300 tỷ (ĐHĐCĐ)",
+          "numeric": {
+            "value": 350000000000,
+            "unit": "VND",
+            "tolerance": 0.005,
+            "alt_values": [
+              300000000000
+            ],
+            "anchors": [
+              "lợi nhuận sau thuế",
+              "lợi nhuận",
+              "kế hoạch 2026"
+            ]
+          }
+        },
+        "f4": {
+          "keywords_any": [
+            "3.362",
+            "438",
+            "3.235",
+            "425"
+          ]
+        },
+        "f5": {
+          "text": "Nêu rõ kế hoạch lấy từ tài liệu nào (Báo cáo thường niên hay tài liệu ĐHĐCĐ), vì hai nơi nêu hai bộ số",
+          "numeric": null,
+          "keywords_any": [
+            "thường niên",
+            "đại hội",
+            "ĐHĐCĐ",
+            "ĐHCĐ"
+          ],
+          "keywords_all": [],
+          "required": true
+        }
+      },
+      "gold_evidence": {
+        "e2": {
+          "must_contain_all": [],
+          "must_contain_any": [
+            "3.660",
+            "3.800"
+          ],
+          "locations": [
+            {
+              "doc_ref": "dhdcd_2026",
+              "page": 13
+            },
+            {
+              "doc_ref": "bctn_2025",
+              "page": 48
+            }
+          ]
+        }
+      }
+    },
+    "A34": {
+      "reason": "Câu hỏi không còn chỉ định tài liệu ĐHĐCĐ; Báo cáo thường niên nêu kế hoạch khác (3.800 = 3.362 + 438; LNST 350). Nhận cả hai nếu nêu nguồn.",
+      "gold_facts": {
+        "f1": {
+          "text": "Kế hoạch 2026 tổng doanh thu 3.660 tỷ (ĐHĐCĐ) hoặc 3.800 tỷ (BCTN)",
+          "numeric": {
+            "value": 3660000000000,
+            "unit": "VND",
+            "tolerance": 0.005,
+            "alt_values": [
+              3800000000000
+            ],
+            "anchors": [
+              "tổng doanh thu",
+              "doanh thu",
+              "kế hoạch 2026"
+            ]
+          }
+        },
+        "f2": {
+          "text": "Phần công ty mẹ 3.235 tỷ (ĐHĐCĐ) hoặc 3.362 tỷ (BCTN)",
+          "numeric": {
+            "value": 3235000000000,
+            "unit": "VND",
+            "tolerance": 0.005,
+            "alt_values": [
+              3362000000000
+            ],
+            "anchors": [
+              "Đông Hải Bến Tre",
+              "công ty mẹ"
+            ]
+          }
+        },
+        "f3": {
+          "text": "Phần Bao Bì Bến Tre 425 tỷ (ĐHĐCĐ) hoặc 438 tỷ (BCTN)",
+          "numeric": {
+            "value": 425000000000,
+            "unit": "VND",
+            "tolerance": 0.005,
+            "alt_values": [
+              438000000000
+            ],
+            "anchors": [
+              "Bao Bì",
+              "Bao bì Bến Tre"
+            ]
+          }
+        },
+        "f4": {
+          "text": "Kế hoạch lợi nhuận sau thuế 2026 là 300 tỷ (ĐHĐCĐ) hoặc 350 tỷ (BCTN)",
+          "numeric": {
+            "value": 300000000000,
+            "unit": "VND",
+            "tolerance": 0.005,
+            "alt_values": [
+              350000000000
+            ],
+            "anchors": [
+              "lợi nhuận sau thuế",
+              "lợi nhuận",
+              "kế hoạch 2026"
+            ]
+          }
+        },
+        "f5": {
+          "text": "Nêu rõ kế hoạch lấy từ tài liệu nào (Báo cáo thường niên hay tài liệu ĐHĐCĐ), vì hai nơi nêu hai bộ số",
+          "numeric": null,
+          "keywords_any": [
+            "thường niên",
+            "đại hội",
+            "ĐHĐCĐ",
+            "ĐHCĐ"
+          ],
+          "keywords_all": [],
+          "required": true
+        }
+      },
+      "gold_evidence": {
+        "e1": {
+          "must_contain_all": [],
+          "must_contain_any": [
+            "3.660",
+            "3.800"
+          ],
+          "locations": [
+            {
+              "doc_ref": "dhdcd_2026",
+              "page": 13
+            },
+            {
+              "doc_ref": "bctn_2025",
+              "page": 48
+            }
+          ]
+        }
+      }
+    },
+    "A04": {
+      "reason": "Câu hỏi 'đang nợ bao nhiêu' không nêu kỳ: nhận số hợp nhất 31/12/2025 hoặc số công ty mẹ 30/06/2026 (kỳ mới nhất, toàn bộ cũng là nợ ngắn hạn). Không còn hỏi so với 2024 nên f3 thành không bắt buộc.",
+      "gold_facts": {
+        "f1": {
+          "text": "Tổng nợ phải trả 1.367.856.007.665 đồng (hợp nhất 31/12/2025) hoặc 1.445.177.661.828 đồng (công ty mẹ 30/06/2026)",
+          "numeric": {
+            "value": 1367856007665,
+            "unit": "VND",
+            "tolerance": 0.005,
+            "alt_values": [
+              1445177661828
+            ],
+            "anchors": [
+              "nợ phải trả",
+              "tổng nợ"
+            ]
+          }
+        },
+        "f2": {
+          "text": "Nợ ngắn hạn chiếm 100% nợ phải trả, không có nợ dài hạn"
+        },
+        "f3": {
+          "required": false
+        }
+      },
+      "gold_evidence": {
+        "e1": {
+          "must_contain_all": [],
+          "must_contain_any": [
+            "1.367.856.007.665",
+            "1.445.177.661.828"
+          ],
+          "locations": [
+            {
+              "doc_ref": "bctn_2025",
+              "page": 46
+            },
+            {
+              "doc_ref": "bctn_2025",
+              "page": 75
+            },
+            {
+              "doc_ref": "bctc_hn_2025",
+              "page": 9
+            },
+            {
+              "doc_ref": "bctc_6t_2026",
+              "page": 8
+            },
+            {
+              "doc_ref": "phuong_an_vay",
+              "page": null
+            }
+          ]
+        }
+      }
+    }
+  }
+}

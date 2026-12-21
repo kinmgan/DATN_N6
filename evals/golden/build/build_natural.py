@@ -8,6 +8,10 @@ nguyên theo golden. Sinh từ golden để mỗi lần golden đổi phiên b�
     # 2. sinh bộ tự nhiên từ golden hiện tại
     python -m evals.golden.build.build_natural
 
+    # 3. bộ câu hỏi viết lại kèm sửa đáp án (từng chỗ sửa có lý do trong file overrides)
+    python -m evals.golden.build.build_natural --questions evals/golden/golden_set.natural.v3.1.0.qa.json \\
+        --overrides evals/golden/build/answer_overrides.v3.1.0.json --out evals/golden/golden_set.natural.v3.1.0.json
+
 Bản golden cũ không bị đụng tới: đầu vào chỉ được đọc, đầu ra mặc định là `golden_set.natural.json`.
 """
 
@@ -50,6 +54,29 @@ def build(golden: dict[str, Any], table: dict[str, str]) -> dict[str, Any]:
     return out
 
 
+def question_table(data: Any) -> dict[str, str]:
+    """Bảng `{id: question}`: nhận cả dạng bảng lẫn file `.qa.json` (danh sách câu hỏi - đáp án)."""
+    return {q["id"]: q["question"].strip() for q in data} if isinstance(data, list) else data
+
+
+def apply_overrides(dataset: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
+    """Sửa đáp án theo file overrides: thay trường cấp câu, sửa/thêm từng `gold_facts` và `gold_evidence` theo id."""
+    out = copy.deepcopy(dataset)
+    by_id = {q["id"]: q for q in out["questions"]}
+    for qid, change in overrides["questions"].items():
+        question = by_id[qid]
+        question.update(change.get("set", {}))
+        for key in ("gold_facts", "gold_evidence"):
+            items = {item["id"]: item for item in question[key]}
+            for item_id, patch in change.get(key, {}).items():
+                if item_id in items:
+                    items[item_id].update(patch)
+                else:
+                    question[key].append({"id": item_id, **patch})
+    out["dataset_version"] = overrides["dataset_version"]
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -57,6 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--extract", metavar="NATURAL_JSON", help="tách bảng câu hỏi từ file tự nhiên này rồi dừng")
     ap.add_argument("--golden", default=str(GOLDEN_PATH))
     ap.add_argument("--questions", default=str(QUESTIONS_PATH))
+    ap.add_argument("--overrides", help="file JSON sửa đáp án kèm lý do")
     ap.add_argument("--out", default=str(OUT_PATH))
     args = ap.parse_args(argv)
 
@@ -66,7 +94,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     golden = _load(Path(args.golden))
-    natural = build(golden, _load(Path(args.questions)))
+    natural = build(golden, question_table(_load(Path(args.questions))))
+    if args.overrides:
+        natural = apply_overrides(natural, _load(Path(args.overrides)))
     from evals.schemas import GoldenDataset
 
     GoldenDataset.model_validate(natural)

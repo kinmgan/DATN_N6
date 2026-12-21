@@ -343,9 +343,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_code.add_argument("--golden", help="Path to golden_set.json")
     p_code.add_argument("--output", help="Output path for code_scores.jsonl")
     p_code.add_argument(
-        "--scorer-version", default=SCORER_VERSION, choices=["2.1", "2.0", "1.1"],
+        "--scorer-version", default=SCORER_VERSION, choices=["2.2", "2.1", "2.0", "1.1"],
         help=(
-            "2.1 = 2.0 + dash-insensitive evidence/keywords/anchors and extra aliases (default); "
+            "2.1 = 2.0 + dash-insensitive evidence/keywords/anchors and extra aliases; 2.2 = 2.1 + calc_accuracy reads only calculate results (default); "
             "2.0 = precision-aware anchored numeric facts (re-score old runs as reported); "
             "1.1 = legacy relative tolerance"
         ),

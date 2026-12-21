@@ -9,7 +9,6 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-
 from evals.config import EvalSettings
 from evals.schemas import (
     CodeScoreRecord,
@@ -62,7 +61,7 @@ def test_v2_strict_validate_clean() -> None:
     ds, res = validate_golden_dataset(GOLDEN_V2, strict_full_set=True)
     assert res.ok, res.errors
     assert not res.warnings, res.warnings
-    assert ds is not None and ds.dataset_version == "2.0.0"
+    assert ds is not None and ds.dataset_version == "2.0.1"  # 2.0.1: sửa gold D47 (CHANGELOG)
     assert res.summary["group_counts"] == {"A": 13, "B": 12, "C": 14, "D": 8, "E": 5}
     assert res.summary["total_questions"] == 52
 

@@ -14,13 +14,13 @@ from evals.collect import parse_retrieval_tool_output
 from evals.config import EvalSettings
 from evals.schemas import (
     EVIDENCE_SOURCE_TOOL,
+    RETRIEVAL_TOOLS,
     ChunkAuditReport,
     CodeScoreRecord,
     GoldenDataset,
     GoldenQuestion,
     GoldEvidence,
     NumericSpec,
-    RETRIEVAL_TOOLS,
     TraceRecord,
 )
 from evals.scoring_v2 import (
@@ -45,7 +45,19 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 
-SCORER_VERSIONS = ("2.1", "2.0", "1.1")
+SCORER_VERSIONS = ("2.2", "2.1", "2.0", "1.1")
+
+
+def _calc_result_values(output_text: str | None) -> list[float]:
+    """Scorer 2.2: chỉ lấy KẾT QUẢ của `calculate`; toán hạng trong biểu thức không được tính là đáp số."""
+    try:
+        payload = json.loads(output_text or "")
+    except ValueError:
+        payload = None
+    if isinstance(payload, dict):
+        found = [payload.get("raw_result"), payload.get("result")]
+        return [float(v) for v in found if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    return [float(m) for m in re.findall(r'"(?:raw_)?result":\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)', output_text or "")]
 
 
 def is_dash_insensitive(scorer_version: str) -> bool:
@@ -731,6 +743,8 @@ def score_trace_code(
     `legacy_single_tool=True` re-scores traces produced before the `search_documents` / `search_knowledge`
     split (golden < 2.0): knowledge evidence may then be satisfied from `search_documents` output.
 
+    `scorer_version="2.2"`: as 2.1, but `calc_accuracy` reads only the RESULT of each `calculate` call
+    (2.1 also accepted an operand of the expression as the answer).
     `scorer_version="2.1"`: as 2.0, plus hyphen / dash-insensitive evidence strings, fact keywords and
     anchors, and the extra aliases of `scoring_v2._ALIASES_V21`. 2.0 stays available, unchanged, so old
     runs can be re-scored exactly as they were reported.
@@ -846,9 +860,12 @@ def score_trace_code(
             found_grounded = False
             for tc in valid_calls:
                 expr = str(tc.arguments.get("expression") or tc.arguments.get("expr") or "")
-                out_nums = extract_numbers_from_text(tc.output_text)
                 # Try evaluating agent's expression or reading its output
-                cand_vals: list[float] = [v for v, _ in out_nums]
+                cand_vals: list[float] = (
+                    _calc_result_values(tc.output_text)
+                    if scorer_version == "2.2"
+                    else [v for v, _ in extract_numbers_from_text(tc.output_text)]
+                )
                 if expr:
                     try:
                         cand_vals.append(float(safe_eval_decimal(expr)))
