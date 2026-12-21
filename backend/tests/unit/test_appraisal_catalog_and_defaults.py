@@ -58,7 +58,7 @@ def test_catalog_integrity():
 def test_default_template_matches_appendix_a():
     assert len(DEFAULT_PAGES) == 7
     sections = [s for p in DEFAULT_PAGES for s in p.sections]
-    assert len(sections) == 23
+    assert len(sections) == 24
 
     # Trang Tài sản bảo đảm có điều kiện HAS_COLLATERAL
     collateral_pages = [p for p in DEFAULT_PAGES if p.show_condition == AppraisalShowCondition.HAS_COLLATERAL]
@@ -70,7 +70,7 @@ def test_default_template_matches_appendix_a():
 
     no_turn = [s.title for s in sections if not _needs_turn(s)]
     assert no_turn == ["Thông tin doanh nghiệp (LOS)", "Dư nợ tại các TCTD", "Hệ số"]
-    assert sum(1 for s in sections if _needs_turn(s)) == 20
+    assert sum(1 for s in sections if _needs_turn(s)) == 21
 
     all_field_codes: set[str] = set()
     for p in DEFAULT_PAGES:

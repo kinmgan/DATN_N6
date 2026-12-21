@@ -29,6 +29,7 @@ from app.modules.appraisal.models.template import (
     AppraisalSection,
     AppraisalWorkspaceTemplate,
 )
+from app.modules.appraisal.services.flow import build_plan, enqueue_sections, plan_next
 from app.modules.appraisal.services.generation_service import is_turn_stuck, latest_generation
 from app.modules.appraisal.services.page_bootstrap import ensure_workspace_pages, list_workspace_sections
 from app.modules.appraisal.services.page_merge import (
@@ -248,6 +249,17 @@ class AppraisalPageWriteService:
                 job_key=_job_key(user_id),
             )
         )
+
+    async def continue_after_screening(self, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[uuid.UUID]:
+        """Xếp hàng các section chờ sinh sau sàng lọc. Lần sinh lưu `requested_by` = người bấm (dấu vết)."""
+        await ensure_workspace_pages(self.session, workspace_id)
+        pages, sections = await AppraisalPageReadService(self.session).flow_inputs(workspace_id)
+        plan = build_plan(pages, sections)
+        if not plan.can_continue:
+            raise ConflictError("Chưa thể sinh tiếp: sàng lọc chưa xong hoặc các trang sau đã được sinh")
+        section_ids = plan_next(sections, plan.phases, plan.screening_result, force_continue=True)
+        await enqueue_sections(workspace_id, section_ids, user_id=user_id, requested_by=user_id)
+        return section_ids
 
     async def refresh_page(self, workspace_id: uuid.UUID, user_id: uuid.UUID, page_id: uuid.UUID) -> RefreshOut:
         await ensure_workspace_pages(self.session, workspace_id)

@@ -79,7 +79,7 @@ async def test_seed_default_template_and_idempotency(session):
 
     tree = await svc.get_detail(tpl.template_id)
     assert tree.page_count == 7
-    assert tree.section_count == 23
+    assert tree.section_count == 24
     assert [p.page.position for p in tree.pages] == list(range(7))
 
     for p in tree.pages:
@@ -124,7 +124,7 @@ async def test_cli_seed_command(session):
     listed = await svc.list_templates()
     assert len(listed) == 1
     tpl, pc, sc = listed[0]
-    assert tpl.is_active is True and pc == 7 and sc == 23
+    assert tpl.is_active is True and pc == 7 and sc == 24
 
 
 # ── COMMENTARY & ràng buộc LIST / source_key / formula_key / options ─────────
@@ -388,7 +388,7 @@ async def test_clone_template_preserves_order_and_skips_deleted(session):
     assert cloned.template.is_active is False
     assert cloned.template.description == src.description
     assert cloned.page_count == 7
-    assert cloned.section_count == 23
+    assert cloned.section_count == 24
 
     # Khớp thứ tự trang, section, field và mọi ID đều mới
     src_after = await svc.get_detail(src.template_id)

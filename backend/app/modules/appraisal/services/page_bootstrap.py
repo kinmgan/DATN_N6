@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import AssignmentStatus, WorkspaceStatus
 from app.infrastructure.database import session_scope
-from app.infrastructure.redis import enqueue_job_payload
 from app.modules.appraisal.enums import AppraisalShowCondition
 from app.modules.appraisal.models.records import AppraisalGeneration, AppraisalPageVersion
 from app.modules.appraisal.models.template import (
@@ -21,7 +20,6 @@ from app.modules.appraisal.models.template import (
 )
 from app.modules.credit.models import CreditApplication
 from app.modules.workspace.models import Workspace, WorkspaceAssignment
-from app.workers.schemas import GenerateAppraisalPayload
 
 logger = logging.getLogger(__name__)
 
@@ -141,8 +139,14 @@ async def enqueue_appraisal_on_ready(workspace_id: uuid.UUID) -> bool:
     """Gọi SAU khi transaction CREATED -> READY đã commit. Không bao giờ ném lỗi (chỉ log).
 
     Tạo trang, rồi xếp hàng MỖI SECTION MỘT JOB (một job sinh cả hồ sơ sẽ vượt `worker_job_timeout`
-    và chặn việc nạp tài liệu). Bỏ qua khi hồ sơ đã có lần sinh nào hoặc không chọn được người thực hiện.
+    và chặn việc nạp tài liệu). Chỉ xếp hàng pha đầu (section sàng lọc); các pha sau do `advance_phases`
+    xếp khi pha trước xong (`services/flow.py`). Bỏ qua khi hồ sơ đã có lần sinh nào hoặc không chọn được
+    người thực hiện.
     """
+    # Import muộn: page_read_service import module này
+    from app.modules.appraisal.services.flow import build_plan, enqueue_sections, plan_next
+    from app.modules.appraisal.services.page_read_service import AppraisalPageReadService
+
     try:
         async with session_scope() as session:
             ws = await session.get(Workspace, workspace_id)
@@ -161,13 +165,10 @@ async def enqueue_appraisal_on_ready(workspace_id: uuid.UUID) -> bool:
             if user_id is None:
                 logger.info("appraisal_on_ready_skipped_no_assignee", extra={"workspace_id": str(workspace_id)})
                 return False
-            section_ids = [s.section_id for _, s in await list_workspace_sections(session, workspace_id)]
-        for section_id in section_ids:
-            await enqueue_job_payload(
-                GenerateAppraisalPayload(
-                    workspace_id=workspace_id, section_id=section_id, user_id=user_id, job_key="auto"
-                )
-            )
+            pages, sections = await AppraisalPageReadService(session).flow_inputs(workspace_id)
+            plan = build_plan(pages, sections)
+            section_ids = plan_next(sections, plan.phases, plan.screening_result)
+        await enqueue_sections(workspace_id, section_ids, user_id=user_id)
         logger.info(
             "appraisal_on_ready_enqueued",
             extra={"workspace_id": str(workspace_id), "sections": len(section_ids)},

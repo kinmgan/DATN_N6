@@ -118,3 +118,41 @@ class PageDetail(BaseModel):
     doc: dict[str, Any]
     sections: dict[str, SectionView]
     read_only: bool
+
+
+# ── Luồng thẩm định (cổng sàng lọc và 6 bước) ────────────────────────────────
+
+ScreeningResultOut = Literal["PASS", "NEEDS_SUPPLEMENT", "FAIL", "UNKNOWN"]
+FlowStepStatus = Literal["WAITING", "BLOCKED", "GENERATING", "PARTIAL", "FAILED", "DONE", "READY"]
+
+
+class FlowScreeningItemOut(BaseModel):
+    section_id: uuid.UUID
+    page_id: uuid.UUID
+    title: str
+    status: SectionStatus
+    result: ScreeningResultOut
+
+
+class FlowScreeningOut(BaseModel):
+    result: ScreeningResultOut
+    items: list[FlowScreeningItemOut]
+    finished: bool  # mọi section sàng lọc đã sinh xong (thành công hoặc lỗi)
+    blocked: bool  # cổng "Không đạt", các trang sau chờ chuyên viên quyết
+    can_continue: bool  # sàng lọc xong mà các trang sau chưa được sinh
+
+
+class FlowStepOut(BaseModel):
+    step: int
+    label: str
+    status: FlowStepStatus
+    page_ids: list[uuid.UUID]
+
+
+class FlowOut(BaseModel):
+    screening: FlowScreeningOut
+    steps: list[FlowStepOut]
+
+
+class ContinueOut(BaseModel):
+    accepted: list[uuid.UUID]

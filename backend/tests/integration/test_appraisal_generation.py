@@ -34,7 +34,7 @@ from app.modules.appraisal.models.template import (
     AppraisalSection,
     AppraisalTemplate,
 )
-from app.modules.appraisal.services import page_bootstrap
+from app.modules.appraisal.services import flow, page_bootstrap
 from app.modules.appraisal.services.generation_service import generate_section
 from app.modules.conversation.models import InteractionTurn
 from app.modules.conversation.repositories.conversation_repository import (
@@ -389,7 +389,7 @@ async def test_hidden_page_section_and_unknown_section_are_skipped(session, monk
 async def test_on_ready_creates_pages_and_enqueues_one_job_per_section(session, monkeypatch):
     env = await _seed(session, monkeypatch)
     enqueue = AsyncMock()
-    monkeypatch.setattr(page_bootstrap, "enqueue_job_payload", enqueue)
+    monkeypatch.setattr(flow, "enqueue_job_payload", enqueue)
 
     assert await page_bootstrap.enqueue_appraisal_on_ready(env.ws_id) is True
 

@@ -1,7 +1,8 @@
 """Bộ template thẩm định mặc định (Phụ lục A của `appraisal-page-spec.md`).
 
-7 trang, 23 section (20 section chạy lượt điều tra, 3 section chỉ SYSTEM/FORMULA).
+7 trang, 24 section (21 section chạy lượt điều tra, 3 section chỉ SYSTEM/FORMULA).
 Field COMMENTARY được service tự tạo cho mỗi section nên không liệt kê ở đây.
+Section sàng lọc (bước 2 của quy trình) nhận ra bằng field `SCREENING_FIELD_CODE`, xem `services/flow.py`.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from app.modules.appraisal.enums import (
 
 DEFAULT_TEMPLATE_NAME = "Mẫu thẩm định KHDN mặc định"
 DEFAULT_TEMPLATE_DESCRIPTION = (
-    "Bộ mẫu thẩm định khách hàng doanh nghiệp mặc định gồm 7 trang, 23 section theo Phụ lục A."
+    "Bộ mẫu thẩm định khách hàng doanh nghiệp mặc định gồm 7 trang, 24 section theo Phụ lục A."
 )
 
 
@@ -74,6 +75,18 @@ _TEXT = AppraisalDataType.TEXT
 _DATE = AppraisalDataType.DATE
 _BOOLEAN = AppraisalDataType.BOOLEAN
 _CHOICE = AppraisalDataType.CHOICE
+
+# Kết luận sàng lọc (cổng sau bước 2): field này có mặt thì section là section sàng lọc
+SCREENING_FIELD_CODE = "ket_luan_sang_loc"
+SCREENING_PASS = "Đạt"
+SCREENING_NEEDS_SUPPLEMENT = "Cần bổ sung"
+SCREENING_FAIL = "Không đạt"
+SCREENING_OPTIONS: tuple[str, ...] = (SCREENING_PASS, SCREENING_NEEDS_SUPPLEMENT, SCREENING_FAIL)
+
+
+def _screening(hint: str) -> FieldDefault:
+    return _ext(SCREENING_FIELD_CODE, "Kết luận sàng lọc", _CHOICE, options=SCREENING_OPTIONS, hint=hint)
+
 
 # Cân đối kế toán: dùng chung cho cả A.4.1 (năm) và A.4.2 (giữa niên độ)
 _BALANCE_SHEET_FIELDS: tuple[FieldDefault, ...] = (
@@ -138,6 +151,29 @@ DEFAULT_PAGES: tuple[PageDefault, ...] = (
                     _ext("von_dieu_le_dkdn", "Vốn điều lệ theo ĐKDN", _MONEY),
                     _ext("nguoi_dai_dien_dkdn", "Người đại diện theo pháp luật", _TEXT),
                     _ext("chuc_vu_nguoi_dai_dien", "Chức vụ người đại diện", _TEXT),
+                    _screening(
+                        "Không đạt: doanh nghiệp không còn tư cách pháp lý để vay (giải thể, phá sản, tạm ngừng "
+                        "kinh doanh, bị thu hồi GCN). Cần bổ sung: giấy tờ cũ, thiếu hoặc lệch thông tin với LOS "
+                        "nhưng khắc phục được. Đạt: không có các vấn đề trên."
+                    ),
+                ),
+            ),
+            SectionDefault(
+                title="Ngành nghề và chính sách",
+                layout=AppraisalLayout.SINGLE,
+                instruction=(
+                    "Nguồn: GCN ĐKDN, giấy đề nghị vay vốn và văn bản quy định trong kho tri thức (knowledge_base). "
+                    "Đối chiếu ngành nghề kinh doanh và mục đích vay với các lĩnh vực mà quy định không cho phép "
+                    "hoặc hạn chế cấp tín dụng. Chỉ kết luận theo căn cứ tìm được."
+                ),
+                fields=(
+                    _ext("nganh_nghe_doi_chieu", "Ngành nghề và mục đích vay đã đối chiếu", _TEXT),
+                    _ext("can_cu_chinh_sach", "Căn cứ quy định", _TEXT),
+                    _screening(
+                        "Không đạt: ngành nghề hoặc mục đích vay thuộc lĩnh vực quy định không cho phép cấp tín "
+                        "dụng. Cần bổ sung: thuộc lĩnh vực hạn chế/có điều kiện, hoặc không tìm thấy căn cứ quy "
+                        "định để kết luận. Đạt: có căn cứ cho thấy không thuộc các lĩnh vực trên."
+                    ),
                 ),
             ),
             SectionDefault(

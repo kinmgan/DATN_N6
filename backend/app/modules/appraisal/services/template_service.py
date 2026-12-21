@@ -23,7 +23,13 @@ from app.modules.appraisal.catalog import (
     SOURCE_KEYS,
     SOURCE_KEYS_BY_KEY,
 )
-from app.modules.appraisal.defaults import DEFAULT_PAGES, DEFAULT_TEMPLATE_DESCRIPTION, DEFAULT_TEMPLATE_NAME
+from app.modules.appraisal.defaults import (
+    DEFAULT_PAGES,
+    DEFAULT_TEMPLATE_DESCRIPTION,
+    DEFAULT_TEMPLATE_NAME,
+    SCREENING_FIELD_CODE,
+    FieldDefault,
+)
 from app.modules.appraisal.dtos.appraisal_admin import (
     AppraisalCatalogOut,
     DataTypeOut,
@@ -578,6 +584,61 @@ class AppraisalTemplateService:
         return [await self._refresh(by_id[fid]) for fid in ordered_ids]
 
     # ── Seed mặc định ────────────────────────────────────────────────────────
+
+    def _field_create(self, field_def: FieldDefault) -> FieldCreate:
+        return FieldCreate(
+            code=field_def.code,
+            name=field_def.name,
+            source_type=field_def.source_type,
+            data_type=field_def.data_type,
+            options=list(field_def.options) if field_def.options is not None else None,
+            hint=field_def.hint,
+            source_key=field_def.source_key,
+            formula_key=field_def.formula_key,
+        )
+
+    async def apply_screening_defaults(self) -> list[str]:
+        """Bổ sung cổng sàng lọc của template mặc định vào template đang kích hoạt. Idempotent.
+
+        Với mỗi section mặc định có field sàng lọc: thêm field đó nếu section cùng tên đã có trong trang cùng
+        tên; chưa có section thì tạo section (đủ field) ngay sau section đứng trước nó trong template mặc định.
+        Trả danh sách thay đổi đã làm (rỗng = không có gì để làm).
+        """
+        active = await self.templates.get_active()
+        if active is None:
+            raise BadRequestError("Chưa có template kích hoạt")
+        tree = await self._load_tree(active)
+        changes: list[str] = []
+        for page_def in DEFAULT_PAGES:
+            page_tree = next((p for p in tree.pages if p.page.title == page_def.title), None)
+            if page_tree is None:
+                continue
+            by_title = {st.section.title: st for st in page_tree.sections}
+            previous_title: str | None = None
+            for sec_def in page_def.sections:
+                screening = next((f for f in sec_def.fields if f.code == SCREENING_FIELD_CODE), None)
+                existing = by_title.get(sec_def.title)
+                if screening is not None and existing is not None:
+                    if not any(f.code == SCREENING_FIELD_CODE and f.deleted_at is None for f in existing.fields):
+                        await self.add_field(existing.section.section_id, self._field_create(screening))
+                        changes.append(f"Thêm «{screening.name}» vào «{sec_def.title}»")
+                elif screening is not None:
+                    created = await self.add_section(
+                        page_tree.page.page_id,
+                        SectionCreate(title=sec_def.title, layout=sec_def.layout, instruction=sec_def.instruction),
+                    )
+                    for field_def in sec_def.fields:
+                        await self.add_field(created.section.section_id, self._field_create(field_def))
+                    order = [st.section.section_id for st in page_tree.sections]
+                    anchor = by_title.get(previous_title) if previous_title else None
+                    insert_at = order.index(anchor.section.section_id) + 1 if anchor is not None else len(order)
+                    order.insert(insert_at, created.section.section_id)
+                    await self.reorder_sections(page_tree.page.page_id, order)
+                    page_tree = next(p for p in (await self._load_tree(active)).pages if p.page.page_id == page_tree.page.page_id)
+                    by_title = {st.section.title: st for st in page_tree.sections}
+                    changes.append(f"Tạo section «{sec_def.title}» trong trang «{page_def.title}»")
+                previous_title = sec_def.title
+        return changes
 
     async def seed_default_template(
         self, *, created_by: uuid.UUID | None = None

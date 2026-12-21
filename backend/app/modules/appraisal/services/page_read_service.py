@@ -19,11 +19,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.enums import TerminationReason, TurnStatus, WorkspaceStatus
 from app.core.exceptions import NotFoundError
 from app.modules.appraisal.catalog import FORMULA_KEYS_BY_KEY
+from app.modules.appraisal.defaults import SCREENING_FIELD_CODE
 from app.modules.appraisal.dtos.appraisal_page import (
     CellView,
     CommentaryView,
     DisabledInfo,
     FieldView,
+    FlowOut,
+    FlowScreeningItemOut,
+    FlowScreeningOut,
+    FlowStepOut,
     FormulaInfo,
     GenerationInfo,
     PageDetail,
@@ -42,6 +47,13 @@ from app.modules.appraisal.models.records import (
 from app.modules.appraisal.models.template import AppraisalField, AppraisalPage, AppraisalSection
 from app.modules.appraisal.services.display import format_display
 from app.modules.appraisal.services.fingerprint import compute_workspace_fingerprint
+from app.modules.appraisal.services.flow import (
+    CIC_RISK_GROUP_KEY,
+    PageInfo,
+    SectionInfo,
+    build_plan,
+    is_screening_section,
+)
 from app.modules.appraisal.services.formulas import SourceCell, compute_formula
 from app.modules.appraisal.services.generation_service import is_turn_stuck
 from app.modules.appraisal.services.page_bootstrap import (
@@ -596,6 +608,57 @@ class AppraisalPageReadService:
             doc=doc,
             sections=views,
             read_only=workspace.status != WorkspaceStatus.READY,
+        )
+
+    async def flow_inputs(self, workspace_id: uuid.UUID) -> tuple[list[PageInfo], list[SectionInfo]]:
+        """Trang (theo thứ tự) và section còn hiệu lực kèm trạng thái, dùng cho luồng thẩm định (`flow.py`)."""
+        ctx = await self._load(workspace_id)
+        pages: dict[uuid.UUID, PageInfo] = {}
+        sections: list[SectionInfo] = []
+        for page, section in ctx.active:
+            pages.setdefault(page.page_id, PageInfo(page.page_id, page.title))
+            live = [f for f in ctx.fields.get(section.section_id, []) if f.deleted_at is None]
+            pick = ctx.picks[section.section_id]
+            info = SectionInfo(
+                section_id=section.section_id,
+                page_id=page.page_id,
+                title=section.title,
+                status=pick.status,
+                is_screening=is_screening_section(live),
+            )
+            if info.is_screening and pick.shown is not None:
+                shown = ctx.values.get(pick.shown[0].generation_id, [])
+                for f in live:
+                    if ctx.disabled[f.field_id].current is not None:
+                        continue  # chuyên viên đã vô hiệu hóa ô này: không tính vào kết luận
+                    value = next((v.value_text for v in shown if v.field_id == f.field_id), None)
+                    if f.code == SCREENING_FIELD_CODE:
+                        info.screening_choice = value
+                    elif f.source_type == AppraisalSourceType.SYSTEM and f.source_key == CIC_RISK_GROUP_KEY:
+                        info.cic_risk_group = value
+            sections.append(info)
+        return list(pages.values()), sections
+
+    async def get_flow(self, workspace_id: uuid.UUID) -> FlowOut:
+        await self._ensure(workspace_id)
+        pages, sections = await self.flow_inputs(workspace_id)
+        plan = build_plan(pages, sections)
+        return FlowOut(
+            screening=FlowScreeningOut(
+                result=plan.screening_result,
+                items=[
+                    FlowScreeningItemOut(
+                        section_id=i.section_id, page_id=i.page_id, title=i.title, status=i.status, result=i.result
+                    )
+                    for i in plan.screening_items
+                ],
+                finished=plan.phase1_finished,
+                blocked=plan.blocked,
+                can_continue=plan.can_continue,
+            ),
+            steps=[
+                FlowStepOut(step=v.step, label=v.label, status=v.status, page_ids=v.page_ids) for v in plan.steps
+            ],
         )
 
     async def page_section_views(self, workspace_id: uuid.UUID, page_id: uuid.UUID) -> dict[uuid.UUID, SectionView]:
