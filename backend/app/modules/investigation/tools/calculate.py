@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import math
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -43,6 +44,16 @@ ALLOWED_FUNCTIONS: dict[str, Callable[..., Any]] = {
 }
 
 MAX_EXPONENT = 1000
+
+
+# Số viết kiểu Việt Nam có từ 2 nhóm nghìn trở lên ("1.367.856.007.665", "1.234.567,89"): không thể là số thập
+# phân Python nên đổi được chắc chắn. Một nhóm ("1.234") thì mơ hồ, giữ nguyên.
+_VN_GROUPED_RE = re.compile(r"(?<![\w.,])\d{1,3}(?:\.\d{3}){2,}(?:,\d+)?(?![\w.])")
+
+
+def normalize_vn_numbers(expression: str) -> str:
+    """Đổi số nhóm nghìn bằng dấu chấm sang số Python để biểu thức không hỏng cú pháp."""
+    return _VN_GROUPED_RE.sub(lambda m: m.group(0).replace(".", "").replace(",", "."), expression)
 
 
 class SafeExpressionError(ValueError):
@@ -176,7 +187,7 @@ class CalculateTool(BaseTool):
         "Gọi sau khi đã tra cứu đủ số liệu gốc; tỷ lệ % thì nhân 100 trong biểu thức. "
         "Ví dụ: formula_name='Tăng trưởng doanh thu 2025/2024', "
         "expression='(dt_2025 - dt_2024) / dt_2024 * 100', "
-        "variables={'dt_2025': 3631039418696, 'dt_2024': 3592123456789}, unit='%', period='FY2025'."
+        "variables={'dt_2025': 1250000000000, 'dt_2024': 1000000000000}, unit='%', period='FY2025'."
     )
     parameters: dict[str, Any] = {
         "type": "object",
@@ -202,7 +213,7 @@ class CalculateTool(BaseTool):
                 "additionalProperties": {"type": "number"},
                 "description": (
                     "Bản đồ tên_biến -> giá_trị_số (CHỈ chứa số int/float, KHÔNG đặt 'unit' hay 'period' vào đây; "
-                    "VD: {'doanh_thu_2025': 3631039418696, 'doanh_thu_2024': 3592123456789})."
+                    "VD: {'doanh_thu_2025': 1250000000000, 'doanh_thu_2024': 1000000000000})."
                 ),
             },
             "unit": {
@@ -221,7 +232,7 @@ class CalculateTool(BaseTool):
 
     async def run(self, **kwargs: Any) -> ToolResult:
         formula_name = str(kwargs.get("formula_name") or "").strip()
-        expression = str(kwargs.get("expression") or "").strip()
+        expression = normalize_vn_numbers(str(kwargs.get("expression") or "").strip())
 
         if not formula_name:
             return ToolResult(
@@ -245,7 +256,7 @@ class CalculateTool(BaseTool):
         for k, v in raw_vars.items():
             if isinstance(v, bool) or not isinstance(v, (int, float)):
                 try:
-                    clean_vars[str(k)] = float(v)
+                    clean_vars[str(k)] = float(normalize_vn_numbers(v) if isinstance(v, str) else v)
                 except (TypeError, ValueError):
                     return ToolResult(
                         content={

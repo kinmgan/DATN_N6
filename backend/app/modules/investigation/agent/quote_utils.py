@@ -66,6 +66,28 @@ def extract_numbers(text: str) -> list[float]:
     return values
 
 
+def extract_numbers_with_tolerance(text: str) -> list[tuple[float, float]]:
+    """Như `extract_numbers`, kèm sai số tuyệt đối cho phép theo chính số chữ số được viết ra.
+
+    "132,66" chỉ được lệch 0,01; "1.632" chỉ được lệch 1. Sai số theo phần trăm làm số tự đặt trùng ngẫu nhiên
+    với một số nào đó trong bảng dài.
+    """
+    cleaned = _CITATION_MARKER_RE.sub(" ", text or "")
+    values: list[tuple[float, float]] = []
+    for match in _NUMBER_RE.finditer(cleaned):
+        val = parse_vn_number(match.group(0))
+        if val is None:
+            continue
+        token = match.group(0).strip(".,")
+        tail = re.split(r"[.,]", token)[-1] if re.search(r"[.,]", token) else ""
+        decimals = len(tail) if tail and val != int(val) else 0
+        # ",00" / ",0": phần thập phân bằng 0 vẫn là chữ số được viết ra
+        if tail and val == int(val) and len(tail) != 3:
+            decimals = len(tail)
+        values.append((val, 10.0**-decimals))
+    return values
+
+
 def is_trivial_number(value: float) -> bool:
     """Số 'vô hại' không cần kiểm chứng: năm (1900-2100), ngày/tháng/số thứ tự nhỏ."""
     if value == int(value):
@@ -77,8 +99,16 @@ def is_trivial_number(value: float) -> bool:
     return False
 
 
-def number_in(value: float, candidates: list[float], *, rel_tol: float = 0.005) -> bool:
-    """`value` có khớp (cho phép quy đổi nghìn/triệu/tỷ, sai số tương đối nhỏ) với số nào trong `candidates`."""
+def number_in(
+    value: float, candidates: list[float], *, rel_tol: float = 0.005, abs_tol: float | None = None
+) -> bool:
+    """`value` có khớp (cho phép quy đổi nghìn/triệu/tỷ) với số nào trong `candidates`.
+
+    Có `abs_tol` thì dùng sai số tuyệt đối (theo số chữ số được viết ra) thay cho `rel_tol`.
+    """
+    if abs_tol is not None:
+        limit = abs_tol * (1 + 1e-9)
+        return any(abs(cand * scale - value) <= limit for cand in candidates for scale in _SCALES)
     for cand in candidates:
         for scale in _SCALES:
             scaled = cand * scale

@@ -135,5 +135,5 @@ async def test_list_documents_rejects_invalid_scope():
 
 def test_system_prompt_includes_multi_turn_followup_and_summary_grounding():
     assert "QUY TẮC ĐỐI THOẠI ĐA LƯỢT & XỬ LÝ CÂU HỎI NỐI TIẾP" in SYSTEM_PROMPT
-    assert "workspace_documents_count" in SYSTEM_PROMPT
+    assert "workspace_documents_count" in ListDocumentsTool.description
     assert "thẳng thắn xác nhận và đính chính" in SYSTEM_PROMPT

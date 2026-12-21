@@ -95,7 +95,7 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 120.0
     llm_temperature: float = 0.2
     llm_top_p: float = 0.9
-    llm_max_tokens: int = 2048
+    llm_max_tokens: int = 4096  # 2048 cắt ngang câu trả lời đánh giá dài; các run eval báo cáo dùng 4096
     # Context window của mô hình (khớp --max-model-len của vLLM; Qwen3-14B gốc là 32768). 0 = không chặn
     llm_context_window: int = 65536
     llm_enable_thinking: bool | None = None  # Qwen3/vLLM: chỉ gửi chat_template_kwargs khi khác None
@@ -170,13 +170,16 @@ class Settings(BaseSettings):
     # Bước lập kế hoạch sau khi đọc cẩm nang (agent/planner.py). Tắt mặc định: với model 14B–32B, kế hoạch lập từ
     # cẩm nang bắt tính lại toàn bộ từ số liệu gốc, tốn bước và sai nhiều hơn (implementation-report mục 14-15)
     agent_planning_enabled: bool = False
+    # Bật suy luận (thinking) ở N bước đầu của agent, lúc chọn nguồn cần tra; các bước sau theo `llm_enable_thinking`.
+    # 0 = không can thiệp bước nào
+    agent_thinking_steps: int = 0
     agent_timeout_seconds: float = 120.0
     # Phần context chừa thêm (ngoài llm_max_tokens) vì số token chỉ là ước lượng
     agent_context_reserve_tokens: int = 2048
     # Trần cho MỘT lần gọi LLM trong loop (gồm cả retry của SDK); `agent_timeout_seconds` chỉ xét giữa các bước
     agent_llm_step_timeout_seconds: float = 90.0
     # Trần token đầu ra cho lần gọi chắc chắn là kết luận (ép tổng hợp, sửa JSON); tự hạ nếu context không đủ chỗ
-    agent_final_max_tokens: int = 3072
+    agent_final_max_tokens: int = 6144
     # AI-03: checkpoint trạng thái agent trên Redis để chạy tiếp; 0 = tắt
     agent_checkpoint_ttl_seconds: int = 3600
 

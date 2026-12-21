@@ -21,7 +21,6 @@ import uuid
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -656,16 +655,8 @@ async def test_e2e_force_final_synthesis_on_max_steps_exceeded(
     assert r_thread.status_code == 201
     thread_id = r_thread.json()["thread_id"]
 
-    # Cấu hình ngân sách nhỏ: agent_max_steps = 2
-    real_settings = get_settings()
-    limited_settings = SimpleNamespace(
-        llm_model=real_settings.llm_model,
-        llm_temperature=real_settings.llm_temperature,
-        llm_top_p=real_settings.llm_top_p,
-        agent_max_steps=2,
-        agent_max_tool_calls=real_settings.agent_max_tool_calls,
-        agent_timeout_seconds=real_settings.agent_timeout_seconds,
-    )
+    # Cấu hình ngân sách nhỏ: agent_max_steps = 2 (giữ nguyên các cấu hình khác của service)
+    limited_settings = get_settings().model_copy(update={"agent_max_steps": 2})
     monkeypatch.setattr(
         "app.modules.investigation.services.investigation_service.get_settings",
         lambda: limited_settings,

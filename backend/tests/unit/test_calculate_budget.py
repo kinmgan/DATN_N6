@@ -50,7 +50,7 @@ async def _run(script, *, max_tool_calls: int, max_calculate_calls: int = 30):
 async def test_calculate_runs_after_lookup_budget_is_spent():
     script = [
         FakeLLMGateway.tool_calls([("search_documents", {"query": "a"}), ("search_documents", {"query": "b"})]),
-        FakeLLMGateway.tool_calls([("calculate", {"expression": "1+1"})] * 5),
+        FakeLLMGateway.tool_calls([("calculate", {"expression": f"1+{i}"}) for i in range(5)]),
         FakeLLMGateway.answer(_FINAL),
     ]
 
@@ -62,7 +62,7 @@ async def test_calculate_runs_after_lookup_budget_is_spent():
 
 
 async def test_calculate_has_its_own_cap():
-    script = [FakeLLMGateway.tool_calls([("calculate", {"expression": "1+1"})] * 4), FakeLLMGateway.answer(_FINAL)]
+    script = [FakeLLMGateway.tool_calls([("calculate", {"expression": f"1+{i}"}) for i in range(4)]), FakeLLMGateway.answer(_FINAL)]
 
     state, calc = await _run(script, max_tool_calls=12, max_calculate_calls=3)
 

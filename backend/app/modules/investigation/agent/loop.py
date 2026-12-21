@@ -68,6 +68,7 @@ from app.modules.investigation.agent.prompts import (
     TRUNCATED_REPAIR_PREFIX,
     UNGROUNDED_ANSWER_NOTICE,
     UNGROUNDED_RETRY_PROMPT,
+    UNSUPPORTED_NUMBERS_CALC_ONLY_SUFFIX,
     UNSUPPORTED_NUMBERS_RETRY_PREFIX,
     UNSUPPORTED_NUMBERS_RETRY_SUFFIX,
     build_field_output_instruction,
@@ -95,6 +96,8 @@ CALCULATE_TOOL = "calculate"
 HANDBOOK_TOOL = "read_handbook"
 # Số mục cẩm nang tối đa mỗi lượt: chặn việc đọc cả mục lục cùng lúc (đốt hết ngân sách tra cứu)
 MAX_HANDBOOK_READS_PER_STEP = 4
+# Trần token đầu ra tối thiểu cho bước có bật suy luận (`agent_thinking_steps`)
+THINKING_STEP_MAX_TOKENS = 4096
 SEARCH_TOOLS = frozenset({"search_documents", "search_knowledge"})
 DUPLICATE_SEARCH_MESSAGE = (
     "Truy vấn này trùng hệt một lần tìm trước trong phiên nên không chạy lại (kết quả sẽ y như cũ, "
@@ -105,7 +108,20 @@ DUPLICATE_SEARCH_MESSAGE = (
 
 
 def _search_key(tool_name: str, args: dict[str, Any]) -> str | None:
-    """Khóa so trùng của một lệnh search (bỏ `top_k`, chuẩn hóa hoa/thường và khoảng trắng); None nếu không phải search."""
+    """Khóa so trùng của một lệnh search hoặc `calculate`; None với tool khác.
+
+    Search bỏ `top_k`; `calculate` chỉ xét biểu thức và biến (tên chỉ tiêu, kỳ, đơn vị không đổi kết quả).
+    """
+    if tool_name == CALCULATE_TOOL:
+        expression = "".join(str(args.get("expression") or "").split())
+        if not expression:
+            return None
+        raw_vars = args.get("variables")
+        variables = {
+            str(k): float(v) if isinstance(v, (int, float)) else str(v)
+            for k, v in (raw_vars.items() if isinstance(raw_vars, dict) else ())
+        }
+        return f"{tool_name}:{expression}:{json.dumps(variables, ensure_ascii=False, sort_keys=True)}"
     if tool_name not in SEARCH_TOOLS:
         return None
     norm = {
@@ -114,6 +130,21 @@ def _search_key(tool_name: str, args: dict[str, Any]) -> str | None:
         if k != "top_k" and v is not None and str(v).strip()
     }
     return f"{tool_name}:{json.dumps(norm, ensure_ascii=False, sort_keys=True)}"
+
+
+def _duplicate_calc_message(state: AgentState, args: dict[str, Any]) -> str:
+    """Trả lại kết quả đã có thay vì tính lại, để model không lặp một phép tính đến hết số bước."""
+    key = _search_key(CALCULATE_TOOL, args)
+    for calc in state.calculations:
+        if _search_key(CALCULATE_TOOL, {"expression": calc.expression, "variables": calc.variables}) == key:
+            value = f"{calc.result:.4f}".rstrip("0").rstrip(".")
+            return (
+                f"Phép tính này đã có kết quả trong phiên: {value} {calc.unit or ''}".rstrip()
+                + ". Không tính lại; hãy tính chỉ tiêu còn thiếu hoặc kết luận."
+            )
+    return "Phép tính này trùng hệt một lần gọi trước. Dùng kết quả đã có, hoặc sửa biểu thức nếu lần trước báo lỗi."
+
+
 # Phản hồi rỗng (không chữ, không gọi tool) là lỗi thoáng qua của nhà cung cấp: gọi lại tối đa từng này lần
 MAX_EMPTY_RESPONSE_RETRIES = 2
 
@@ -279,6 +310,30 @@ def _external_numbers(state: AgentState) -> list[float]:
     return numbers
 
 
+def _known_numbers(state: AgentState) -> list[float]:
+    """Mọi số model đã được cung cấp: kết quả công cụ, đoạn tài liệu đã thu thập, câu hỏi, thông tin hồ sơ và
+    hội thoại trước. Đoạn tài liệu lấy từ `working_memory` để vẫn đủ khi nội dung tool bị rút gọn hoặc khi chạy
+    tiếp từ checkpoint.
+
+    Bỏ system prompt gốc (số trong ví dụ) và các lời nhắc của hệ thống sau khi agent bắt đầu chạy (có thể nhắc
+    lại chính số đang bị nghi).
+    """
+    numbers: list[float] = []
+    started = False
+    for msg in state.messages:
+        content = str(msg.get("content") or "")
+        if msg.get("role") == "tool":
+            started = True
+            numbers.extend(extract_numbers(content))
+        elif msg.get("tool_calls"):
+            started = True
+        elif not started:
+            numbers.extend(extract_numbers(content.replace(SYSTEM_PROMPT, " ")))
+    for item in state.working_memory.values():
+        numbers.extend(extract_numbers(item.quote))
+    return numbers
+
+
 def _run_verification(state: AgentState) -> dict[str, Any] | None:
     """Bước VERIFYING nhẹ (chỉ quan sát): kiểm chứng trích dẫn, ghi `state.verification` + log.
 
@@ -294,6 +349,7 @@ def _run_verification(state: AgentState) -> dict[str, Any] | None:
             state.working_memory,
             state.calculations,
             external_numbers=_external_numbers(state),
+            known_numbers=_known_numbers(state),
         )
     except Exception:  # pragma: no cover - verifier không bao giờ làm hỏng nghiệp vụ
         logger.warning("agent_verification_failed", exc_info=True)
@@ -324,12 +380,14 @@ def _unsupported_numbers(state: AgentState) -> list[dict[str, Any]]:
     return list(state.verification.get("unsupported_numbers") or [])
 
 
-def _unsupported_retry_prompt(items: list[dict[str, Any]]) -> str:
+def _unsupported_retry_prompt(
+    items: list[dict[str, Any]], suffix: str = UNSUPPORTED_NUMBERS_RETRY_SUFFIX
+) -> str:
     listed = [
         f"- {format_vn_number(float(it['number']))} trong câu: \"{str(it.get('sentence') or '')[:160]}\""
         for it in items[:_MAX_UNSUPPORTED_LISTED]
     ]
-    return UNSUPPORTED_NUMBERS_RETRY_PREFIX + "\n".join(listed) + UNSUPPORTED_NUMBERS_RETRY_SUFFIX
+    return UNSUPPORTED_NUMBERS_RETRY_PREFIX + "\n".join(listed) + suffix
 
 
 def _annotate_unsupported(state: AgentState) -> None:
@@ -570,6 +628,13 @@ class AgentLoop:
                 state,
                 name=f"agent_step_{current_step}",
             )
+            settings = get_settings()
+            if current_step < settings.agent_thinking_steps:
+                llm_kwargs["enable_thinking"] = True
+                # Token suy luận tính chung vào max_tokens: nới trần để không cắt mất lệnh gọi tool
+                llm_kwargs["max_tokens"] = max(
+                    llm_kwargs.get("max_tokens") or settings.llm_max_tokens, THINKING_STEP_MAX_TOKENS
+                )
             sent_messages = len(state.messages)
             res = await self._chat(
                 state.messages,
@@ -668,7 +733,11 @@ class AgentLoop:
                     tool_res = outcomes.get(idx)
                     if tool_res is None:
                         if idx in duplicate_skipped:
-                            message = DUPLICATE_SEARCH_MESSAGE
+                            message = (
+                                _duplicate_calc_message(state, tc.arguments)
+                                if tc.name == CALCULATE_TOOL
+                                else DUPLICATE_SEARCH_MESSAGE
+                            )
                         elif idx in handbook_skipped:
                             message = (
                                 f"Mỗi lượt chỉ đọc tối đa {MAX_HANDBOOK_READS_PER_STEP} mục cẩm nang. Chỉ đọc các mục "
@@ -1014,6 +1083,98 @@ class AgentLoop:
             return repaired
         return initial_parsed
 
+    async def _recalculate_unsupported(self, state: AgentState, items: list[dict[str, Any]]) -> None:
+        """Đã ép kết luận mà còn số không có nguồn: mở riêng `calculate` cho model tính lại rồi viết lại một lần.
+
+        Bản viết lại chỉ được nhận khi có trích dẫn thật và ít số không nguồn hơn; lỗi gì cũng giữ bản cũ.
+        """
+        calc_tool = self.tools.get(CALCULATE_TOOL)
+        if calc_tool is None or not self._fits_hard_limit(state, ""):
+            return
+        before = (state.final_answer, state.parsed_evidences, state.verification)
+        state.messages.append(
+            {
+                "role": "user",
+                "content": _unsupported_retry_prompt(items, UNSUPPORTED_NUMBERS_CALC_ONLY_SUFFIX),
+            }
+        )
+        specs = [calc_tool.spec()]
+        try:
+            sent = len(state.messages)
+            res = await self._chat(
+                state.messages,
+                tools=specs,
+                **self._build_llm_kwargs(state, name=f"agent_recalculate_step_{state.step}"),
+            )
+            _record_usage(state, res, sent)
+            calls = [tc for tc in res.tool_calls or [] if tc.name == CALCULATE_TOOL]
+            calls = calls[: max(0, state.max_calculate_calls - state.calculate_calls)]
+            if calls:
+                state.messages.append(
+                    {
+                        "role": "assistant",
+                        "content": res.content or "",
+                        "tool_calls": [
+                            {
+                                "id": tc.id,
+                                "type": "function",
+                                "function": {
+                                    "name": tc.name,
+                                    "arguments": json.dumps(
+                                        tc.arguments if isinstance(tc.arguments, dict) else {}, ensure_ascii=False
+                                    ),
+                                },
+                            }
+                            for tc in calls
+                        ],
+                    }
+                )
+                for tc in calls:
+                    args = tc.arguments if isinstance(tc.arguments, dict) else {}
+                    span = _start_tool_span(state, tc.name, args)
+                    state.tool_calls_count += 1
+                    state.calculate_calls += 1
+                    tool_res = await self._execute_single_tool(tc.name, args)
+                    _end_tool_span(span, tool_res)
+                    state.messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tc.id,
+                            "name": tc.name,
+                            "content": _prepare_tool_message(state, tc.name, tool_res, specs),
+                        }
+                    )
+            else:
+                state.messages.append({"role": "assistant", "content": res.content or ""})
+            state.messages.append({"role": "user", "content": FORCE_FINAL_SYNTHESIS_PROMPT})
+            sent = len(state.messages)
+            final = await self._chat(
+                state.messages,
+                tools=None,
+                **self._build_llm_kwargs(
+                    state,
+                    name=f"agent_recalculate_final_step_{state.step}",
+                    max_tokens=_final_output_tokens(state),
+                ),
+            )
+            _record_usage(state, final, sent)
+        except AgentLLMError:
+            logger.warning("agent_recalculate_failed", exc_info=True)
+            return
+        state.messages.append({"role": "assistant", "content": final.content or ""})
+        parsed = parse_agent_final_output(
+            final.content,
+            state.working_memory,
+            external_records=state.external_records,
+            allowed_fields=state.allowed_fields,
+        )
+        if not parsed.is_valid_json or not parsed.final_answer or not parsed.evidences or _is_truncated(final):
+            return
+        state.final_answer, state.parsed_evidences = parsed.final_answer, parsed.evidences
+        _run_verification(state)
+        if len(_unsupported_numbers(state)) >= len(items):
+            state.final_answer, state.parsed_evidences, state.verification = before
+
     async def _force_final_synthesis(
         self,
         state: AgentState,
@@ -1087,6 +1248,10 @@ class AgentLoop:
         verify_event = _run_verification(state)
         if verify_event is not None:
             yield verify_event
+        unsupported = _unsupported_numbers(state)
+        if unsupported and not state.verify_retried and limit_reason is not TerminationReason.TIMEOUT:
+            state.verify_retried = True
+            await self._recalculate_unsupported(state, unsupported)
         _annotate_unsupported(state)
 
         if state.final_answer:

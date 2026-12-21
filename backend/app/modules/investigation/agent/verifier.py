@@ -1,7 +1,8 @@
 """Bước VERIFYING (nhẹ, chỉ quan sát): kiểm chứng trích dẫn trong câu trả lời cuối.
 
 Với mỗi câu có ký hiệu trích dẫn `[n]`: số trong câu phải có trong CHÍNH nguồn `[n]` (chunk tài liệu)
-hoặc kết quả `calculate` của phiên. Câu không có `[n]` bị bỏ qua (có câu hợp lệ không có nguồn số).
+hoặc kết quả `calculate` của phiên. Câu không có `[n]` chỉ bị báo khi số trong câu không xuất hiện ở bất kỳ
+dữ liệu nào của phiên (`known_numbers`): đó là số model tự tính nhẩm hoặc tự đặt.
 Việc kiểm tra/sửa `quote_snippet` thuộc về parser (`repair_quote_snippet`), không lặp lại ở đây.
 
 Không gọi LLM. Vòng lặp dùng `unsupported_numbers` để cho model một lượt sửa, còn sót thì gắn cảnh báo vào câu
@@ -18,6 +19,7 @@ from typing import Any
 from app.modules.investigation.agent.parser import build_numbered_sources
 from app.modules.investigation.agent.quote_utils import (
     extract_numbers,
+    extract_numbers_with_tolerance,
     is_trivial_number,
     number_in,
 )
@@ -58,6 +60,7 @@ def verify_final_answer(
     working_memory: dict[str, ChunkMemoryItem],
     calculations: list[Any],
     external_numbers: list[float] | None = None,
+    known_numbers: list[float] | None = None,
 ) -> VerificationReport:
     """Kiểm chứng từng cặp (câu, `[n]`) và quote_snippet; không bao giờ ném lỗi ra ngoài."""
     report = VerificationReport()
@@ -86,6 +89,12 @@ def verify_final_answer(
             continue
         cited_nums = {int(n) for n in _CITATION_NUM_RE.findall(sentence)}
         if not cited_nums:
+            if known_numbers is not None:
+                for value, tol in extract_numbers_with_tolerance(_SECTION_REF_RE.sub(" ", sentence)):
+                    if is_trivial_number(value) or number_in(value, calc_numbers, abs_tol=tol):
+                        continue
+                    if not number_in(value, known_numbers, abs_tol=tol):
+                        report.unsupported_numbers.append({"number": value, "sentence": sentence[:200]})
             continue
         report.cited_sentences += 1
 
@@ -100,14 +109,14 @@ def verify_final_answer(
         ]
         # Số có trong kết quả CIC/T24 của phiên: có nguồn nhưng trích sai chỗ, không phải số bịa
         other_numbers.extend(external_numbers or [])
-        for value in extract_numbers(_SECTION_REF_RE.sub(" ", sentence)):
+        for value, tol in extract_numbers_with_tolerance(_SECTION_REF_RE.sub(" ", sentence)):
             if is_trivial_number(value):
                 continue
             report.checked_numbers += 1
-            if number_in(value, own_numbers) or number_in(value, calc_numbers):
+            if number_in(value, own_numbers, abs_tol=tol) or number_in(value, calc_numbers, abs_tol=tol):
                 continue
             record = {"number": value, "sentence": sentence[:200]}
-            if number_in(value, other_numbers):
+            if number_in(value, other_numbers, abs_tol=tol):
                 report.wrong_source_numbers.append(record)
             else:
                 report.unsupported_numbers.append(record)

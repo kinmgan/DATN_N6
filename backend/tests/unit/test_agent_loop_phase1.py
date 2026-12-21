@@ -1756,7 +1756,7 @@ async def test_agent_loop_ingests_both_search_documents_and_search_knowledge():
 
     final_payload = {
         "final_answer": (
-            "Vốn điều lệ thực góp là 180 tỷ [BCTC Kiểm toán 2024.pdf, Trang 12], "
+            "Doanh thu thuần là 150 tỷ [BCTC Kiểm toán 2024.pdf, Trang 12], "
             "đối chiếu theo quy định nội bộ yêu cầu tối thiểu 70% [Quy định tín dụng nội bộ, Trang 4]."
         ),
         "insufficient_evidence": False,

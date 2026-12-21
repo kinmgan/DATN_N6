@@ -35,6 +35,7 @@ class SearchKnowledgeTool(BaseTool):
         "ĐIỀU KIỆN CẤP TÍN DỤNG và PLAYBOOK THẨM ĐỊNH đang còn hiệu lực trong Kho tri thức (Knowledge Base). "
         "KHÔNG dùng công cụ này để tìm số liệu BCTC hay thông tin riêng của doanh nghiệp vay "
         "(hãy dùng `search_documents`). "
+        "Mỗi truy vấn một chủ đề, nêu rõ loại tài sản hoặc loại khoản vay. "
         "Trả về nguyên văn điều khoản/đoạn trích kèm `chunk_id`, `doc_id`, `doc_title`, `page_number`."
     )
     parameters: dict[str, Any] = {

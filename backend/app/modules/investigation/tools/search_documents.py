@@ -72,6 +72,8 @@ class SearchDocumentsTool(BaseTool):
         "Tìm kiếm đoạn văn bản/số liệu trong TÀI LIỆU HỒ SƠ VAY của doanh nghiệp hiện tại "
         "(BCTC, Báo cáo thường niên, ĐKKD, Nghị quyết, phương án vay, hồ sơ tài sản bảo đảm...). "
         "KHÔNG dùng công cụ này để tra cứu quy định nội bộ hoặc luật/thông tư (hãy dùng `search_knowledge`). "
+        "Mỗi truy vấn một chủ đề, viết ngắn bằng thuật ngữ có trong tài liệu, không chép nguyên câu hỏi. "
+        "Chưa thấy thì đổi thuật ngữ, tìm ở tài liệu khác hoặc bỏ `doc_id`. "
         "Trả về nguyên văn đoạn trích kèm `chunk_id`, `doc_id`, `doc_title`, `page_number`."
     )
     parameters: dict[str, Any] = {

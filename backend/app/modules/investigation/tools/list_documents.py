@@ -62,9 +62,9 @@ class ListDocumentsTool(BaseTool):
     description = (
         "Liệt kê danh mục tất cả tài liệu hiện có trong hồ sơ vay của doanh nghiệp (`workspace`) "
         "và/hoặc văn bản quy định chính sách tín dụng nội bộ (`knowledge`). "
-        "Chỉ cần gọi khi phải biết danh mục/`doc_id` (đếm tài liệu, lọc theo một tài liệu cụ thể). "
-        "KHÔNG cần gọi trước khi tìm kiếm: `search_documents`, `search_knowledge`, `query_cic`, `query_t24` "
-        "độc lập, có thể gọi cùng lượt."
+        "Dùng khi chưa rõ hồ sơ có tài liệu và kỳ báo cáo nào, hoặc cần `doc_id` để lọc tìm kiếm. "
+        "Trả lời về số lượng tài liệu thì dùng đúng số đếm trong `summary` (`workspace_documents_count`, "
+        "`knowledge_documents_count`...), không tự đếm, và tách hồ sơ vay với kho quy định."
     )
     parameters: dict[str, Any] = {
         "type": "object",

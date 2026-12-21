@@ -31,7 +31,13 @@ def test_search_key_ignores_top_k_case_and_spacing() -> None:
     assert a == b
     assert a != _search_key("search_documents", {"query": "doanh thu thuần 2025", "doc_id": str(uuid.uuid4())})
     assert a != _search_key("search_knowledge", {"query": "doanh thu thuần 2025"})
-    assert _search_key("calculate", {"expression": "1+1"}) is None
+    assert _search_key("query_cic", {"tax_code": "1"}) is None
+
+
+def test_calculate_key_depends_on_expression_and_variables_only() -> None:
+    a = _search_key("calculate", {"expression": "a / b", "variables": {"a": 1, "b": 2}, "formula_name": "X"})
+    assert a == _search_key("calculate", {"expression": "a/b", "variables": {"b": 2, "a": 1}, "formula_name": "Y"})
+    assert a != _search_key("calculate", {"expression": "a/b", "variables": {"a": 1, "b": 3}})
 
 
 def _call(cid: str, query: str) -> ToolCall:
