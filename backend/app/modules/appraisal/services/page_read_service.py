@@ -19,16 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.enums import TerminationReason, TurnStatus, WorkspaceStatus
 from app.core.exceptions import NotFoundError
 from app.modules.appraisal.catalog import FORMULA_KEYS_BY_KEY
-from app.modules.appraisal.defaults import SCREENING_FIELD_CODE
 from app.modules.appraisal.dtos.appraisal_page import (
     CellView,
     CommentaryView,
     DisabledInfo,
     FieldView,
     FlowOut,
-    FlowScreeningItemOut,
-    FlowScreeningOut,
-    FlowStepOut,
+    FlowStageOut,
+    FlowVerdictItemOut,
     FormulaInfo,
     GenerationInfo,
     PageDetail,
@@ -48,11 +46,11 @@ from app.modules.appraisal.models.template import AppraisalField, AppraisalPage,
 from app.modules.appraisal.services.display import format_display
 from app.modules.appraisal.services.fingerprint import compute_workspace_fingerprint
 from app.modules.appraisal.services.flow import (
-    CIC_RISK_GROUP_KEY,
     PageInfo,
     SectionInfo,
     build_plan,
-    is_screening_section,
+    is_verdict_field,
+    verdict_kind,
 )
 from app.modules.appraisal.services.formulas import SourceCell, compute_formula
 from app.modules.appraisal.services.generation_service import is_turn_stuck
@@ -617,25 +615,23 @@ class AppraisalPageReadService:
         sections: list[SectionInfo] = []
         for page, section in ctx.active:
             pages.setdefault(page.page_id, PageInfo(page.page_id, page.title))
-            live = [f for f in ctx.fields.get(section.section_id, []) if f.deleted_at is None]
+            verdict_fields = [
+                f for f in ctx.fields.get(section.section_id, []) if f.deleted_at is None and is_verdict_field(f)
+            ]
             pick = ctx.picks[section.section_id]
             info = SectionInfo(
                 section_id=section.section_id,
                 page_id=page.page_id,
                 title=section.title,
                 status=pick.status,
-                is_screening=is_screening_section(live),
+                has_verdict=bool(verdict_fields),
             )
-            if info.is_screening and pick.shown is not None:
-                shown = ctx.values.get(pick.shown[0].generation_id, [])
-                for f in live:
-                    if ctx.disabled[f.field_id].current is not None:
-                        continue  # chuyên viên đã vô hiệu hóa ô này: không tính vào kết luận
-                    value = next((v.value_text for v in shown if v.field_id == f.field_id), None)
-                    if f.code == SCREENING_FIELD_CODE:
-                        info.screening_choice = value
-                    elif f.source_type == AppraisalSourceType.SYSTEM and f.source_key == CIC_RISK_GROUP_KEY:
-                        info.cic_risk_group = value
+            shown = ctx.values.get(pick.shown[0].generation_id, []) if pick.shown is not None else []
+            for f in verdict_fields:
+                if ctx.disabled[f.field_id].current is not None:
+                    continue  # chuyên viên đã vô hiệu hóa ô này: không tính vào kết luận
+                value = next((v.value_text for v in shown if v.field_id == f.field_id), None)
+                info.verdict_values.append((verdict_kind(f), value))
             sections.append(info)
         return list(pages.values()), sections
 
@@ -644,21 +640,31 @@ class AppraisalPageReadService:
         pages, sections = await self.flow_inputs(workspace_id)
         plan = build_plan(pages, sections)
         return FlowOut(
-            screening=FlowScreeningOut(
-                result=plan.screening_result,
-                items=[
-                    FlowScreeningItemOut(
-                        section_id=i.section_id, page_id=i.page_id, title=i.title, status=i.status, result=i.result
-                    )
-                    for i in plan.screening_items
-                ],
-                finished=plan.phase1_finished,
-                blocked=plan.blocked,
-                can_continue=plan.can_continue,
-            ),
-            steps=[
-                FlowStepOut(step=v.step, label=v.label, status=v.status, page_ids=v.page_ids) for v in plan.steps
-            ],
+            stages=[
+                FlowStageOut(
+                    stage=v.stage,
+                    label=v.label,
+                    status=v.status,
+                    locked=v.locked,
+                    page_ids=v.page_ids,
+                    total=v.total,
+                    done=v.done,
+                    generating=v.generating,
+                    failed=v.failed,
+                    items=[
+                        FlowVerdictItemOut(
+                            section_id=i.section_id,
+                            page_id=i.page_id,
+                            title=i.title,
+                            status=i.status,
+                            result=i.result,
+                            overridden=i.overridden,
+                        )
+                        for i in v.items
+                    ],
+                )
+                for v in plan.stages
+            ]
         )
 
     async def page_section_views(self, workspace_id: uuid.UUID, page_id: uuid.UUID) -> dict[uuid.UUID, SectionView]:

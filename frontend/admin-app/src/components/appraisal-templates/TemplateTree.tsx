@@ -42,16 +42,16 @@ function fieldDetail(f: FieldOut): string {
 export function TemplateTree({ pages, actions }: { pages: PageOut[]; actions: TreeActions }) {
   return (
     <DragList
-      className="space-y-5"
+      className="space-y-6"
       items={pages}
       getId={(p) => p.page_id}
       onReorder={actions.onReorderPages}
-      itemClassName="rounded-xl border border-line bg-page"
+      itemClassName="rounded-xl border border-[#d4dfe4] bg-surface-elevated shadow-[0_4px_16px_rgba(15,45,59,0.06),0_1px_3px_rgba(15,45,59,0.04)] overflow-hidden transition-shadow hover:shadow-[0_6px_22px_rgba(15,45,59,0.08),0_2px_4px_rgba(15,45,59,0.04)]"
       renderItem={(page, pageHandle) => (
         <>
-          <div className="flex flex-wrap items-center gap-2 px-3 py-3 bg-surface rounded-t-xl border-b border-line">
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3 bg-[#edf3f1] border-b border-[#d3e0dc]">
             {pageHandle}
-            <h3 className="text-sm font-semibold text-heading">{page.title}</h3>
+            <h3 className="text-[15px] font-semibold text-heading">{page.title}</h3>
             {page.show_condition && <Badge variant="amber">{SHOW_CONDITION_LABEL[page.show_condition] ?? page.show_condition}</Badge>}
             <div className="ml-auto flex items-center">
               <IconBtn title="Sửa trang" onClick={() => actions.onEditPage(page)}><Pencil className="w-4 h-4" /></IconBtn>
@@ -59,18 +59,18 @@ export function TemplateTree({ pages, actions }: { pages: PageOut[]; actions: Tr
             </div>
           </div>
 
-          <div className="p-4 space-y-4">
+          <div className="p-4 sm:p-5 space-y-4 bg-[#f8fafb]">
             <DragList
               className="space-y-4"
               items={page.sections}
               getId={(s) => s.section_id}
               onReorder={(ids) => actions.onReorderSections(page, ids)}
-              itemClassName="rounded-lg border border-line/80"
+              itemClassName="rounded-xl border border-[#d9e3e8] bg-surface-elevated shadow-[0_2px_8px_rgba(15,45,59,0.05),0_1px_2px_rgba(15,45,59,0.03)] overflow-hidden transition-all hover:border-[#c3d3db] hover:shadow-[0_4px_12px_rgba(15,45,59,0.07)]"
               renderItem={(section, sectionHandle) => (
                 <>
-                  <div className="flex flex-wrap items-center gap-2 px-2 py-2 border-b border-line/70">
+                  <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5 bg-[#f4f8f7] border-b border-[#e1eae7]">
                     {sectionHandle}
-                    <span className="text-sm font-medium text-heading">{section.title}</span>
+                    <span className="text-sm font-semibold text-heading">{section.title}</span>
                     <Badge variant="blue">{LAYOUT_LABEL[section.layout]}</Badge>
                     <div className="ml-auto flex items-center">
                       <IconBtn title="Sửa section" onClick={() => actions.onEditSection(section)}><Pencil className="w-4 h-4" /></IconBtn>
@@ -78,12 +78,12 @@ export function TemplateTree({ pages, actions }: { pages: PageOut[]; actions: Tr
                     </div>
                   </div>
                   <DragList
-                    className="divide-y divide-line/60"
+                    className="divide-y divide-[#ebf0f2]"
                     items={section.fields}
                     getId={(f) => f.field_id}
                     onReorder={(ids) => actions.onReorderFields(section, ids)}
                     isLocked={(f) => f.source_type === 'COMMENTARY'}
-                    itemClassName="px-2 py-2 text-sm"
+                    itemClassName="px-3.5 py-2.5 text-sm bg-surface-elevated transition-colors hover:bg-[#f6faf9]"
                     renderItem={(f, fieldHandle) => (
                       <div className="flex flex-wrap items-center gap-2">
                         {fieldHandle ?? <span className="w-6" />}
@@ -101,7 +101,7 @@ export function TemplateTree({ pages, actions }: { pages: PageOut[]; actions: Tr
                       </div>
                     )}
                   />
-                  <div className="px-3 py-2 border-t border-line/70">
+                  <div className="px-3.5 py-2 border-t border-[#e7edf0] bg-[#fafcfc]">
                     <Button variant="ghost" onClick={() => actions.onAddField(section)}><Plus className="w-4 h-4" /> Thêm field</Button>
                   </div>
                 </>

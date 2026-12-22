@@ -139,8 +139,8 @@ async def enqueue_appraisal_on_ready(workspace_id: uuid.UUID) -> bool:
     """Gọi SAU khi transaction CREATED -> READY đã commit. Không bao giờ ném lỗi (chỉ log).
 
     Tạo trang, rồi xếp hàng MỖI SECTION MỘT JOB (một job sinh cả hồ sơ sẽ vượt `worker_job_timeout`
-    và chặn việc nạp tài liệu). Chỉ xếp hàng pha đầu (section sàng lọc); các pha sau do `advance_phases`
-    xếp khi pha trước xong (`services/flow.py`). Bỏ qua khi hồ sơ đã có lần sinh nào hoặc không chọn được
+    và chặn việc nạp tài liệu). Chỉ xếp hàng giai đoạn đang mở (lúc đầu là tiếp nhận hồ sơ); các giai đoạn sau do
+    `advance_stages` xếp khi giai đoạn trước đạt (`services/flow.py`). Bỏ qua khi hồ sơ đã có lần sinh nào hoặc không chọn được
     người thực hiện.
     """
     # Import muộn: page_read_service import module này
@@ -166,8 +166,7 @@ async def enqueue_appraisal_on_ready(workspace_id: uuid.UUID) -> bool:
                 logger.info("appraisal_on_ready_skipped_no_assignee", extra={"workspace_id": str(workspace_id)})
                 return False
             pages, sections = await AppraisalPageReadService(session).flow_inputs(workspace_id)
-            plan = build_plan(pages, sections)
-            section_ids = plan_next(sections, plan.phases, plan.screening_result)
+            section_ids = plan_next(build_plan(pages, sections), sections)
         await enqueue_sections(workspace_id, section_ids, user_id=user_id)
         logger.info(
             "appraisal_on_ready_enqueued",

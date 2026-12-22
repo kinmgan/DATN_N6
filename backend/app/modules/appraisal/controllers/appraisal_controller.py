@@ -11,8 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user, require_workspace_access, require_workspace_read_access
 from app.infrastructure.database import get_session
 from app.modules.appraisal.dtos.appraisal_page import (
-    ContinueOut,
     FlowOut,
+    GeneratePendingOut,
     PageDetail,
     PageSummary,
     SectionView,
@@ -49,19 +49,19 @@ async def get_flow(
     workspace: Workspace = Depends(require_workspace_read_access),
     session: AsyncSession = Depends(get_session),
 ) -> FlowOut:
-    """Kết quả sàng lọc (bước 2) và trạng thái 6 bước của hồ sơ."""
+    """4 giai đoạn thẩm định: kết luận, khóa và tiến độ sinh của từng giai đoạn."""
     return await AppraisalPageReadService(session).get_flow(workspace.workspace_id)
 
 
-@router.post("/continue", response_model=ContinueOut, status_code=202)
-async def continue_after_screening(
+@router.post("/generate-pending", response_model=GeneratePendingOut, status_code=202)
+async def generate_pending(
     workspace: Workspace = Depends(require_workspace_access),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
-) -> ContinueOut:
-    """Chuyên viên cho sinh các trang sau khi sàng lọc đã xong (kể cả khi cổng "Không đạt")."""
-    accepted = await AppraisalPageWriteService(session).continue_after_screening(workspace.workspace_id, user.user_id)
-    return ContinueOut(accepted=accepted)
+) -> GeneratePendingOut:
+    """Sinh các mục chưa có lần sinh nào của những giai đoạn đang mở."""
+    accepted = await AppraisalPageWriteService(session).generate_pending(workspace.workspace_id, user.user_id)
+    return GeneratePendingOut(accepted=accepted)
 
 
 @router.get("/pages/{page_id}", response_model=PageDetail)

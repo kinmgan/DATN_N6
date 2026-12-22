@@ -19,17 +19,10 @@ export function RegenerateModal({ section, submitting, error, onSubmit, onClose 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
       <div className="w-full max-w-lg rounded-2xl bg-surface-elevated border border-line shadow-xl p-5 space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-heading">
-              {section.status === 'NOT_GENERATED' ? 'Sinh' : 'Sinh lại'} “{section.title}”
-            </h2>
-            <p className="text-xs text-muted mt-0.5">
-              {section.generation
-                ? 'Kết quả cũ vẫn được giữ lại. Field đã vô hiệu hóa ở kết quả hiện tại sẽ hiện lại để bạn kiểm tra giá trị mới.'
-                : 'Field đã vô hiệu hóa khi mục chưa sinh vẫn giữ nguyên trạng thái.'}
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-heading">
+            {section.status === 'NOT_GENERATED' ? 'Sinh' : 'Sinh lại'} “{section.title}”
+          </h2>
           <button type="button" onClick={onClose} className="text-muted hover:text-heading cursor-pointer" aria-label="Đóng">
             <X className="w-4 h-4" />
           </button>

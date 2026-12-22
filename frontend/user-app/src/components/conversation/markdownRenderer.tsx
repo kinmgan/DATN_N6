@@ -4,7 +4,6 @@ import 'katex/dist/katex.min.css'
 import type { ReactNode } from 'react'
 import {
   formatCitationTooltip,
-  getInlineCitationParts,
   type NumberedCitation,
 } from '@/components/investigation/citationUtils'
 
@@ -207,20 +206,15 @@ function renderInlineMarkdown(text: string, cites?: CitationRenderContext): Reac
       const num = Number(citeMatch[1])
       const citation = cites.byNumber.get(num)
       if (citation) {
-        const { title, pageSuffix } = getInlineCitationParts(citation)
         return (
           <button
             key={idx}
             type="button"
             onClick={() => cites.onSelect(citation)}
             title={formatCitationTooltip(citation)}
-            className="mx-0.5 inline-flex max-w-[160px] items-center gap-1 align-baseline rounded-full border border-accent/25 bg-champagne-light/55 px-1.5 py-0.5 text-[11px] font-medium leading-none text-heading hover:border-accent/70 hover:bg-champagne-light transition-colors cursor-pointer"
+            className="mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center align-baseline rounded bg-slate-100 px-1 text-[11px] font-semibold tabular-nums leading-none text-slate-600 ring-1 ring-inset ring-slate-200/80 hover:bg-[#123A4D] hover:text-white hover:ring-[#123A4D] transition-colors cursor-pointer"
           >
-            <span className="shrink-0 font-semibold text-accent">[{num}]</span>
-            <span className="truncate">{title}</span>
-            {pageSuffix && (
-              <span className="shrink-0 text-[10px] text-muted">· {pageSuffix}</span>
-            )}
+            {num}
           </button>
         )
       }
@@ -266,6 +260,7 @@ function parseMarkdownTableCells(line: string): string[] {
 function isBlockStartLine(lines: string[], idx: number): boolean {
   const trimmed = lines[idx].trim()
   if (!trimmed) return true
+  if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) return true
   if (trimmed.startsWith('>')) return true
   if (readMathBlock(lines, idx)) return true
   if (/^#{1,4}\s+/.test(trimmed)) return true
@@ -305,6 +300,13 @@ export function renderMarkdownContent(content: string, cites?: CitationRenderCon
     if (mathBlock) {
       blocks.push(renderMath(mathBlock.tex, true, `math-${i}`))
       i = mathBlock.next
+      continue
+    }
+
+    // 0b. Đường kẻ ngang (`---`, `***`, `___`)
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push(<hr key={`hr-${i}`} className="my-3 border-line" />)
+      i += 1
       continue
     }
 
@@ -397,7 +399,7 @@ export function renderMarkdownContent(content: string, cites?: CitationRenderCon
       blocks.push(
         <blockquote
           key={`quote-${i}`}
-          className="border-l-3 border-accent bg-champagne-light/50 px-3.5 py-2 rounded-r-xl text-heading italic space-y-1"
+          className="border-l-2 border-slate-300 bg-slate-50/80 px-3.5 py-2 rounded-r-lg text-slate-700 italic space-y-1"
         >
           {quoteLines.map((qLine, qIdx) => (
             <p key={qIdx} className="leading-relaxed">
@@ -417,7 +419,7 @@ export function renderMarkdownContent(content: string, cites?: CitationRenderCon
         i += 1
       }
       blocks.push(
-        <ul key={`ulist-${i}`} className="list-disc pl-5 space-y-1.5 text-body text-justify">
+        <ul key={`ulist-${i}`} className="list-disc pl-5 space-y-1.5 text-slate-800">
           {items.map((item, itemIdx) => (
             <li key={itemIdx} className="leading-7">
               {renderInlineMarkdown(item, cites)}
@@ -436,7 +438,7 @@ export function renderMarkdownContent(content: string, cites?: CitationRenderCon
         i += 1
       }
       blocks.push(
-        <ol key={`olist-${i}`} className="list-decimal pl-5 space-y-1.5 text-body text-justify">
+        <ol key={`olist-${i}`} className="list-decimal pl-5 space-y-1.5 text-slate-800">
           {items.map((item, itemIdx) => (
             <li key={itemIdx} className="leading-7">
               {renderInlineMarkdown(item, cites)}
@@ -456,7 +458,7 @@ export function renderMarkdownContent(content: string, cites?: CitationRenderCon
     }
 
     blocks.push(
-      <p key={`p-${i}`} className="leading-7 text-body text-justify">
+      <p key={`p-${i}`} className="leading-7 text-slate-800">
         {paragraphLines.map((line, lIdx) => (
           <span key={lIdx}>
             {lIdx > 0 && <br />}

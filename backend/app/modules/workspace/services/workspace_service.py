@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import html
 import inspect
+import io
 import logging
 import re
 import uuid
@@ -117,6 +119,141 @@ def _build_safe_ascii_filename(title: str | None, content_id: uuid.UUID, mime_ty
     return cleaned
 
 
+_PDF_HEADER_CSS = """
+body {
+    margin: 0;
+    padding: 0;
+    font-family: sans-serif;
+    font-size: 9pt;
+    color: #59667a;
+}
+"""
+
+_PDF_BOX_CSS = """
+body {
+    margin: 0;
+    padding: 0;
+    font-family: sans-serif;
+    font-size: 9pt;
+    line-height: 1.38;
+    color: #1a2433;
+    word-wrap: break-word;
+}
+p { margin: 0 0 3pt 0; }
+"""
+
+_PDF_STORY_CSS = """
+body {
+    margin: 0;
+    padding: 0;
+    font-family: sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.48;
+    color: #1a2433;
+}
+h1, h2, h3, h4 {
+    color: #0f172a;
+    margin: 10pt 0 4pt 0;
+    line-height: 1.3;
+}
+h1 { font-size: 13pt; }
+h2 { font-size: 11.5pt; }
+h3 { font-size: 10.5pt; }
+h4 { font-size: 10pt; }
+p { margin: 0 0 5pt 0; }
+pre {
+    font-family: monospace;
+    font-size: 8.5pt;
+    background-color: #f8fafc;
+    padding: 4pt 6pt;
+    margin: 4pt 0;
+    white-space: pre-wrap;
+}
+hr {
+    border: none;
+    border-top: 0.6pt solid #cbd5e1;
+    margin: 8pt 0;
+}
+"""
+
+
+def _text_to_simple_html(text: str) -> str:
+    """Chuyển văn bản thuần / Markdown sang HTML an toàn (escaped) để PyMuPDF render Unicode tiếng Việt."""
+    parts: list[str] = []
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        if stripped in ("---", "***", "___"):
+            parts.append("<hr/>")
+            continue
+        heading_match = re.match(r"^(#{1,4})\s+(.+)$", stripped)
+        if heading_match:
+            level = len(heading_match.group(1))
+            parts.append(f"<h{level}>{html.escape(heading_match.group(2))}</h{level}>")
+            continue
+        parts.append(f"<p>{html.escape(raw_line)}</p>")
+    if not parts:
+        return "<p>(Tài liệu trống)</p>"
+    return "".join(parts)
+
+
+def _stamp_unicode_page_header(page: Any, *, doc_title: str, pno: int, total_pages: int) -> None:
+    """Vẽ header tiếng Việt Unicode ở đầu trang PDF bằng `insert_htmlbox`."""
+    import pymupdf as fitz
+
+    page_w = float(page.rect.width)
+    header_rect = fitz.Rect(36, 18, page_w - 36, 44)
+    header_html = f"<p>{html.escape(doc_title)} &mdash; Trang {pno}/{total_pages}</p>"
+    page.insert_htmlbox(header_rect, header_html, css=_PDF_HEADER_CSS, scale_low=0.6)
+    page.draw_line(
+        fitz.Point(36, 48),
+        fitz.Point(page_w - 36, 48),
+        color=(0.82, 0.85, 0.9),
+        width=0.6,
+    )
+
+
+def _synthesize_pdf_from_text(*, doc_title: str, text: str) -> bytes:
+    """Dựng PDF nhiều trang chuẩn A4 hỗ trợ tiếng Việt Unicode từ văn bản thuần / Markdown bằng `fitz.Story`."""
+    import pymupdf as fitz
+
+    mediabox = fitz.Rect(0, 0, _DEFAULT_A4_WIDTH, _DEFAULT_A4_HEIGHT)
+    body_rect = fitz.Rect(40, 58, _DEFAULT_A4_WIDTH - 40, _DEFAULT_A4_HEIGHT - 36)
+    body_html = f"<html><body>{_text_to_simple_html(text)}</body></html>"
+
+    buf = io.BytesIO()
+    story = fitz.Story(body_html, user_css=_PDF_STORY_CSS)
+    writer = fitz.DocumentWriter(buf)
+    try:
+        more = 1
+        page_guard = 0
+        while more and page_guard < 120:
+            dev = writer.begin_page(mediabox)
+            more, _ = story.place(body_rect)
+            story.draw(dev)
+            writer.end_page()
+            page_guard += 1
+    finally:
+        writer.close()
+
+    pdf_doc = fitz.open(stream=buf.getvalue(), filetype="pdf")
+    try:
+        if len(pdf_doc) == 0:
+            pdf_doc.new_page(width=_DEFAULT_A4_WIDTH, height=_DEFAULT_A4_HEIGHT)
+        total_pages = len(pdf_doc)
+        for idx in range(total_pages):
+            _stamp_unicode_page_header(
+                pdf_doc[idx],
+                doc_title=doc_title,
+                pno=idx + 1,
+                total_pages=total_pages,
+            )
+        return pdf_doc.tobytes()
+    finally:
+        pdf_doc.close()
+
+
 def _synthesize_pdf_from_chunks(
     *,
     doc_title: str,
@@ -133,14 +270,26 @@ def _synthesize_pdf_from_chunks(
 
     max_chunk_page = max((ch.page_number or 1 for ch in chunks), default=1)
     max_box_page = 1
+    has_any_boxes = False
     for ch in chunks:
         boxes = _normalize_chunk_bounding_boxes(ch.bounding_boxes) or []
         for b in boxes:
+            if all(isinstance(b.get(k), (int, float)) for k in ("x0", "y0", "x1", "y1")):
+                has_any_boxes = True
             p_val = b.get("page")
             if isinstance(p_val, int) and p_val > max_box_page:
                 max_box_page = p_val
 
     total_pages = max(1, declared_page_count or 1, max_chunk_page, max_box_page)
+
+    # Tài liệu văn bản thuần / Markdown không có tọa độ và không phân trang -> tự động phân trang Unicode
+    if not has_any_boxes and total_pages == 1 and chunks:
+        joined_text = "\n\n".join(
+            (ch.chunk_text or "").strip() for ch in chunks if (ch.chunk_text or "").strip()
+        )
+        if joined_text:
+            return _synthesize_pdf_from_text(doc_title=doc_title, text=joined_text)
+
     chunks_by_page: dict[int, list[DocumentChunk]] = {}
     for ch in chunks:
         pno = ch.page_number if (ch.page_number and ch.page_number >= 1) else 1
@@ -163,27 +312,15 @@ def _synthesize_pdf_from_chunks(
                         break
 
             page = pdf_doc.new_page(width=page_w, height=page_h)
-
-            # Header & khung trang nhẹ nhàng kiểu báo cáo ngân hàng
-            header_rect = fitz.Rect(36, 20, page_w - 36, 46)
-            page.insert_textbox(
-                header_rect,
-                f"{doc_title}  —  Trang {pno}/{total_pages}",
-                fontsize=9,
-                fontname="helv",
-                color=(0.35, 0.4, 0.48),
-            )
-            page.draw_line(fitz.Point(36, 48), fitz.Point(page_w - 36, 48), color=(0.82, 0.85, 0.9), width=0.6)
+            _stamp_unicode_page_header(page, doc_title=doc_title, pno=pno, total_pages=total_pages)
 
             cursor_y = 64.0
             if not page_chunks:
                 empty_rect = fitz.Rect(48, 80, page_w - 48, 160)
-                page.insert_textbox(
+                page.insert_htmlbox(
                     empty_rect,
-                    f"(Trang {pno} không có phân đoạn văn bản trích xuất riêng)",
-                    fontsize=10,
-                    fontname="helv",
-                    color=(0.45, 0.5, 0.56),
+                    f"<p>(Trang {pno} không có phân đoạn văn bản trích xuất riêng)</p>",
+                    css=_PDF_HEADER_CSS,
                 )
                 continue
 
@@ -225,16 +362,13 @@ def _synthesize_pdf_from_chunks(
                     target_rect.x1 - 4,
                     target_rect.y1 - 3,
                 )
-                for fs in (9.5, 8.5, 7.5, 6.5):
-                    rc = page.insert_textbox(
-                        inner_rect,
-                        text,
-                        fontsize=fs,
-                        fontname="helv",
-                        color=(0.1, 0.14, 0.2),
-                    )
-                    if rc >= 0:
-                        break
+                chunk_html = "<p>" + html.escape(text).replace("\n", "<br/>") + "</p>"
+                page.insert_htmlbox(
+                    inner_rect,
+                    chunk_html,
+                    css=_PDF_BOX_CSS,
+                    scale_low=0.35,
+                )
                 cursor_y = max(cursor_y, target_rect.y1 + 12.0)
                 if idx >= 40:
                     break
@@ -1074,12 +1208,19 @@ class WorkspaceService:
         doc: Any = None
         try:
             if resolved_mime.startswith("text/"):
-                chunks = await self._list_chunks_for_content(content_id)
-                synth_pdf = _synthesize_pdf_from_chunks(
-                    doc_title=meta.doc_title,
-                    chunks=chunks,
-                    declared_page_count=doc_content.page_count,
-                )
+                decoded_text = raw_bytes.decode("utf-8", errors="replace").strip() if raw_bytes else ""
+                if decoded_text:
+                    synth_pdf = _synthesize_pdf_from_text(
+                        doc_title=meta.doc_title,
+                        text=decoded_text,
+                    )
+                else:
+                    chunks = await self._list_chunks_for_content(content_id)
+                    synth_pdf = _synthesize_pdf_from_chunks(
+                        doc_title=meta.doc_title,
+                        chunks=chunks,
+                        declared_page_count=doc_content.page_count,
+                    )
                 doc = fitz.open(stream=synth_pdf, filetype="pdf")
             else:
                 try:

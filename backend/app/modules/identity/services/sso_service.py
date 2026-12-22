@@ -15,6 +15,7 @@ import logging
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.enums import UserRole
 from app.core.exceptions import ForbiddenError, NotFoundError
 from app.core.security import create_access_token
 from app.modules.identity.models import User
@@ -31,7 +32,9 @@ class SsoService:
         self.users = UserRepository(session)
         self.verifier = verifier or get_default_verifier()
 
-    async def login_microsoft(self, id_token: str) -> tuple[str, User]:
+    async def login_microsoft(
+        self, id_token: str, expected_role: UserRole | None = None
+    ) -> tuple[str, User]:
         if not get_settings().sso_microsoft_enabled:
             raise NotFoundError("Đăng nhập Microsoft chưa được bật")
 
@@ -40,7 +43,8 @@ class SsoService:
         user = await self.users.get_by_external_identity(identity.tenant_id, identity.object_id)
         if user is None and identity.email:
             candidate = await self.users.get_by_email_ci(identity.email)
-            if candidate is not None and candidate.external_object_id is None:
+            role_ok = expected_role is None or (candidate is not None and candidate.role == expected_role)
+            if candidate is not None and candidate.external_object_id is None and role_ok:
                 user = await self.users.update(
                     candidate,
                     auth_provider="MICROSOFT",
@@ -49,9 +53,11 @@ class SsoService:
                 )
                 logger.info("Đã liên kết SSO Microsoft cho user %s (tid=%s)", user.user_id, identity.tenant_id)
 
-        if user is None or not user.is_active:
+        role_mismatch = expected_role is not None and user is not None and user.role != expected_role
+        if user is None or not user.is_active or role_mismatch:
             logger.warning(
-                "SSO Microsoft bị từ chối: chưa cấp tài khoản hoặc đã khoá (tid=%s)", identity.tenant_id
+                "SSO Microsoft bị từ chối: không hợp lệ hoặc không khớp portal (tid=%s)",
+                identity.tenant_id,
             )
             raise ForbiddenError(_NOT_PROVISIONED)
 

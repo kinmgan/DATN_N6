@@ -1,9 +1,9 @@
 import type {
   AppraisalConflictResolution,
-  AppraisalContinueOut,
   AppraisalDoc,
   AppraisalFieldState,
   AppraisalFlow,
+  AppraisalGeneratePendingOut,
   AppraisalHistoryEvent,
   AppraisalPageDetail,
   AppraisalPageSummary,
@@ -27,8 +27,8 @@ export const appraisalService = {
     return data
   },
 
-  async continueAfterScreening(workspaceId: string): Promise<AppraisalContinueOut> {
-    const { data } = await apiClient.post<AppraisalContinueOut>(`${base(workspaceId)}/continue`)
+  async generatePending(workspaceId: string): Promise<AppraisalGeneratePendingOut> {
+    const { data } = await apiClient.post<AppraisalGeneratePendingOut>(`${base(workspaceId)}/generate-pending`)
     return data
   },
 

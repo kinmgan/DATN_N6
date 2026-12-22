@@ -33,26 +33,26 @@ export function HistoryPanel({ workspaceId, pageId, onClose }: HistoryPanelProps
   const events: AppraisalHistoryEvent[] = query.data ?? []
 
   return (
-    <aside className="w-80 shrink-0 border-l border-line bg-surface-elevated overflow-y-auto appraisal-noprint">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-line sticky top-0 bg-surface-elevated">
-        <h2 className="text-sm font-semibold text-heading">Lịch sử chỉnh sửa</h2>
-        <button type="button" onClick={onClose} aria-label="Đóng" className="text-muted hover:text-heading cursor-pointer">
+    <aside className="w-80 shrink-0 border-l border-slate-200/90 bg-white overflow-y-auto appraisal-noprint">
+      <div className="flex items-center justify-between px-4 h-[64px] border-b border-slate-200/80 sticky top-0 bg-white">
+        <h2 className="text-sm font-semibold text-slate-900">Lịch sử chỉnh sửa</h2>
+        <button type="button" onClick={onClose} aria-label="Đóng" className="p-1 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-800 transition-colors cursor-pointer">
           <X className="w-4 h-4" />
         </button>
       </div>
-      {query.isLoading && <Loader2 className="w-4 h-4 animate-spin mx-auto mt-6 text-accent" />}
+      {query.isLoading && <Loader2 className="w-4 h-4 animate-spin mx-auto mt-6 text-[#123A4D]" />}
       {query.isError && <p className="p-4 text-xs text-red-600">Không tải được lịch sử.</p>}
-      {query.data && events.length === 0 && <p className="p-4 text-xs text-muted">Chưa có chỉnh sửa nào.</p>}
-      <ul className="divide-y divide-line/60">
+      {query.data && events.length === 0 && <p className="p-4 text-xs text-slate-400">Chưa có chỉnh sửa nào.</p>}
+      <ul className="divide-y divide-slate-100">
         {events.map((e) => (
-          <li key={e.event_id} className="px-4 py-2.5 space-y-0.5 text-xs">
-            <p className="font-medium text-heading">
+          <li key={e.event_id} className="px-4 py-3 space-y-1 text-xs">
+            <p className="font-medium text-slate-800">
               {ACTION_TEXT[e.action] ?? e.action}
-              <span className="font-normal text-muted"> · {e.actor_type === 'USER' ? (e.user_name ?? 'Chuyên viên') : e.actor_type === 'AI' ? 'AI' : 'Hệ thống'}</span>
+              <span className="font-normal text-slate-500"> · {e.actor_type === 'USER' ? (e.user_name ?? 'Chuyên viên') : e.actor_type === 'AI' ? 'AI' : 'Hệ thống'}</span>
             </p>
-            <p className="text-muted">{formatDateTime(e.created_at)}</p>
-            {e.content && nodeText(e.content) && <p className="text-body line-clamp-3">{nodeText(e.content)}</p>}
-            {e.comment && <p className="text-body italic">“{e.comment}”</p>}
+            <p className="text-slate-400 tabular-nums">{formatDateTime(e.created_at)}</p>
+            {e.content && nodeText(e.content) && <p className="text-slate-600 line-clamp-3">{nodeText(e.content)}</p>}
+            {e.comment && <p className="text-slate-600 italic">“{e.comment}”</p>}
           </li>
         ))}
       </ul>

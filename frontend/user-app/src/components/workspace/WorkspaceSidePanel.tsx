@@ -34,14 +34,16 @@ export function WorkspaceSidePanel({
   const [mode, setMode] = useState<'search' | 'viewer'>(target ? 'viewer' : 'search')
   const [activeTab, setActiveTab] = useState<SearchTab>('documents')
   const [viewerTarget, setViewerTarget] = useState<SidePanelTarget | null>(target)
+  const [cameFromSearch, setCameFromSearch] = useState(false)
   const [sideBySide, setSideBySide] = useState(false)
 
-  // Khi parent truyền target mới (bấm trích dẫn) → chuyển sang viewer
+  // Khi parent truyền target mới (bấm trích dẫn) → mở thẳng viewer, không có lịch sử quay lại tra cứu
   const [prevTarget, setPrevTarget] = useState<SidePanelTarget | null>(target)
   if (target !== prevTarget) {
     setPrevTarget(target)
     if (target) {
       setViewerTarget(target)
+      setCameFromSearch(false)
       setMode('viewer')
     }
   }
@@ -60,6 +62,7 @@ export function WorkspaceSidePanel({
 
   const backToSearch = () => {
     setSideBySide(false)
+    setCameFromSearch(false)
     if (onBackToSearch) {
       onBackToSearch()
     } else {
@@ -69,35 +72,42 @@ export function WorkspaceSidePanel({
 
   const inViewer = mode === 'viewer' && viewerTarget !== null
   const expanded = sideBySide && inViewer && viewerTarget.kind === 'DOCUMENT_CHUNK'
+  const viewerBackHandler = cameFromSearch ? backToSearch : undefined
 
   return (
     <aside
       aria-label="Tra cứu nguồn"
-      className={`print:hidden flex h-full shrink-0 flex-col border-l border-line bg-surface-elevated ${
-        expanded ? 'w-[min(1200px,92vw)] max-w-full' : 'w-[480px] xl:w-[600px]'
+      className={`print:hidden flex shrink-0 flex-col bg-surface-elevated ${
+        expanded
+          ? 'fixed inset-0 z-40 h-screen w-screen'
+          : 'h-full w-[480px] xl:w-[600px] border-l border-line'
       }`}
     >
       {/* Search mode luôn được mount (ẩn khi ở viewer) để giữ nguyên kết quả tìm kiếm */}
       <div className={inViewer ? 'hidden' : 'flex h-full min-h-0 flex-col'}>
-        <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-          <div className="flex flex-1 rounded-md bg-surface p-0.5" role="tablist" aria-label="Chế độ tra cứu">
+        <div className="flex items-center justify-between gap-2 border-b border-line/70 px-3">
+          <div className="flex items-center gap-1" role="tablist" aria-label="Chế độ tra cứu">
             {TABS.map((t) => {
               const Icon = t.icon
+              const active = activeTab === t.value
               return (
                 <button
                   key={t.value}
                   type="button"
                   role="tab"
-                  aria-selected={activeTab === t.value}
+                  aria-selected={active}
                   onClick={() => setActiveTab(t.value)}
-                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                    activeTab === t.value
-                      ? 'bg-surface-elevated text-heading shadow-sm'
-                      : 'text-muted hover:text-body'
+                  className={`relative inline-flex items-center gap-1.5 px-2.5 py-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'text-brand'
+                      : 'text-muted hover:text-heading'
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{t.label}</span>
+                  {active && (
+                    <span className="absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-brand" />
+                  )}
                 </button>
               )
             })}
@@ -106,7 +116,7 @@ export function WorkspaceSidePanel({
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="rounded-md p-1 text-muted hover:bg-surface hover:text-heading"
+            className="rounded-md p-1 text-muted hover:bg-surface hover:text-heading cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -118,6 +128,7 @@ export function WorkspaceSidePanel({
             workspaceId={workspaceId}
             onInspectDocument={(payload) => {
               setViewerTarget({ kind: 'DOCUMENT_CHUNK', ...payload })
+              setCameFromSearch(true)
               setMode('viewer')
             }}
           />
@@ -141,7 +152,7 @@ export function WorkspaceSidePanel({
           quoteSnippet={viewerTarget.quoteSnippet ?? null}
           sideBySide={sideBySide}
           onSideBySideChange={setSideBySide}
-          onBackToSearch={backToSearch}
+          onBackToSearch={viewerBackHandler}
           onClose={onClose}
         />
       )}
@@ -150,7 +161,7 @@ export function WorkspaceSidePanel({
           key={viewerTarget.recordId}
           workspaceId={workspaceId}
           recordId={viewerTarget.recordId}
-          onBackToSearch={backToSearch}
+          onBackToSearch={viewerBackHandler}
           onClose={onClose}
         />
       )}

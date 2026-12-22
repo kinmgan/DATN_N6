@@ -2,7 +2,7 @@
 
 7 trang, 24 section (21 section chạy lượt điều tra, 3 section chỉ SYSTEM/FORMULA).
 Field COMMENTARY được service tự tạo cho mỗi section nên không liệt kê ở đây.
-Section sàng lọc (bước 2 của quy trình) nhận ra bằng field `SCREENING_FIELD_CODE`, xem `services/flow.py`.
+Ô kết luận sàng lọc `SCREENING_FIELD_CODE` quyết định khóa giai đoạn, xem `services/flow.py`.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ _DATE = AppraisalDataType.DATE
 _BOOLEAN = AppraisalDataType.BOOLEAN
 _CHOICE = AppraisalDataType.CHOICE
 
-# Kết luận sàng lọc (cổng sau bước 2): field này có mặt thì section là section sàng lọc
+# Ô kết luận sàng lọc: quyết định khóa giai đoạn sau (`services/flow.py`)
 SCREENING_FIELD_CODE = "ket_luan_sang_loc"
 SCREENING_PASS = "Đạt"
 SCREENING_NEEDS_SUPPLEMENT = "Cần bổ sung"

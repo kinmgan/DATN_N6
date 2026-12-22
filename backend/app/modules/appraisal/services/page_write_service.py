@@ -29,7 +29,7 @@ from app.modules.appraisal.models.template import (
     AppraisalSection,
     AppraisalWorkspaceTemplate,
 )
-from app.modules.appraisal.services.flow import build_plan, enqueue_sections, plan_next
+from app.modules.appraisal.services.flow import build_plan, enqueue_sections, locked_reason, plan_next
 from app.modules.appraisal.services.generation_service import is_turn_stuck, latest_generation
 from app.modules.appraisal.services.page_bootstrap import ensure_workspace_pages, list_workspace_sections
 from app.modules.appraisal.services.page_merge import (
@@ -235,6 +235,10 @@ class AppraisalPageWriteService:
             raise NotFoundError("Section không tồn tại")
         if await self._is_generating(workspace_id, section_id):
             raise ConflictError("Section đang được sinh")
+        pages, sections = await AppraisalPageReadService(self.session).flow_inputs(workspace_id)
+        reason = locked_reason(build_plan(pages, sections), section_id)
+        if reason is not None:
+            raise ConflictError(reason)
         if hint and hint.strip():
             decision = await self.intent_gate.classify(base_messages=[{"role": "user", "content": hint.strip()}])
             if decision.intent == "OUT_OF_SCOPE":
@@ -250,14 +254,14 @@ class AppraisalPageWriteService:
             )
         )
 
-    async def continue_after_screening(self, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[uuid.UUID]:
-        """Xếp hàng các section chờ sinh sau sàng lọc. Lần sinh lưu `requested_by` = người bấm (dấu vết)."""
+    async def generate_pending(self, workspace_id: uuid.UUID, user_id: uuid.UUID) -> list[uuid.UUID]:
+        """Sinh các section chưa có lần sinh nào của những giai đoạn đã mở (hồ sơ cũ, hoặc worker không kịp chuyển
+        giai đoạn). Lần sinh lưu `requested_by` = người bấm."""
         await ensure_workspace_pages(self.session, workspace_id)
         pages, sections = await AppraisalPageReadService(self.session).flow_inputs(workspace_id)
-        plan = build_plan(pages, sections)
-        if not plan.can_continue:
-            raise ConflictError("Chưa thể sinh tiếp: sàng lọc chưa xong hoặc các trang sau đã được sinh")
-        section_ids = plan_next(sections, plan.phases, plan.screening_result, force_continue=True)
+        section_ids = plan_next(build_plan(pages, sections), sections)
+        if not section_ids:
+            raise ConflictError("Không còn mục nào chờ sinh ở các giai đoạn đang mở")
         await enqueue_sections(workspace_id, section_ids, user_id=user_id, requested_by=user_id)
         return section_ids
 

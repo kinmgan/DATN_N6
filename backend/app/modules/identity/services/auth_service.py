@@ -4,6 +4,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.enums import UserRole
 from app.core.exceptions import TooManyRequestsError, UnauthorizedError
 from app.core.security import (
     DUMMY_PASSWORD_HASH,
@@ -27,7 +28,11 @@ class AuthService:
         self.users = UserRepository(session)
 
     async def login(
-        self, username: str, password: str, client_ip: str = "unknown"
+        self,
+        username: str,
+        password: str,
+        client_ip: str = "unknown",
+        expected_role: UserRole | None = None,
     ) -> tuple[str, User]:
         wait = await login_throttle.locked_seconds(username, client_ip)
         if wait:
@@ -38,7 +43,8 @@ class AuthService:
         user = await self.users.get_by_username(username)
         # verify luôn chạy để tránh lộ thông tin qua thời gian phản hồi
         ok = verify_password(password, user.password_hash if user else DUMMY_PASSWORD_HASH)
-        if not user or not ok or not user.is_active:
+        role_mismatch = expected_role is not None and user is not None and user.role != expected_role
+        if not user or not ok or not user.is_active or role_mismatch:
             await login_throttle.record_failure(username, client_ip)
             raise UnauthorizedError("Sai tên đăng nhập hoặc mật khẩu")
         await login_throttle.reset(username, client_ip)

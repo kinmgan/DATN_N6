@@ -11,11 +11,11 @@ import { Check, ChevronDown, Loader2, X } from 'lucide-react'
 type BadgeVariant = 'emerald' | 'red' | 'amber' | 'blue' | 'zinc'
 
 const badgeClasses: Record<BadgeVariant, string> = {
-  emerald: 'bg-[#e7f7ef] text-[#047857]',
-  red: 'bg-[#ffe8eb] text-[#be123c]',
-  amber: 'bg-[#fef3c7] text-[#b45309]',
-  blue: 'bg-[#e0f2fe] text-[#0369a1]',
-  zinc: 'bg-[#eef2f5] text-[#475569]',
+  emerald: 'bg-[#ecfdf5] text-[#047857] border-[#bbf7d0]',
+  red: 'bg-[#fff1f2] text-[#be123c] border-[#fecdd3]',
+  amber: 'bg-[#fffbeb] text-[#b45309] border-[#fde68a]',
+  blue: 'bg-[#f0f9ff] text-[#0369a1] border-[#bae6fd]',
+  zinc: 'bg-[#f4f6f8] text-[#475569] border-[#dce3e8]',
 }
 
 const badgeDotClasses: Partial<Record<BadgeVariant, string>> = {
@@ -38,7 +38,7 @@ export function Badge({
   const showDot = dot ?? Boolean(dotClass)
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${badgeClasses[variant]}`}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border whitespace-nowrap text-xs font-medium ${badgeClasses[variant]}`}
     >
       {showDot && dotClass && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />}
       {children}
@@ -82,7 +82,7 @@ export function Button({
       title={title}
       disabled={disabled || loading}
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${btnClasses[variant]} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${btnClasses[variant]} ${className}`}
     >
       {loading && <Loader2 className="w-4 h-4 animate-spin" />}
       {children}

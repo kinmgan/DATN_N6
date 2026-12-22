@@ -7,7 +7,7 @@ import { externalQueryService } from '@/services/external-query.service'
 export interface ExternalRecordViewerProps {
   workspaceId: string
   recordId: string
-  onBackToSearch: () => void
+  onBackToSearch?: () => void
   onClose: () => void
 }
 
@@ -466,13 +466,15 @@ export function ExternalRecordViewer({
   return (
     <div className="@container flex h-full min-h-0 flex-col bg-surface-elevated">
       <div className="flex items-center gap-2 border-b border-silver-light px-4 py-2.5">
-        <button
-          type="button"
-          onClick={onBackToSearch}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-body transition-colors hover:bg-surface"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Tra cứu nguồn
-        </button>
+        {onBackToSearch && (
+          <button
+            type="button"
+            onClick={onBackToSearch}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-body transition-colors hover:bg-surface cursor-pointer"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Tra cứu nguồn
+          </button>
+        )}
         <p className="flex-1 truncate text-sm font-semibold text-heading">
           {record ? `${record.system_name} (${record.system_code})` : 'Bản ghi hệ thống ngoài'}
         </p>
@@ -480,7 +482,7 @@ export function ExternalRecordViewer({
           type="button"
           onClick={onClose}
           aria-label="Đóng"
-          className="rounded-lg p-1 text-muted transition-colors hover:bg-surface hover:text-heading"
+          className="rounded-lg p-1 text-muted transition-colors hover:bg-surface hover:text-heading cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>

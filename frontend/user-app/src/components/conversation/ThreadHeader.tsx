@@ -17,6 +17,8 @@ export interface ThreadHeaderProps {
   thread: ThreadDetailOut | null
   isLoading?: boolean
   onRenameThread?: (newTitle: string) => Promise<void> | void
+  onBack?: () => void
+  backLabel?: string
   isSidePanelOpen?: boolean
   onToggleSidePanel?: () => void
 }
@@ -38,6 +40,8 @@ export function ThreadHeader({
   thread,
   isLoading = false,
   onRenameThread,
+  onBack,
+  backLabel,
   isSidePanelOpen = false,
   onToggleSidePanel,
 }: ThreadHeaderProps) {
@@ -107,19 +111,24 @@ export function ThreadHeader({
 
   return (
     <header
-      className={`shrink-0 h-16 theme-sage bg-sage/45 flex items-center justify-between gap-4 transition-all ${
+      className={`shrink-0 h-16 bg-slate-50/80 border-b border-slate-200/60 flex items-center justify-between gap-4 transition-all ${
         isSidebarOpen ? 'px-4 sm:px-6' : 'pl-14 pr-4 sm:pl-16 sm:pr-6'
       }`}
     >
       <div className="min-w-0 flex-1 flex items-center gap-3">
         <button
           type="button"
-          onClick={() => navigate(`/workspaces/${workspaceId}`)}
-          title="Quay lại Không gian thẩm định"
-          aria-label="Quay lại Không gian thẩm định"
-          className="p-2 rounded-xl border border-transparent text-muted hover:text-heading hover:bg-surface hover:border-line/70 transition-colors cursor-pointer shrink-0"
+          onClick={() => (onBack ? onBack() : navigate(`/workspaces/${workspaceId}`))}
+          title={backLabel ?? 'Quay lại Không gian thẩm định'}
+          aria-label={backLabel ?? 'Quay lại Không gian thẩm định'}
+          className={
+            backLabel
+              ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer shrink-0'
+              : 'p-2 rounded-xl border border-transparent text-muted hover:text-heading hover:bg-slate-200/60 transition-colors cursor-pointer shrink-0'
+          }
         >
           <ArrowLeft className="w-4 h-4" />
+          {backLabel && <span className="hidden sm:inline">{backLabel}</span>}
         </button>
 
         <div className="min-w-0 flex-1">
@@ -158,7 +167,7 @@ export function ThreadHeader({
                   disabled={isSavingTitle}
                   title="Hủy (Esc)"
                   aria-label="Hủy đổi tên"
-                  className="p-1.5 rounded-lg border border-line bg-surface text-muted hover:text-heading hover:bg-platinum/70 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+                  className="p-1.5 rounded-lg border border-slate-200 bg-white text-muted hover:text-heading hover:bg-slate-100 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -186,7 +195,7 @@ export function ThreadHeader({
                     onClick={startEditing}
                     title="Đổi tên cuộc trò chuyện"
                     aria-label="Đổi tên cuộc trò chuyện"
-                    className="p-1 rounded-md text-muted hover:text-heading hover:bg-platinum/70 opacity-75 group-hover:opacity-100 transition-all cursor-pointer shrink-0"
+                    className="p-1 rounded-md text-muted hover:text-heading hover:bg-slate-200/60 opacity-75 group-hover:opacity-100 transition-all cursor-pointer shrink-0"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
@@ -212,7 +221,7 @@ export function ThreadHeader({
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
               isSidePanelOpen
                 ? 'bg-brand text-brand-foreground border-brand shadow-2xs'
-                : 'bg-surface-elevated text-heading border-line hover:bg-surface hover:border-silver shadow-2xs'
+                : 'bg-white text-heading border-slate-200/80 hover:bg-slate-100/80 hover:border-slate-300 shadow-2xs'
             }`}
           >
             <Search className="w-3.5 h-3.5 shrink-0" />

@@ -1,4 +1,5 @@
-"""Luồng thẩm định trên CSDL thật: sinh theo pha, cổng sàng lọc CIC, API /flow và /continue, lệnh apply-screening."""
+"""Luồng thẩm định trên CSDL thật: 4 giai đoạn có khóa, kết luận CIC, API /flow và /generate-pending,
+vô hiệu hóa ô kết luận để mở khóa, lệnh apply-screening."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from sqlalchemy import select
 
 from app.core.enums import WorkspaceStatus
 from app.modules.appraisal.defaults import SCREENING_FIELD_CODE
-from app.modules.appraisal.models.template import AppraisalField
+from app.modules.appraisal.models.template import AppraisalField, AppraisalPage, AppraisalSection
 from app.modules.appraisal.services import flow, page_bootstrap
 from app.modules.appraisal.services.template_service import AppraisalTemplateService
 from app.modules.external_query.dtos.external_query import (
@@ -30,11 +31,26 @@ pytestmark = pytest.mark.integration
 BASE = "/api/v1/workspaces"
 
 
-async def _seed_with_cic_gate(session, monkeypatch, risk_group: str) -> Env:
-    """Hồ sơ của `_seed`, thêm nhóm nợ CIC vào section "system" để nó thành section sàng lọc."""
+async def _seed_with_cic_stage(session, monkeypatch, risk_group: str) -> Env:
+    """Hồ sơ của `_seed` (trang "Tài chính" = thẩm định chi tiết), thêm trang "Quan hệ tín dụng" (sàng lọc sơ bộ)
+    có section "cic" mang nhóm nợ CIC."""
     env = await _seed(session, monkeypatch)
-    session.add(_field(env.sections["system"], "nhom_no", "SYSTEM", "TEXT", 2, source_key="cic.risk_group"))
+    finance = await session.get(
+        AppraisalPage, (await session.get(AppraisalSection, env.sections["period"])).page_id
+    )
+    page = AppraisalPage(template_id=finance.template_id, title="Quan hệ tín dụng", position=0)
+    finance.position = 1
+    session.add(page)
+    await session.flush()
+    section = AppraisalSection(page_id=page.page_id, title="Tổng hợp CIC", layout="SINGLE", position=0)
+    session.add(section)
+    await session.flush()
+    cic_field = _field(section.section_id, "nhom_no", "SYSTEM", "TEXT", 0, source_key="cic.risk_group")
+    session.add(cic_field)
     await session.commit()
+    env.sections["cic"] = section.section_id
+    env.fields["nhom_no"] = cic_field.field_id
+    env.cic_page_id = page.page_id  # type: ignore[attr-defined]
 
     async def _snapshots(self, workspace_id):
         return WorkspaceLatestExternalQueriesOut(
@@ -66,57 +82,84 @@ def _queued(mock: AsyncMock) -> list[uuid.UUID]:
     return [call.args[0].section_id for call in mock.await_args_list]
 
 
-async def test_on_ready_enqueues_screening_first_then_advances(session, monkeypatch, enqueue):
-    env = await _seed_with_cic_gate(session, monkeypatch, "1")
+DETAIL_KEYS = ("period", "list", "system")
 
+
+async def test_on_ready_enqueues_open_stages_then_unlocks_detail(session, monkeypatch, enqueue):
+    env = await _seed_with_cic_stage(session, monkeypatch, "Nhóm 1")
+
+    # Không có trang tiếp nhận: giai đoạn 1 đạt, giai đoạn 2 mở; giai đoạn 3 còn khóa
     assert await page_bootstrap.enqueue_appraisal_on_ready(env.ws_id) is True
-    assert _queued(enqueue) == [env.sections["system"]]
+    assert _queued(enqueue) == [env.sections["cic"]]
 
     enqueue.reset_mock()
-    assert await _generate(env, "system", FakeLLMGateway([])) == "done"
-    assert await flow.advance_phases(env.ws_id) == [env.sections["period"], env.sections["list"]]
-    assert _queued(enqueue) == [env.sections["period"], env.sections["list"]]
+    assert await _generate(env, "cic", FakeLLMGateway([])) == "done"
+    assert await flow.advance_stages(env.ws_id) == [env.sections[k] for k in DETAIL_KEYS]
     assert all(call.args[0].job_key == "auto" for call in enqueue.await_args_list)
 
 
-async def test_flow_api_fail_blocks_and_continue_unblocks(client, session, monkeypatch, enqueue):  # noqa: F811
-    env = await _seed_with_cic_gate(session, monkeypatch, "4")
+async def test_fail_locks_detail_until_verdict_field_is_disabled(client, session, monkeypatch, enqueue):  # noqa: F811
+    env = await _seed_with_cic_stage(session, monkeypatch, "4")
     h = await _headers(client, session, env.analyst_id)
-    assert await _generate(env, "system", FakeLLMGateway([])) == "done"
-
-    assert await flow.advance_phases(env.ws_id) == []
-    enqueue.assert_not_awaited()
+    assert await _generate(env, "cic", FakeLLMGateway([])) == "done"
+    assert await flow.advance_stages(env.ws_id) == []
 
     r = await client.get(f"{BASE}/{env.ws_id}/appraisal/flow", headers=h)
     assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["screening"]["result"] == "FAIL"
-    assert body["screening"]["blocked"] is True and body["screening"]["can_continue"] is True
-    assert [i["result"] for i in body["screening"]["items"]] == ["FAIL"]
-    assert [s["step"] for s in body["steps"]] == [1, 2, 3, 4, 5, 6]
-    # Trang "Tài chính" của hồ sơ mẫu nằm ở bước 3 và chứa cả section sàng lọc lẫn section bị chặn
-    assert body["steps"][2]["status"] == "PARTIAL"
+    stages = r.json()["stages"]
+    assert [(s["stage"], s["status"], s["locked"]) for s in stages] == [
+        (1, "PASS", False),
+        (2, "FAIL", False),
+        (3, "PENDING", True),
+        (4, "PASS", True),
+    ]
+    assert [(i["result"], i["overridden"]) for i in stages[1]["items"]] == [("FAIL", False)]
+    assert stages[2]["total"] == 3 and stages[2]["done"] == 0
 
-    r = await client.post(f"{BASE}/{env.ws_id}/appraisal/continue", headers=h)
+    # Giai đoạn khóa: không sinh tay được, cũng không có gì để "sinh mục còn thiếu"
+    r = await client.post(
+        f"{BASE}/{env.ws_id}/appraisal/sections/{env.sections['period']}/generate", headers=h
+    )
+    assert r.status_code == 409, r.text
+    assert (await client.post(f"{BASE}/{env.ws_id}/appraisal/generate-pending", headers=h)).status_code == 409
+
+    # Chuyên viên vô hiệu hóa ô nhóm nợ (AI/CIC sai) -> ô không được tính -> giai đoạn 2 đạt, giai đoạn 3 mở
+    page = (await client.get(f"{BASE}/{env.ws_id}/appraisal/pages/{env.cic_page_id}", headers=h)).json()
+    gen_id = page["sections"][str(env.sections["cic"])]["generation"]["generation_id"]
+    body = {"reasons": ["OTHER"], "comment": "Đã tất toán nợ, CIC chưa cập nhật", "generation_id": gen_id}
+    r = await client.post(
+        f"{BASE}/{env.ws_id}/appraisal/fields/{env.fields['nhom_no']}/disable", json=body, headers=h
+    )
+    assert r.status_code == 200, r.text
+
+    stages = (await client.get(f"{BASE}/{env.ws_id}/appraisal/flow", headers=h)).json()["stages"]
+    assert (stages[1]["status"], stages[2]["locked"]) == ("PASS", False)
+    assert stages[1]["items"][0]["overridden"] is True
+
+    r = await client.post(f"{BASE}/{env.ws_id}/appraisal/generate-pending", headers=h)
     assert r.status_code == 202, r.text
-    assert set(r.json()["accepted"]) == {str(env.sections["period"]), str(env.sections["list"])}
+    assert [uuid.UUID(x) for x in r.json()["accepted"]] == [env.sections[k] for k in DETAIL_KEYS]
     assert all(call.args[0].requested_by == env.analyst_id for call in enqueue.await_args_list)
 
 
-async def test_continue_conflict_before_screening_and_closed_workspace(client, session, monkeypatch, enqueue):  # noqa: F811
-    env = await _seed_with_cic_gate(session, monkeypatch, "4")
+async def test_missing_cic_needs_supplement_and_locks(client, session, monkeypatch, enqueue):  # noqa: F811
+    env = await _seed_with_cic_stage(session, monkeypatch, "")
     h = await _headers(client, session, env.analyst_id)
+    assert await _generate(env, "cic", FakeLLMGateway([])) == "done"
+    assert await flow.advance_stages(env.ws_id) == []
+    stages = (await client.get(f"{BASE}/{env.ws_id}/appraisal/flow", headers=h)).json()["stages"]
+    assert (stages[1]["status"], stages[2]["locked"]) == ("NEEDS_SUPPLEMENT", True)
 
-    r = await client.post(f"{BASE}/{env.ws_id}/appraisal/continue", headers=h)
-    assert r.status_code == 409, r.text
 
+async def test_generate_pending_closed_workspace(client, session, monkeypatch, enqueue):  # noqa: F811
+    env = await _seed_with_cic_stage(session, monkeypatch, "1")
+    h = await _headers(client, session, env.analyst_id)
     ws = await session.get(Workspace, env.ws_id)
     ws.status = WorkspaceStatus.CLOSED
     await session.commit()
-    r = await client.post(f"{BASE}/{env.ws_id}/appraisal/continue", headers=h)
+    r = await client.post(f"{BASE}/{env.ws_id}/appraisal/generate-pending", headers=h)
     assert r.status_code in (403, 404, 409), r.text
-    r = await client.get(f"{BASE}/{env.ws_id}/appraisal/flow", headers=h)
-    assert r.status_code == 200, r.text
+    assert (await client.get(f"{BASE}/{env.ws_id}/appraisal/flow", headers=h)).status_code == 200
     enqueue.assert_not_awaited()
 
 

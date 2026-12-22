@@ -3,48 +3,74 @@ import type {
   AppraisalDoc,
   AppraisalFieldView,
   AppraisalPageDetail,
-  AppraisalScreeningItem,
   AppraisalSectionView,
+  AppraisalStage,
+  AppraisalVerdictItem,
   EnrichedCitationOut,
   FeedbackReason,
 } from '@shared/index'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, ClipboardList, History, Loader2, MessageSquare, Printer, RefreshCw } from 'lucide-react'
+import { AlertCircle, ArrowLeft, History, Loader2, MessageSquare, PanelLeftOpen, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { AppraisalEditor, type AppraisalInsertRequest } from '@/components/appraisal/AppraisalEditor'
+import {
+  AppraisalPrintDocument,
+  type AppraisalPrintData,
+  type AppraisalPrintGroup,
+} from '@/components/appraisal/AppraisalPrintDocument'
 import { AskWidget, type AskWidgetContext } from '@/components/appraisal/AskWidget'
+import type { AppraisalRestoreState, ThreadNavigationState } from '@/components/appraisal/askWidgetUtils'
 import { DisableFieldModal } from '@/components/appraisal/DisableFieldModal'
-import { FlowStepper } from '@/components/appraisal/FlowStepper'
 import { HistoryPanel } from '@/components/appraisal/HistoryPanel'
 import { RegenerateModal } from '@/components/appraisal/RegenerateModal'
-import { ScreeningBanner } from '@/components/appraisal/ScreeningBanner'
 import { SelectionAskButton } from '@/components/appraisal/SelectionAskButton'
+import { StagePanel } from '@/components/appraisal/StagePanel'
+import { StageRail } from '@/components/appraisal/StageRail'
 import { AppraisalContext, type AppraisalContextValue } from '@/components/appraisal/appraisalContext'
-import { SCREENING_STYLE } from '@/components/appraisal/appraisalUtils'
 import { citationToSidePanelTarget } from '@/components/investigation/citationUtils'
 import { type SidePanelTarget, WorkspaceSidePanel } from '@/components/workspace/WorkspaceSidePanel'
 import { useAppraisalPage } from '@/hooks/useAppraisalPage'
 import { useTextSelection } from '@/hooks/useTextSelection'
 import { getErrorMessage } from '@/lib/api-client'
-import { appraisalDraftKey } from '@/lib/appraisalDraft'
+import { appraisalDraftKey, readAppraisalDraft } from '@/lib/appraisalDraft'
 import { appraisalService } from '@/services/appraisal.service'
 import { workspaceService } from '@/services/workspace.service'
 import { useAuthStore } from '@/stores/auth.store'
+import { useConversationStore } from '@/stores/conversation.store'
+import { useWorkspaceStore } from '@/stores/workspace.store'
 
 export default function WorkspaceAppraisalPage() {
   const { workspaceId, pageId } = useParams<{ workspaceId: string; pageId?: string }>()
+  const setSidebarOpen = useWorkspaceStore((state) => state.setSidebarOpen)
+
+  // Ở trang báo cáo thẩm định, tự động thu gọn sidebar ngoài để nhường không gian cho thanh tiến trình & tờ trình
+  useEffect(() => {
+    setSidebarOpen(false)
+  }, [setSidebarOpen])
+
   if (!workspaceId) return null
   return <AppraisalContent workspaceId={workspaceId} pageId={pageId} />
 }
 
 function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId?: string }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const queryClient = useQueryClient()
-  const userId = useAuthStore((state) => state.user?.user_id)
+  const authUser = useAuthStore((state) => state.user)
+  const userId = authUser?.user_id
+  const isSidebarOpen = useWorkspaceStore((state) => state.isSidebarOpen)
+  const setSidebarOpen = useWorkspaceStore((state) => state.setSidebarOpen)
   const contentRef = useRef<HTMLDivElement | null>(null)
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const { selection, clear: clearSelection } = useTextSelection(contentRef)
-  const [askContext, setAskContext] = useState<(AskWidgetContext & { id: number }) | null>(null)
+  const [askSession, setAskSession] = useState<{
+    id: number
+    context: AskWidgetContext
+    threadId: string | null
+  } | null>(null)
+  const [isAskOpen, setIsAskOpen] = useState(false)
+  const [pendingRestoreScrollTop, setPendingRestoreScrollTop] = useState<number | null>(null)
   const [insertRequest, setInsertRequest] = useState<AppraisalInsertRequest | null>(null)
   const [sidePanelTarget, setSidePanelTarget] = useState<SidePanelTarget | null>(null)
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false)
@@ -54,6 +80,12 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const [disabling, setDisabling] = useState<{ section: AppraisalSectionView; field: AppraisalFieldView } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [modalError, setModalError] = useState<string | null>(null)
+  const [isPreparingPrint, setIsPreparingPrint] = useState(false)
+  const [printData, setPrintData] = useState<AppraisalPrintData | null>(null)
+
+  const isAskStreaming = useConversationStore((s) =>
+    askSession?.threadId ? Boolean(s.streamsByThread[askSession.threadId]?.isSendingTurn) : false,
+  )
 
   const workspaceQuery = useQuery({
     queryKey: ['workspace', workspaceId],
@@ -73,10 +105,15 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
 
   const pages = pagesQuery.data
   const activePageId = pageId ?? pages?.[0]?.page_id
-  const page = useAppraisalPage(workspaceId, activePageId)
+  const stages = flowQuery.data?.stages
+  const activeStage: AppraisalStage | undefined =
+    stages?.find((s) => activePageId !== undefined && s.page_ids.includes(activePageId)) ?? stages?.[0]
+  const stageLocked = activeStage?.locked ?? false
+  // Giai đoạn đang khóa: không tải nội dung trang
+  const page = useAppraisalPage(workspaceId, stageLocked ? undefined : activePageId)
   const { markPending, invalidate, isBusy } = page
 
-  // Mở một section từ banner sàng lọc: chuyển trang rồi cuộn tới khối khi trang đã tải
+  // Mở một section từ kết luận giai đoạn: chuyển trang rồi cuộn tới khối khi trang đã tải
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
   useEffect(() => {
     if (!scrollTarget || !page.data || !page.data.sections[scrollTarget]) return
@@ -87,25 +124,74 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
     }
   }, [scrollTarget, page.data])
 
+  // Khôi phục vị trí cuộn & phiên AskWidget khi quay lại từ màn hình hội thoại đầy đủ
+  useEffect(() => {
+    const state = location.state as AppraisalRestoreState | null
+    const restore = state?.restoreAppraisal
+    if (!restore) return
+    if (restore.askSession) {
+      const restored = restore.askSession
+      setAskSession((prev) => ({
+        id: (prev?.id ?? 0) + 1,
+        context: restored.context,
+        threadId: restored.threadId,
+      }))
+      setIsAskOpen(false)
+    }
+    if (typeof restore.scrollTop === 'number' && restore.scrollTop > 0) {
+      setPendingRestoreScrollTop(restore.scrollTop)
+    } else if (restore.sectionId) {
+      setScrollTarget(restore.sectionId)
+    }
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
+  }, [location.pathname, location.search, location.state, navigate])
+
+  useEffect(() => {
+    if (pendingRestoreScrollTop === null || !page.data) return
+    const targetTop = pendingRestoreScrollTop
+    let raf2 = 0
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = targetTop
+        }
+        setPendingRestoreScrollTop(null)
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(raf1)
+      window.cancelAnimationFrame(raf2)
+    }
+  }, [pendingRestoreScrollTop, page.data])
+
   const openPage = useCallback(
     (targetPageId: string) => navigate(`/workspaces/${encodeURIComponent(workspaceId)}/appraisal/${targetPageId}`),
     [navigate, workspaceId],
   )
 
-  const openScreeningSection = useCallback(
-    (item: AppraisalScreeningItem) => {
+  const openStage = useCallback(
+    (stage: AppraisalStage) => {
+      if (stage.locked || stage.page_ids.length === 0) return
+      if (activePageId && stage.page_ids.includes(activePageId)) return
+      openPage(stage.page_ids[0])
+    },
+    [activePageId, openPage],
+  )
+
+  const openVerdictSection = useCallback(
+    (item: AppraisalVerdictItem) => {
       setScrollTarget(item.section_id)
       if (item.page_id !== activePageId) openPage(item.page_id)
     },
     [activePageId, openPage],
   )
 
-  const continueAfterScreening = useCallback(async () => {
+  const generatePending = useCallback(async () => {
     setActionError(null)
     try {
-      await appraisalService.continueAfterScreening(workspaceId)
+      await appraisalService.generatePending(workspaceId)
     } catch (error) {
-      setActionError(getErrorMessage(error, 'Không thể sinh tiếp các trang.'))
+      setActionError(getErrorMessage(error, 'Không thể sinh các mục còn thiếu.'))
     } finally {
       void queryClient.invalidateQueries({ queryKey: ['appraisal-flow', workspaceId] })
       void queryClient.invalidateQueries({ queryKey: ['appraisal-pages', workspaceId] })
@@ -144,10 +230,57 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
 
   const handleAsk = useCallback(
     (sel: { text: string; source: string; sectionId?: string }) => {
-      setAskContext((prev) => ({ text: sel.text, source: sel.source, sectionId: sel.sectionId, id: (prev?.id ?? 0) + 1 }))
+      setAskSession((prev) => ({
+        id: (prev?.id ?? 0) + 1,
+        context: { text: sel.text, source: sel.source, sectionId: sel.sectionId },
+        threadId: null,
+      }))
+      setIsAskOpen(true)
       clearSelection()
     },
     [clearSelection],
+  )
+
+  const activePageTitle = useMemo(
+    () => pages?.find((p) => p.page_id === activePageId)?.title ?? 'Trang thẩm định',
+    [pages, activePageId],
+  )
+
+  const handleOpenAskFab = useCallback(() => {
+    if (askSession) {
+      setIsAskOpen(true)
+      return
+    }
+    setAskSession({
+      id: Date.now(),
+      context: { text: '', source: activePageTitle },
+      threadId: null,
+    })
+    setIsAskOpen(true)
+  }, [askSession, activePageTitle])
+
+  const handleOpenFullThread = useCallback(
+    (targetThreadId: string, target: SidePanelTarget | null) => {
+      const returnPathname = activePageId
+        ? `/workspaces/${encodeURIComponent(workspaceId)}/appraisal/${encodeURIComponent(activePageId)}`
+        : `/workspaces/${encodeURIComponent(workspaceId)}/appraisal`
+      const navState: ThreadNavigationState = {
+        initialSidePanelTarget: target,
+        returnTo: {
+          pathname: returnPathname,
+          sectionId: askSession?.context.sectionId,
+          scrollTop: scrollContainerRef.current?.scrollTop ?? 0,
+          askSession: askSession
+            ? { context: askSession.context, threadId: targetThreadId }
+            : undefined,
+        },
+      }
+      navigate(
+        `/workspaces/${encodeURIComponent(workspaceId)}/threads/${encodeURIComponent(targetThreadId)}`,
+        { state: navState },
+      )
+    },
+    [activePageId, askSession, navigate, workspaceId],
   )
 
   const submitRegenerate = async (hint: string | undefined) => {
@@ -175,6 +308,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
       await appraisalService.disableField(workspaceId, disabling.field.field_id, generationId, reasons, comment)
       setDisabling(null)
       await invalidate()
+      void queryClient.invalidateQueries({ queryKey: ['appraisal-flow', workspaceId] })
     } catch (error) {
       setModalError(getErrorMessage(error, 'Không thể vô hiệu hóa field.'))
       void invalidate()
@@ -188,11 +322,12 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
       try {
         await appraisalService.enableField(workspaceId, field.field_id)
         await invalidate()
+        void queryClient.invalidateQueries({ queryKey: ['appraisal-flow', workspaceId] })
       } catch (error) {
         setActionError(getErrorMessage(error, 'Không thể bật lại field.'))
       }
     },
-    [workspaceId, invalidate],
+    [workspaceId, invalidate, queryClient],
   )
 
   const refreshPage = async () => {
@@ -207,6 +342,93 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
       setActionError(getErrorMessage(error, 'Không thể cập nhật trang.'))
     }
   }
+
+  useEffect(() => {
+    if (!printData) return
+    const handleAfterPrint = () => setPrintData(null)
+    window.addEventListener('afterprint', handleAfterPrint)
+    let raf2 = 0
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        window.print()
+      })
+    })
+    return () => {
+      window.removeEventListener('afterprint', handleAfterPrint)
+      window.cancelAnimationFrame(raf1)
+      window.cancelAnimationFrame(raf2)
+    }
+  }, [printData])
+
+  const handlePrintAll = useCallback(async () => {
+    if (isPreparingPrint) return
+    setActionError(null)
+    setIsPreparingPrint(true)
+    try {
+      const unlockedStages = (stages ?? []).filter((s) => !s.locked)
+      const orderedPageIds: string[] = []
+      if (unlockedStages.length > 0) {
+        for (const st of unlockedStages) {
+          for (const pid of st.page_ids) {
+            if (!orderedPageIds.includes(pid)) orderedPageIds.push(pid)
+          }
+        }
+      } else if (pages && pages.length > 0) {
+        for (const p of pages) orderedPageIds.push(p.page_id)
+      }
+
+      if (orderedPageIds.length === 0) {
+        setActionError('Chưa có trang thẩm định nào để in.')
+        return
+      }
+
+      const details = await Promise.all(
+        orderedPageIds.map((pid) =>
+          queryClient.fetchQuery({
+            queryKey: ['appraisal-page', workspaceId, pid],
+            queryFn: () => appraisalService.getPage(workspaceId, pid),
+            staleTime: 0,
+          }),
+        ),
+      )
+
+      const detailMap = new Map<string, AppraisalPageDetail>()
+      for (const detail of details) {
+        if (!detail.read_only && userId) {
+          const draft = readAppraisalDraft(appraisalDraftKey(userId, workspaceId, detail.page_id))
+          if (draft?.doc) {
+            detailMap.set(detail.page_id, { ...detail, doc: draft.doc })
+            continue
+          }
+        }
+        detailMap.set(detail.page_id, detail)
+      }
+
+      const groups: AppraisalPrintGroup[] =
+        unlockedStages.length > 0
+          ? unlockedStages
+              .map((st) => ({
+                stage: st,
+                pages: st.page_ids
+                  .map((pid) => detailMap.get(pid))
+                  .filter((p): p is AppraisalPageDetail => Boolean(p)),
+              }))
+              .filter((g) => g.pages.length > 0)
+          : [{ stage: null, pages: details }]
+
+      setPrintData({
+        workspaceTitle: workspaceQuery.data?.title ?? 'Hồ sơ thẩm định',
+        printedAt: new Date().toISOString(),
+        printedBy: authUser?.username ?? '',
+        stages: stages ?? [],
+        groups,
+      })
+    } catch (error) {
+      setActionError(getErrorMessage(error, 'Không thể tải đầy đủ các trang để in.'))
+    } finally {
+      setIsPreparingPrint(false)
+    }
+  }, [authUser, isPreparingPrint, pages, queryClient, stages, userId, workspaceId, workspaceQuery.data?.title])
 
   const readOnly = page.data?.read_only ?? true
   const ctxValue: AppraisalContextValue | null = useMemo(
@@ -237,7 +459,9 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   }
 
   let body: React.ReactNode
-  if (pagesQuery.isLoading || page.isLoading) {
+  if (stageLocked) {
+    body = null // StagePanel đã nêu lý do khóa
+  } else if (pagesQuery.isLoading || page.isLoading) {
     body = (
       <div className="py-20 flex flex-col items-center gap-3 text-sm text-muted">
         <Loader2 className="w-5 h-5 animate-spin text-accent" />
@@ -284,7 +508,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
 
   const insertToReport = (sectionId: string, paragraphs: string[]): boolean => {
     if (readOnly || !page.data?.sections[sectionId]) {
-      setActionError(readOnly ? 'Hồ sơ đã đóng, không thể chèn vào tờ trình.' : 'Mục này nằm ở trang khác. Mở lại trang chứa mục rồi chèn.')
+      setActionError(readOnly ? 'Hồ sơ đã đóng, không thể chèn vào nội dung.' : 'Mục này nằm ở trang khác. Mở lại trang chứa mục rồi chèn.')
       return false
     }
     setActionError(null)
@@ -292,89 +516,154 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
     return true
   }
 
+  // Tab: chỉ các trang của giai đoạn đang mở (chưa có luồng thì hiện mọi trang)
+  const stageTabs = pages ? (activeStage ? pages.filter((p) => activeStage.page_ids.includes(p.page_id)) : pages) : []
+
   const anyBusy = page.data ? Object.keys(page.data.sections).some((id) => isBusy(id)) : false
+  const hasStages = Boolean(stages && stages.length > 0 && activeStage)
 
   return (
-    <div className="h-full flex overflow-hidden bg-surface-elevated appraisal-print-root print:block">
-      <div className="flex-1 min-w-0 overflow-y-auto px-4 sm:px-8 py-6 appraisal-print-root">
-        <div className="max-w-5xl mx-auto space-y-5">
-          <header className="flex flex-wrap items-end justify-between gap-3 appraisal-noprint">
-            <div className="min-w-0 space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-accent/50 bg-champagne-light px-2.5 py-0.5 text-xs font-semibold text-heading">
-                <ClipboardList className="w-3.5 h-3.5 text-brand shrink-0" />
-                <span>Báo cáo thẩm định tín dụng</span>
-              </div>
-              <h1 className="text-2xl font-semibold tracking-tight text-heading truncate">
+    <>
+    <div
+      className={`relative h-full flex overflow-hidden bg-[#F7F8FA] appraisal-print-root print:bg-white ${
+        printData ? 'print:hidden' : 'print:block'
+      }`}
+    >
+      {hasStages && stages && activeStage && (
+        <StageRail
+          workspaceId={workspaceId}
+          stages={stages}
+          activeStage={activeStage.stage}
+          isSidebarOpen={isSidebarOpen}
+          onOpenSidebar={() => setSidebarOpen(true)}
+          onOpenStage={openStage}
+          onPrint={() => void handlePrintAll()}
+          isPrinting={isPreparingPrint}
+        />
+      )}
+
+      <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden appraisal-print-root print:block print:h-auto">
+        {/* Header cố định phía trên vùng tài liệu */}
+        <header className="shrink-0 bg-white border-b border-slate-200/90 px-5 sm:px-8 appraisal-noprint">
+          <div className="h-[64px] max-w-5xl mx-auto flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              {(!hasStages || !isSidebarOpen) && (
+                <div className={`flex items-center gap-1.5 shrink-0 ${hasStages ? 'md:hidden' : ''}`}>
+                  {!isSidebarOpen && (
+                    <button
+                      type="button"
+                      onClick={() => setSidebarOpen(true)}
+                      title="Mở danh sách hồ sơ"
+                      aria-label="Mở danh sách hồ sơ"
+                      className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      <PanelLeftOpen className="w-4 h-4" />
+                    </button>
+                  )}
+                  <Link
+                    to={`/workspaces/${encodeURIComponent(workspaceId)}`}
+                    onClick={() => {
+                      if (window.innerWidth >= 768) setSidebarOpen(true)
+                    }}
+                    title="Quay lại hồ sơ"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </Link>
+                </div>
+              )}
+
+              <h1 className="text-lg sm:text-[19px] font-semibold tracking-tight text-slate-900 truncate">
                 {workspaceQuery.data?.title ?? 'Hồ sơ thẩm định'}
               </h1>
+              {readOnly && page.data && (
+                <span className="shrink-0 text-[11px] font-medium rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-slate-600">
+                  Chỉ đọc
+                </span>
+              )}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {readOnly && page.data && <span className="text-xs rounded-full border border-line bg-surface px-2 py-0.5 text-muted">Hồ sơ đã đóng · chỉ đọc</span>}
-              <Link
-                to={`/workspaces/${encodeURIComponent(workspaceId)}`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-heading hover:bg-platinum/60 transition-colors"
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setHistoryOpen((o) => !o)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  historyOpen
+                    ? 'border-[#123A4D]/30 bg-[#F0F6F9] text-[#123A4D]'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950'
+                }`}
               >
-                <MessageSquare className="w-3.5 h-3.5 text-brand" />
-                <span>Hỏi đáp & Tra cứu</span>
-              </Link>
-              <button type="button" onClick={() => setHistoryOpen((o) => !o)} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-elevated px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface cursor-pointer">
-                <History className="w-3.5 h-3.5" /> Lịch sử
+                <History className="w-3.5 h-3.5" />
+                <span>Lịch sử</span>
               </button>
-              <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-elevated px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface cursor-pointer">
-                <Printer className="w-3.5 h-3.5" /> In
-              </button>
-              {!readOnly && page.data && (
-                <button type="button" onClick={refreshPage} disabled={anyBusy} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-elevated px-3 py-1.5 text-xs font-medium text-heading hover:bg-surface disabled:opacity-50 cursor-pointer">
-                  <RefreshCw className={`w-3.5 h-3.5 ${anyBusy ? 'animate-spin' : ''}`} /> Cập nhật trang
+              {!readOnly && page.data && !stageLocked && (
+                <button
+                  type="button"
+                  onClick={refreshPage}
+                  disabled={anyBusy}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950 disabled:opacity-50 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${anyBusy ? 'animate-spin' : ''}`} />
+                  <span>Cập nhật trang</span>
                 </button>
               )}
             </div>
-          </header>
+          </div>
 
-          {flowQuery.data && pages && pages.length > 0 && (
-            <div className="space-y-2">
-              <FlowStepper
-                steps={flowQuery.data.steps}
-                activePageId={activePageId}
-                screeningLabel={
-                  flowQuery.data.screening.items.length > 0 && flowQuery.data.screening.finished
-                    ? SCREENING_STYLE[flowQuery.data.screening.result]
-                    : null
-                }
-                onOpenPage={openPage}
-              />
-              <ScreeningBanner
-                screening={flowQuery.data.screening}
-                readOnly={readOnly}
-                onOpenSection={openScreeningSection}
-                onContinue={continueAfterScreening}
-              />
-            </div>
-          )}
-
-          {pages && pages.length > 1 && (
-            <nav className="flex flex-nowrap gap-1 overflow-x-auto border-b border-line appraisal-noprint" aria-label="Các trang thẩm định">
-              {pages.map((p) => (
+          {stageTabs.length > 1 && !stageLocked && (
+            <nav
+              className="max-w-5xl mx-auto flex flex-nowrap gap-1 overflow-x-auto -mb-px"
+              aria-label="Các trang của giai đoạn"
+            >
+              {stageTabs.map((p) => (
                 <button
                   key={p.page_id}
                   type="button"
                   onClick={() => openPage(p.page_id)}
-                  className={`shrink-0 whitespace-nowrap px-3.5 py-2 text-sm -mb-px border-b-2 cursor-pointer transition-colors ${
-                    p.page_id === activePageId ? 'border-brand font-semibold text-heading' : 'border-transparent text-muted hover:text-heading'
+                  className={`shrink-0 whitespace-nowrap px-3.5 py-2.5 text-[13px] border-b-2 cursor-pointer transition-colors ${
+                    p.page_id === activePageId
+                      ? 'border-[#123A4D] font-semibold text-slate-900'
+                      : 'border-transparent text-slate-500 hover:text-slate-900'
                   }`}
                 >
                   {p.title}
-                  {p.has_labels && <span className="ml-1.5 inline-block w-1.5 h-1.5 rounded-full bg-amber-500 align-middle" />}
+                  {p.has_labels && (
+                    <span className="ml-1.5 inline-block w-1.5 h-1.5 rounded-full bg-amber-500 align-middle" />
+                  )}
                 </button>
               ))}
             </nav>
           )}
+        </header>
 
-          {actionError && (
-            <div role="alert" className="rounded-xl border border-red-200 bg-red-50/90 px-3.5 py-2 text-xs text-red-700 appraisal-noprint">{actionError}</div>
-          )}
+        {/* Vùng cuộn chính chứa nội dung tờ trình */}
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-8 py-6 appraisal-print-root"
+        >
+          <div className="max-w-5xl mx-auto space-y-5">
+            {actionError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-700 appraisal-noprint"
+              >
+                {actionError}
+              </div>
+            )}
 
-          {body}
+            {stages && activeStage && (
+              <StagePanel
+                key={activeStage.stage}
+                stages={stages}
+                stage={activeStage}
+                readOnly={readOnly}
+                onOpenSection={openVerdictSection}
+                onGeneratePending={generatePending}
+              />
+            )}
+
+            {body}
+          </div>
         </div>
       </div>
 
@@ -383,8 +672,57 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
       )}
 
       {selection && <SelectionAskButton selection={selection} onAsk={handleAsk} />}
-      {askContext && (
-        <AskWidget key={askContext.id} workspaceId={workspaceId} context={askContext} onClose={() => setAskContext(null)} onSelectCitation={handleSelectCitation} onInsertToReport={insertToReport} />
+      {askSession && (
+        <AskWidget
+          key={askSession.id}
+          workspaceId={workspaceId}
+          context={askSession.context}
+          initialThreadId={askSession.threadId}
+          isOpen={isAskOpen}
+          sidePanelOffset={isSidePanelOpen}
+          onMinimize={() => setIsAskOpen(false)}
+          onClose={() => {
+            setIsAskOpen(false)
+            setAskSession(null)
+          }}
+          onThreadCreated={(tid) =>
+            setAskSession((prev) => (prev ? { ...prev, threadId: tid } : prev))
+          }
+          onOpenFullThread={handleOpenFullThread}
+          onSelectCitation={handleSelectCitation}
+          onInsertToReport={insertToReport}
+        />
+      )}
+      {!isAskOpen && (
+        <button
+          type="button"
+          onClick={handleOpenAskFab}
+          title={askSession ? 'Mở lại cuộc hỏi nhanh' : 'Hỏi nhanh AI'}
+          aria-label={askSession ? 'Mở lại cuộc hỏi nhanh' : 'Hỏi nhanh AI'}
+          className={`print:hidden fixed bottom-5 z-40 inline-flex items-center gap-2 rounded-full bg-[#123A4D] text-white shadow-lg hover:bg-[#0E2F3F] active:scale-[0.98] transition-all cursor-pointer ${
+            askSession ? 'pl-3.5 pr-4 py-2.5' : 'p-3.5'
+          } ${
+            isSidePanelOpen
+              ? 'right-[calc(480px+1.25rem)] xl:right-[calc(600px+1.25rem)]'
+              : 'right-5'
+          }`}
+        >
+          <span className="relative inline-flex">
+            <MessageSquare className="w-5 h-5" />
+            {askSession && (
+              <span
+                className={`absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full ring-2 ring-[#123A4D] ${
+                  isAskStreaming ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
+                }`}
+              />
+            )}
+          </span>
+          {askSession && (
+            <span className="text-xs font-medium max-w-36 truncate">
+              {isAskStreaming ? 'AI đang trả lời...' : 'Mở lại hỏi nhanh'}
+            </span>
+          )}
+        </button>
       )}
       {regen && <RegenerateModal section={regen} submitting={submitting} error={modalError} onSubmit={submitRegenerate} onClose={() => setRegen(null)} />}
       {disabling && <DisableFieldModal field={disabling.field} generated={disabling.section.generation !== null} submitting={submitting} error={modalError} onSubmit={submitDisable} onClose={() => setDisabling(null)} />}
@@ -392,5 +730,8 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
         <WorkspaceSidePanel workspaceId={workspaceId} target={sidePanelTarget} onClose={() => { setIsSidePanelOpen(false); setSidePanelTarget(null) }} />
       )}
     </div>
+
+    {printData && <AppraisalPrintDocument data={printData} />}
+    </>
   )
 }

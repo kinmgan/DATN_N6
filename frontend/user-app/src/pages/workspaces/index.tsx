@@ -17,7 +17,7 @@ export default function WorkspacesIndexPage() {
         <div className="text-left">
           <ChatPromptBox
             disabled
-            placeholder="Chọn một Workspace ở bên trái để bắt đầu cuộc trò chuyện..."
+            placeholder="Nhập câu hỏi thẩm định..."
           />
         </div>
       </div>

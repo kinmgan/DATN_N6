@@ -273,14 +273,24 @@ export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, 
   }
 
   const btn = (active: boolean) =>
-    `rounded-md p-1.5 cursor-pointer ${active ? 'bg-brand text-brand-foreground' : 'text-muted hover:bg-surface hover:text-heading'}`
+    `rounded-md p-1.5 transition-colors cursor-pointer ${
+      active
+        ? 'bg-[#123A4D] text-white'
+        : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+    }`
 
   return (
-    <div className={`space-y-3 ${saving ? 'pointer-events-none' : ''}`} aria-busy={saving}>
+    <div className={`space-y-4 ${saving ? 'pointer-events-none' : ''}`} aria-busy={saving}>
       {restoredAt && !readOnly && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-surface px-4 py-2 text-xs text-body appraisal-noprint">
-          <span>Đã mở lại bản nháp chưa lưu từ {formatDateTime(restoredAt)}. Bấm “Lưu” để ghi vào hồ sơ.</span>
-          <button type="button" onClick={discardDraft} className="font-medium text-brand hover:underline cursor-pointer">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-amber-200/80 bg-amber-50/75 px-4 py-2 text-xs text-amber-900 appraisal-noprint">
+          <span>
+            Đã khôi phục bản nháp chưa lưu từ <strong className="font-semibold">{formatDateTime(restoredAt)}</strong>. Bấm “Lưu” để ghi vào hồ sơ.
+          </span>
+          <button
+            type="button"
+            onClick={discardDraft}
+            className="font-semibold text-amber-950 underline underline-offset-2 hover:text-amber-700 cursor-pointer"
+          >
             Bỏ bản nháp
           </button>
         </div>
@@ -297,34 +307,39 @@ export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, 
         />
       )}
       {!readOnly && (
-        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-line bg-surface-elevated/95 backdrop-blur px-1 py-1.5 appraisal-noprint">
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-0.5 rounded-xl border border-slate-200/90 bg-white/95 backdrop-blur px-2.5 py-1.5 shadow-[0_1px_3px_rgba(15,23,42,0.05)] appraisal-noprint">
           <button type="button" title="Đậm" className={btn(editor.isActive('bold'))} onClick={() => editor.chain().focus().toggleBold().run()}><Bold className="w-4 h-4" /></button>
           <button type="button" title="Nghiêng" className={btn(editor.isActive('italic'))} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic className="w-4 h-4" /></button>
           <button type="button" title="Gạch chân" className={btn(editor.isActive('underline'))} onClick={() => editor.chain().focus().toggleUnderline().run()}><Underline className="w-4 h-4" /></button>
-          <span className="mx-1 h-4 w-px bg-line" />
+          <span className="mx-1.5 h-4 w-px bg-slate-200" />
           <button type="button" title="Tiêu đề 2" className={btn(editor.isActive('heading', { level: 2 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 className="w-4 h-4" /></button>
           <button type="button" title="Tiêu đề 3" className={btn(editor.isActive('heading', { level: 3 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 className="w-4 h-4" /></button>
           <button type="button" title="Danh sách" className={btn(editor.isActive('bulletList'))} onClick={() => editor.chain().focus().toggleBulletList().run()}><List className="w-4 h-4" /></button>
           <button type="button" title="Danh sách số" className={btn(editor.isActive('orderedList'))} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered className="w-4 h-4" /></button>
           <button type="button" title="Trích dẫn" className={btn(editor.isActive('blockquote'))} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quote className="w-4 h-4" /></button>
           <button type="button" title="Đường kẻ" className={btn(false)} onClick={() => editor.chain().focus().setHorizontalRule().run()}><Minus className="w-4 h-4" /></button>
-          <div className="ml-auto flex items-center gap-2">
-            <span role="status" className={`text-xs ${error ? 'text-red-600' : 'text-muted'}`}>
-              {saving ? 'Đang lưu...' : (error ?? (dirty ? 'Có thay đổi chưa lưu' : 'Đã lưu'))}
+          <div className="ml-auto flex items-center gap-2.5 pl-2">
+            <span
+              role="status"
+              className={`text-xs ${
+                error ? 'text-red-600 font-medium' : dirty ? 'text-amber-700 font-medium' : 'text-slate-400'
+              }`}
+            >
+              {saving ? 'Đang lưu...' : (error ?? (dirty ? 'Chưa lưu' : 'Đã lưu'))}
             </span>
             <button
               type="button"
               title="Lưu (Ctrl+S)"
               disabled={!dirty || saving}
               onClick={() => void save()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:bg-brand-hover disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#123A4D] px-3 py-1.5 text-xs font-medium text-white shadow-2xs hover:bg-[#0D2B3A] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Lưu
             </button>
           </div>
         </div>
       )}
-      <div ref={containerRef} className={`relative ${readOnly ? '' : 'pl-14'}`}>
+      <div ref={containerRef} className={`relative ${readOnly ? '' : 'pl-11'}`}>
         <EditorContent editor={editor} />
         {!readOnly && (
           <>

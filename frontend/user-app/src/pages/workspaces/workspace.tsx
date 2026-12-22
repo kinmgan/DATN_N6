@@ -6,23 +6,15 @@ import type {
 } from '@shared/index'
 import {
   AlertCircle,
-  ArrowUpRight,
-  Bookmark,
   Check,
-  ClipboardList,
-  FileText,
-  FolderOpen,
-  Landmark,
   Loader2,
-  MessageSquare,
   Pencil,
   Search,
-  StickyNote,
   Trash2,
   X,
 } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import {
   BookmarkModal,
   type BookmarkModalTarget,
@@ -51,24 +43,38 @@ function formatShortDate(isoDate: string): string {
   return `${day} thg ${month}`
 }
 
-function getStatusBadgeStyle(status: WorkspaceStatus): {
+function formatWorkspaceDisplayTitle(rawTitle: string): string {
+  const cleaned = rawTitle.replace(/^Thẩm\s+định\s+/i, '').trim()
+  return cleaned || rawTitle
+}
+
+/** Loại bỏ ký tự Markdown thô (###, **, *, `) để đoạn trích câu trả lời đọc sạch mắt. */
+function stripMarkdownPreview(raw: string): string {
+  return raw
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function getStatusNotice(status: WorkspaceStatus): {
   label: string
   className: string
-} {
+} | null {
   switch (status) {
     case 'READY':
-      return {
-        label: 'READY',
-        className: 'bg-champagne-light text-heading border-accent/40',
-      }
+      return null
     case 'CREATED':
       return {
-        label: 'CREATED',
+        label: 'Đang khởi tạo',
         className: 'bg-surface text-muted border-line',
       }
     case 'CLOSED':
       return {
-        label: 'CLOSED',
+        label: 'Đã đóng',
         className: 'bg-platinum text-muted border-line',
       }
   }
@@ -256,8 +262,8 @@ export default function WorkspaceDetailPage() {
     )
   }
 
-  const workspaceTitle = workspace?.title ?? workspaceId
-  const statusBadge = workspace ? getStatusBadgeStyle(workspace.status) : null
+  const workspaceTitle = formatWorkspaceDisplayTitle(workspace?.title ?? workspaceId)
+  const statusNotice = workspace ? getStatusNotice(workspace.status) : null
 
   async function handleCreateThread(initialQuery: string) {
     if (!workspaceId) return
@@ -372,41 +378,25 @@ export default function WorkspaceDetailPage() {
   }
 
   return (
-    <div className="flex h-full overflow-hidden print:block print:h-auto print:overflow-visible">
+    <div className="relative flex h-full overflow-hidden print:block print:h-auto print:overflow-visible">
     <div className="min-w-0 flex-1 overflow-y-auto px-4 sm:px-8 py-10 sm:py-14 print:overflow-visible">
-      <div className="max-w-3xl mx-auto space-y-7">
+      <div className="max-w-3xl mx-auto space-y-9">
         {/* 1. Header Workspace */}
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-surface border border-line flex items-center justify-center text-brand shrink-0">
-              <FolderOpen className="w-5 h-5" />
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-heading truncate">
-              {workspaceTitle}
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            {statusBadge && (
-              <span
-                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${statusBadge.className}`}
-              >
-                {statusBadge.label}
-              </span>
-            )}
-            <Link
-              to={`/workspaces/${encodeURIComponent(workspaceId)}/appraisal`}
-              className="inline-flex items-center gap-2 rounded-xl bg-brand px-3.5 py-2 text-xs sm:text-sm font-semibold text-brand-foreground shadow-xs hover:bg-brand-hover transition-colors"
+        <header className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-heading">
+            {workspaceTitle}
+          </h1>
+          {statusNotice && (
+            <span
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${statusNotice.className}`}
             >
-              <ClipboardList className="w-4 h-4 text-accent shrink-0" />
-              <span>Mở báo cáo thẩm định</span>
-              <ArrowUpRight className="w-3.5 h-3.5 opacity-85 shrink-0" />
-            </Link>
-          </div>
+              {statusNotice.label}
+            </span>
+          )}
         </header>
 
         {/* 2. Ô nhập câu hỏi mới */}
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 pt-1">
           {createThreadError && (
             <div
               role="alert"
@@ -436,8 +426,8 @@ export default function WorkspaceDetailPage() {
           />
         </div>
 
-        {/* 3. Thanh chuyển đổi 2 Tab (Cuộc trò chuyện | Đánh dấu) */}
-        <div className="space-y-3 pt-1">
+        {/* 3. Thanh chuyển đổi Tab */}
+        <div className="space-y-5 pt-2">
           <div
             role="tablist"
             aria-label="Chế độ xem trong Workspace"
@@ -488,8 +478,7 @@ export default function WorkspaceDetailPage() {
                   : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
               }`}
             >
-              <FileText className="h-3.5 w-3.5 shrink-0" />
-              <span>Tài liệu & Tra cứu DMS</span>
+              <span>Tài liệu DMS</span>
             </button>
 
             <button
@@ -503,8 +492,7 @@ export default function WorkspaceDetailPage() {
                   : 'bg-transparent text-muted border-transparent hover:text-heading hover:bg-surface'
               }`}
             >
-              <Landmark className="h-3.5 w-3.5 shrink-0" />
-              <span>Tra cứu CIC & T24</span>
+              <span>CIC & T24</span>
             </button>
           </div>
 
@@ -524,7 +512,7 @@ export default function WorkspaceDetailPage() {
               <DirectExternalQueryTab key={workspaceId} workspaceId={workspaceId} />
             </section>
           ) : activeTab === 'threads' ? (
-            <section aria-label="Danh sách cuộc trò chuyện" className="space-y-3">
+            <section aria-label="Danh sách cuộc trò chuyện" className="space-y-4">
               {threadActionError && (
                 <div
                   role="alert"
@@ -553,7 +541,7 @@ export default function WorkspaceDetailPage() {
                     value={threadSearchQuery}
                     onChange={(ev) => setThreadSearchQuery(ev.target.value)}
                     placeholder="Tìm kiếm cuộc trò chuyện theo tiêu đề..."
-                    className="w-full rounded-xl border border-line bg-surface-elevated pl-9 pr-8 py-2 text-xs sm:text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45 focus:border-accent transition-all"
+                    className="w-full rounded-xl border border-line bg-surface-elevated pl-9 pr-8 py-2.5 text-xs sm:text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45 focus:border-accent transition-all"
                   />
                   {threadSearchQuery && (
                     <button
@@ -583,7 +571,7 @@ export default function WorkspaceDetailPage() {
                   Không tìm thấy cuộc trò chuyện nào khớp với từ khóa &ldquo;{threadSearchQuery}&rdquo;.
                 </div>
               ) : (
-                <ul className="divide-y divide-line/60 border-t border-line/60">
+                <ul className="divide-y divide-line/50 pt-1">
                   {filteredThreads.map((thread) => {
                     const isEditingThis = editingThreadId === thread.thread_id
                     const isSavingThis = savingThreadId === thread.thread_id
@@ -591,8 +579,7 @@ export default function WorkspaceDetailPage() {
                     return (
                       <li key={thread.thread_id}>
                         {isEditingThis ? (
-                          <div className="py-2.5 px-2 flex items-center gap-2">
-                            <MessageSquare className="w-4 h-4 text-accent shrink-0" />
+                          <div className="py-3.5 px-3 flex items-center gap-2">
                             <input
                               type="text"
                               autoFocus
@@ -603,7 +590,7 @@ export default function WorkspaceDetailPage() {
                               onKeyDown={(ev) => handleThreadInputKeyDown(ev, thread)}
                               aria-label="Tiêu đề cuộc trò chuyện"
                               placeholder="Nhập tiêu đề cuộc trò chuyện..."
-                              className="flex-1 min-w-0 rounded-lg border border-accent bg-surface px-2.5 py-1 text-sm font-medium text-heading focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-60"
+                              className="flex-1 min-w-0 rounded-lg border border-accent bg-surface px-3 py-1.5 text-sm font-medium text-heading focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-60"
                             />
                             <button
                               type="button"
@@ -631,7 +618,7 @@ export default function WorkspaceDetailPage() {
                             </button>
                           </div>
                         ) : (
-                          <div className="w-full py-2.5 px-2 flex items-center justify-between gap-3 hover:bg-surface/80 rounded-lg transition-colors group">
+                          <div className="w-full py-4 px-3 flex items-center justify-between gap-4 hover:bg-surface/75 rounded-xl transition-colors group">
                             <button
                               type="button"
                               onClick={() =>
@@ -641,15 +628,14 @@ export default function WorkspaceDetailPage() {
                                   )}`,
                                 )
                               }
-                              className="min-w-0 flex-1 py-1 flex items-center gap-2.5 text-left cursor-pointer"
+                              className="min-w-0 flex-1 text-left cursor-pointer"
                             >
-                              <MessageSquare className="w-4 h-4 text-muted group-hover:text-heading shrink-0 transition-colors" />
-                              <span className="text-sm font-medium text-heading truncate">
+                              <span className="block text-[15px] font-medium leading-snug text-heading truncate">
                                 {thread.title || 'Cuộc trò chuyện không tiêu đề'}
                               </span>
                             </button>
 
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-2.5 shrink-0">
                               <button
                                 type="button"
                                 onClick={() => handleStartEditThread(thread)}
@@ -659,7 +645,7 @@ export default function WorkspaceDetailPage() {
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
-                              <span className="text-xs text-muted">
+                              <span className="text-xs text-muted/80 tabular-nums">
                                 {formatShortDate(thread.updated_at)}
                               </span>
                             </div>
@@ -699,7 +685,7 @@ export default function WorkspaceDetailPage() {
               )}
             </section>
           ) : (
-            <section aria-label="Danh sách đánh dấu" className="space-y-3">
+            <section aria-label="Danh sách đánh dấu" className="space-y-4">
               {bookmarkActionError && (
                 <div
                   role="alert"
@@ -727,8 +713,8 @@ export default function WorkspaceDetailPage() {
                     type="search"
                     value={bookmarkSearchQuery}
                     onChange={(ev) => setBookmarkSearchQuery(ev.target.value)}
-                    placeholder="Tìm kiếm trong mục đã đánh dấu (câu hỏi, nội dung trả lời, ghi chú)..."
-                    className="w-full rounded-xl border border-line bg-surface-elevated pl-9 pr-8 py-2 text-xs sm:text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45 focus:border-accent transition-all"
+                    placeholder="Tìm kiếm trong mục đã đánh dấu..."
+                    className="w-full rounded-xl border border-line bg-surface-elevated pl-9 pr-8 py-2.5 text-xs sm:text-sm text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/45 focus:border-accent transition-all"
                   />
                   {bookmarkSearchQuery && (
                     <button
@@ -757,43 +743,23 @@ export default function WorkspaceDetailPage() {
                   Không tìm thấy mục đánh dấu nào khớp với từ khóa &ldquo;{bookmarkSearchQuery}&rdquo;.
                 </div>
               ) : (
-                <ul className="space-y-3 pt-1">
+                <ul className="divide-y divide-line/50 pt-1">
                   {filteredBookmarks.map((bm) => {
                     const isDeleting = deletingBookmarkTurnId === bm.turn_id
+                    const cleanAnswer = bm.final_answer
+                      ? stripMarkdownPreview(bm.final_answer)
+                      : null
+                    const threadTitle = bm.thread_title?.trim() ?? ''
+                    const showThreadTitle =
+                      Boolean(threadTitle) &&
+                      !bm.user_query.trim().toLowerCase().startsWith(threadTitle.toLowerCase())
+
                     return (
                       <li
                         key={bm.bookmark_id}
-                        className="rounded-2xl border border-line bg-surface-elevated p-4 hover:border-brand/40 transition-colors space-y-3"
+                        className="group py-5 px-3 -mx-3 rounded-xl hover:bg-surface/65 transition-colors space-y-2.5"
                       >
-                        <div className="flex items-center justify-between gap-3 text-xs text-muted">
-                          <span className="inline-flex items-center gap-1.5 font-medium text-body truncate">
-                            <Bookmark className="w-3.5 h-3.5 text-accent shrink-0" />
-                            <span className="truncate">
-                              {bm.thread_title || 'Cuộc trò chuyện không tiêu đề'}
-                            </span>
-                          </span>
-                          <span className="shrink-0">{formatShortDate(bm.created_at)}</span>
-                        </div>
-
-                        <div className="space-y-1">
-                          <p className="text-sm font-semibold text-heading line-clamp-2">
-                            {bm.user_query}
-                          </p>
-                          {bm.final_answer && (
-                            <p className="text-xs text-body leading-relaxed line-clamp-3">
-                              {bm.final_answer}
-                            </p>
-                          )}
-                        </div>
-
-                        {bm.note && (
-                          <div className="flex items-start gap-1.5 rounded-lg bg-earth-soft border border-earth-sand px-3 py-2 text-xs text-heading">
-                            <StickyNote className="w-3.5 h-3.5 mt-0.5 text-accent shrink-0" />
-                            <span className="whitespace-pre-wrap break-words">{bm.note}</span>
-                          </div>
-                        )}
-
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line/60">
+                        <div className="flex items-start justify-between gap-4">
                           <button
                             type="button"
                             onClick={() =>
@@ -803,38 +769,58 @@ export default function WorkspaceDetailPage() {
                                 )}?turnId=${encodeURIComponent(bm.turn_id)}`,
                               )
                             }
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-surface border border-line text-heading hover:bg-platinum/70 transition-colors cursor-pointer"
+                            className="min-w-0 flex-1 text-left space-y-1.5 cursor-pointer"
                           >
-                            <ArrowUpRight className="w-3.5 h-3.5 text-accent" />
-                            <span>Mở trong cuộc trò chuyện</span>
+                            {showThreadTitle && (
+                              <p className="text-xs text-muted/80 truncate">{threadTitle}</p>
+                            )}
+                            <p className="text-[15px] font-semibold leading-snug text-heading line-clamp-2 group-hover:text-brand transition-colors">
+                              {bm.user_query}
+                            </p>
+                            {cleanAnswer && (
+                              <p className="text-[13.5px] text-muted leading-relaxed line-clamp-2">
+                                {cleanAnswer}
+                              </p>
+                            )}
                           </button>
 
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
                             <button
                               type="button"
                               onClick={() => handleOpenEditBookmarkModal(bm)}
                               disabled={isDeleting}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-surface border border-line text-body hover:text-heading hover:bg-platinum/70 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Sửa ghi chú"
+                              aria-label="Sửa ghi chú"
+                              className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-md text-muted hover:text-heading hover:bg-platinum/70 transition-all cursor-pointer disabled:opacity-50"
                             >
-                              <Pencil className="w-3 h-3" />
-                              <span>Sửa ghi chú</span>
+                              <Pencil className="w-3.5 h-3.5" />
                             </button>
-
                             <button
                               type="button"
                               onClick={() => void handleQuickDeleteBookmark(bm)}
                               disabled={isDeleting}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-red-200 bg-red-50/70 text-red-700 hover:bg-red-100 transition-colors cursor-pointer disabled:opacity-50"
+                              title="Xóa đánh dấu"
+                              aria-label="Xóa đánh dấu"
+                              className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-md text-muted hover:text-red-600 hover:bg-red-50 transition-all cursor-pointer disabled:opacity-50"
                             >
                               {isDeleting ? (
-                                <Loader2 className="w-3 h-3 animate-spin" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               ) : (
-                                <Trash2 className="w-3 h-3" />
+                                <Trash2 className="w-3.5 h-3.5" />
                               )}
-                              <span>Xóa đánh dấu</span>
                             </button>
+                            <span className="text-xs text-muted/80 tabular-nums pl-1">
+                              {formatShortDate(bm.created_at)}
+                            </span>
                           </div>
                         </div>
+
+                        {bm.note && (
+                          <p className="border-l-2 border-brand/35 pl-3 py-0.5 text-xs text-body leading-relaxed whitespace-pre-wrap break-words">
+                            <span className="font-medium text-muted mr-1.5">Ghi chú:</span>
+                            {bm.note}
+                          </p>
+                        )}
                       </li>
                     )
                   })}

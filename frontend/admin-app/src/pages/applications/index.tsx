@@ -216,10 +216,10 @@ export default function ApplicationsManagementPage() {
                 key={card.label}
                 type="button"
                 onClick={card.onClick}
-                className={`text-left rounded-2xl px-5 py-4 border transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                className={`text-left rounded-lg px-5 py-4 border transition-all cursor-pointer flex items-start justify-between gap-3 ${
                   card.active
-                    ? 'bg-surface-elevated border-brand ring-1 ring-brand/20 shadow-[0_4px_14px_rgba(27,71,93,0.08)]'
-                    : 'bg-surface-elevated border-[#d8e3df] hover:border-[#b5cbc4] shadow-[0_3px_12px_rgba(15,45,59,0.045)]'
+                    ? 'bg-surface-elevated border-brand ring-1 ring-brand/20 shadow-xs'
+                    : 'bg-surface-elevated border-[#d8e3df] hover:border-[#b5cbc4] shadow-2xs'
                 }`}
               >
                 <div>

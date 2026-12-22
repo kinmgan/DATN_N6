@@ -408,9 +408,9 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface-elevated">
-      <div className="space-y-2.5 border-b border-line/80 px-3.5 py-3">
+      <div className="space-y-2 border-b border-line/60 px-3 py-2.5">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted/80" />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted/80" />
           <input
             type="text"
             value={input}
@@ -420,14 +420,14 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
             }}
             placeholder="Tìm từ khóa, số liệu trong tài liệu…"
             aria-label="Tìm kiếm tài liệu"
-            className="w-full rounded-lg border border-line/80 bg-surface/70 py-2 pl-9 pr-8 text-sm text-body placeholder:text-muted/75 outline-none transition-colors focus:border-brand focus:bg-surface-elevated"
+            className="w-full rounded-lg border border-line/80 bg-surface/60 py-1.5 pl-8 pr-7 text-[13px] text-body placeholder:text-muted/75 outline-none transition-colors focus:border-brand focus:bg-surface-elevated"
           />
           {input && (
             <button
               type="button"
               onClick={() => setInput('')}
               aria-label="Xóa từ khóa tìm kiếm"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted transition-colors hover:bg-surface hover:text-heading cursor-pointer"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted transition-colors hover:bg-surface hover:text-heading cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -444,7 +444,7 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
                 type="button"
                 aria-pressed={active}
                 onClick={() => changeScope(p.value)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium transition-colors cursor-pointer ${
                   active
                     ? 'bg-brand text-white'
                     : 'bg-surface/80 text-body hover:bg-surface hover:text-heading'
@@ -452,7 +452,7 @@ export function WorkspaceDocumentsTab({ workspaceId, onInspectDocument }: Worksp
               >
                 <span>{p.label}</span>
                 {count !== null && (
-                  <span className={`text-[11px] ${active ? 'text-white/75' : 'text-muted'}`}>
+                  <span className={`text-[10.5px] ${active ? 'text-white/75' : 'text-muted'}`}>
                     {count}
                   </span>
                 )}

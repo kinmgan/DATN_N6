@@ -31,11 +31,11 @@ export function CommentaryBlock({ section, onSelectCitation }: CommentaryBlockPr
   return (
     <div className="space-y-2">
       <PreviouslyDisabledBadge info={commentary.previously_disabled} />
-      <div className="border-l-2 border-sage pl-4 py-1">
+      <div className="border-l-2 border-[#123A4D]/35 bg-white rounded-r-lg px-4 py-2.5 text-sm text-slate-700">
         {renderMarkdownContent(commentary.answer, citeCtx)}
       </div>
       {sourceCount > 0 && (
-        <details className="text-xs text-muted appraisal-noprint">
+        <details className="text-xs text-slate-500 appraisal-noprint">
           <summary className="cursor-pointer select-none">Nguồn của mục ({sourceCount})</summary>
           <ul className="mt-1.5 space-y-1">
             {section.section_evidences.flatMap((e) =>

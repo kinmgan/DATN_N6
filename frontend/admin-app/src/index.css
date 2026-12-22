@@ -36,63 +36,62 @@
   }
 }
 
-/* Phong cách bảng & thẻ thiết kế thủ công: dải header xanh dịu chữ thường + dòng nổi tách thoáng */
+/* Bảng dữ liệu & khung panel sắc nét, liền mạch kiểu nghiệp vụ tài chính */
 .editorial-panel {
   background-color: #ffffff;
-  border: 1px solid #e3ebe8;
-  border-radius: 1.25rem;
+  border: 1px solid #d9e2e6;
+  border-radius: 0.5rem;
   padding: 1rem 1.125rem;
-  box-shadow: 0 4px 18px rgba(15, 45, 59, 0.04);
+  box-shadow: 0 1px 2px rgba(15, 45, 59, 0.04);
+}
+
+.editorial-panel:has(> .editorial-table) {
+  padding: 0;
 }
 
 .editorial-table {
   width: 100%;
-  border-collapse: separate;
-  border-spacing: 0 0.5rem;
+  border-collapse: collapse;
   font-size: 0.875rem;
 }
 
 .editorial-table thead th {
-  background-color: #dcebe5;
+  background-color: #edf3f1;
   color: #153847;
   font-weight: 600;
   font-size: 0.8125rem;
   padding: 0.75rem 1rem;
+  border-bottom: 1px solid #d3e0dc;
   white-space: nowrap;
 }
 
-.editorial-table thead th:first-child {
-  border-top-left-radius: 0.75rem;
-  border-bottom-left-radius: 0.75rem;
+.editorial-panel:has(> .editorial-table) .editorial-table thead th:first-child {
+  border-top-left-radius: calc(0.5rem - 1px);
 }
 
-.editorial-table thead th:last-child {
-  border-top-right-radius: 0.75rem;
-  border-bottom-right-radius: 0.75rem;
+.editorial-panel:has(> .editorial-table) .editorial-table thead th:last-child {
+  border-top-right-radius: calc(0.5rem - 1px);
 }
 
 .editorial-table tbody td {
   background-color: #ffffff;
   padding: 0.875rem 1rem;
-  border-top: 1px solid #ebf1ef;
-  border-bottom: 1px solid #ebf1ef;
-  box-shadow: 0 1px 3px rgba(15, 45, 59, 0.028);
-  transition: background-color 150ms ease, border-color 150ms ease;
+  border-bottom: 1px solid #e7edf0;
+  transition: background-color 120ms ease;
 }
 
-.editorial-table tbody td:first-child {
-  border-left: 1px solid #ebf1ef;
-  border-top-left-radius: 0.75rem;
-  border-bottom-left-radius: 0.75rem;
+.editorial-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
-.editorial-table tbody td:last-child {
-  border-right: 1px solid #ebf1ef;
-  border-top-right-radius: 0.75rem;
-  border-bottom-right-radius: 0.75rem;
+.editorial-panel:has(> .editorial-table) .editorial-table tbody tr:last-child td:first-child {
+  border-bottom-left-radius: calc(0.5rem - 1px);
+}
+
+.editorial-panel:has(> .editorial-table) .editorial-table tbody tr:last-child td:last-child {
+  border-bottom-right-radius: calc(0.5rem - 1px);
 }
 
 .editorial-table tbody tr:hover td {
-  background-color: #f8fbfa;
-  border-color: #cde0da;
+  background-color: #f6faf9;
 }

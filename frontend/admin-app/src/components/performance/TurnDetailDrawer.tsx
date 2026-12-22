@@ -1,10 +1,9 @@
 /**
  * TurnDetailDrawer — Drawer chi tiết số đo của một lượt hỏi.
  * Gồm: mốc TTFT / First text / Last text, phân rã Thinking / Sinh text / Tool, trạng thái, feedback,
- * link sang Nhật ký kiểm toán (lọc run_id) và Langfuse.
+ * và link mở trace trên Langfuse.
  */
 import { useEffect } from 'react'
-import { Link } from 'react-router'
 import { ExternalLink, X } from 'lucide-react'
 import { performanceService } from '@/services/performanceService'
 import { useFetch } from '@/pages/performance/useFetch'
@@ -15,14 +14,6 @@ import { REASON_LABELS, STATUS_LABELS, TERMINATION_LABELS, formatDateTime, forma
 interface Props {
   turnId: string
   onClose: () => void
-}
-
-/** Trang audit chỉ giữ `run_id` khi URL có `since`; lùi 1 ngày để chắc chắn bao trùm lượt hỏi. */
-function auditLinkForRun(runId: string, createdAt: string): string {
-  const d = new Date(createdAt)
-  d.setDate(d.getDate() - 1)
-  const since = `${d.toISOString().slice(0, 10)}T00:00:00`
-  return `/audit?run_id=${runId}&since=${encodeURIComponent(since)}`
 }
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -115,18 +106,13 @@ export function TurnDetailDrawer({ turnId, onClose }: Props) {
                 </section>
               )}
 
-              <section className="flex flex-wrap gap-3 pt-1 text-sm">
-                {t.run_id && (
-                  <Link to={auditLinkForRun(t.run_id, t.created_at)} className="inline-flex items-center gap-1 text-brand font-medium hover:underline">
-                    Xem trong Nhật ký kiểm toán
-                  </Link>
-                )}
-                {t.langfuse_url && (
+              {t.langfuse_url && (
+                <section className="flex flex-wrap gap-3 pt-1 text-sm">
                   <a href={t.langfuse_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand font-medium hover:underline">
                     <ExternalLink className="w-4 h-4" /> Mở Langfuse
                   </a>
-                )}
-              </section>
+                </section>
+              )}
             </>
           ) : null}
         </div>

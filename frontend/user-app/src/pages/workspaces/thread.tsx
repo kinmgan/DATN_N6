@@ -1,7 +1,11 @@
 import type { EnrichedCitationOut, FeedbackReason, TurnOut } from '@shared/index'
 import { AlertCircle, Loader2, RefreshCw, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import type {
+  AppraisalRestoreState,
+  ThreadNavigationState,
+} from '@/components/appraisal/askWidgetUtils'
 import {
   BookmarkModal,
   type BookmarkModalTarget,
@@ -29,8 +33,11 @@ export default function ThreadDetailPage() {
     threadId: string
   }>()
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const targetTurnIdFromQuery = searchParams.get('turnId')
+  const navState = (location.state as ThreadNavigationState | null) ?? null
+  const returnTo = navState?.returnTo ?? null
 
   const user = useAuthStore((state) => state.user)
   const { workspaces, threadsByWorkspace, fetchWorkspaceThreads } = useWorkspaceStore()
@@ -70,7 +77,16 @@ export default function ThreadDetailPage() {
   const [sidePanelState, setSidePanelState] = useState<{
     isOpen: boolean
     target: SidePanelTarget | null
-  }>({ isOpen: false, target: null })
+  }>(() =>
+    navState?.initialSidePanelTarget
+      ? { isOpen: true, target: navState.initialSidePanelTarget }
+      : { isOpen: false, target: null },
+  )
+
+  useEffect(() => {
+    if (!navState?.initialSidePanelTarget) return
+    setSidePanelState({ isOpen: true, target: navState.initialSidePanelTarget })
+  }, [navState?.initialSidePanelTarget])
 
   // Phím tắt Ctrl+K / Cmd+K: bật/tắt Split Side Panel (chế độ tra cứu)
   useEffect(() => {
@@ -331,13 +347,28 @@ export default function ThreadDetailPage() {
         thread={headerThread}
         isLoading={isLoadingThread && !activeThread}
         onRenameThread={handleRenameThread}
+        onBack={
+          returnTo
+            ? () => {
+                const restoreState: AppraisalRestoreState = {
+                  restoreAppraisal: {
+                    sectionId: returnTo.sectionId,
+                    scrollTop: returnTo.scrollTop,
+                    askSession: returnTo.askSession,
+                  },
+                }
+                navigate(returnTo.pathname, { state: restoreState })
+              }
+            : undefined
+        }
+        backLabel={returnTo ? 'Quay lại trang thẩm định' : undefined}
         isSidePanelOpen={sidePanelState.isOpen}
         onToggleSidePanel={() => {
           setSidePanelState((s) => ({ isOpen: !s.isOpen, target: null }))
         }}
       />
 
-      <div className="flex-1 flex min-h-0 overflow-hidden print:block print:overflow-visible">
+      <div className="relative flex-1 flex min-h-0 overflow-hidden print:block print:overflow-visible">
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden print:block print:overflow-visible">
 
       {/* Tầng 2: Vùng danh sách tin nhắn cuộn độc lập */}

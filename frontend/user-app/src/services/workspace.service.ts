@@ -162,5 +162,23 @@ export const workspaceService = {
     )
     return URL.createObjectURL(response.data)
   },
+
+  /** Đọc nội dung văn bản gốc cho tệp `text/*` (Markdown, plain text, CSV); trả về `isText: false` nếu là nhị phân. */
+  async fetchRawDocumentText(
+    workspaceId: string,
+    contentId: string,
+  ): Promise<{ isText: boolean; mimeType: string; text: string | null }> {
+    const response = await apiClient.get<Blob>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(contentId)}/file`,
+      { responseType: 'blob' },
+    )
+    const rawHeader = String(response.headers['content-type'] ?? response.data.type ?? '')
+    const mimeType = rawHeader.split(';', 1)[0].trim().toLowerCase()
+    if (!mimeType.startsWith('text/')) {
+      return { isText: false, mimeType, text: null }
+    }
+    const text = await response.data.text()
+    return { isText: true, mimeType, text }
+  },
 }
 

@@ -1,21 +1,52 @@
 import type { TurnOut } from '@shared/index'
 import { buildNumberedCitations, getInlineCitationParts } from '@/components/investigation/citationUtils'
+import type { SidePanelTarget } from '@/components/workspace/WorkspaceSidePanel'
 
 export const MAX_QUOTE_LENGTH = 1000
 const TITLE_SNIPPET_LENGTH = 50
+
+export interface AskWidgetContext {
+  /** Đoạn được bôi đen (có thể để trống khi mở hỏi nhanh tự do từ nút nổi) */
+  text: string
+  /** Tiêu đề khối hoặc trang hiện tại */
+  source: string
+  /** Section chứa đoạn bôi đen; có thì cho "Đưa vào tờ trình" */
+  sectionId?: string
+}
+
+export interface AppraisalReturnState {
+  pathname: string
+  sectionId?: string
+  scrollTop?: number
+  askSession?: {
+    context: AskWidgetContext
+    threadId: string | null
+  }
+}
+
+export interface ThreadNavigationState {
+  initialSidePanelTarget?: SidePanelTarget | null
+  returnTo?: AppraisalReturnState
+}
+
+export interface AppraisalRestoreState {
+  restoreAppraisal?: Omit<AppraisalReturnState, 'pathname'>
+}
 
 function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text
 }
 
-export function buildAskThreadTitle(selectedText: string): string {
-  const snippet = truncate(selectedText.replace(/\s+/g, ' ').trim(), TITLE_SNIPPET_LENGTH)
-  return `Hỏi từ trang thẩm định: ${snippet}`
+export function buildAskThreadTitle(seedText: string): string {
+  const snippet = truncate(seedText.replace(/\s+/g, ' ').trim(), TITLE_SNIPPET_LENGTH)
+  return snippet ? `Hỏi từ trang thẩm định: ${snippet}` : 'Hỏi từ trang thẩm định'
 }
 
-/** Ghép đoạn bôi đen vào câu hỏi theo mẫu của kế hoạch (đoạn trích cắt tối đa 1000 ký tự) */
+/** Ghép đoạn bôi đen vào câu hỏi theo mẫu của kế hoạch (đoạn trích cắt tối đa 1000 ký tự). Nếu không có đoạn trích thì gửi thẳng câu hỏi. */
 export function buildAskQuery(sectionTitle: string, selectedText: string, question: string): string {
-  const quote = truncate(selectedText.trim(), MAX_QUOTE_LENGTH)
+  const trimmedSelected = selectedText.trim()
+  if (!trimmedSelected) return question
+  const quote = truncate(trimmedSelected, MAX_QUOTE_LENGTH)
   const header = sectionTitle
     ? `Về đoạn sau trong mục "${sectionTitle}" của trang thẩm định:`
     : 'Về đoạn sau trong trang thẩm định:'

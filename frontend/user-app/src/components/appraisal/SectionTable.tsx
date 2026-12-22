@@ -21,6 +21,13 @@ function cellAt(field: AppraisalFieldView, period: string | null, rowIndex: numb
   return field.cells.find((c) => c.period === period && c.row_index === rowIndex)
 }
 
+/** Tách mã mục đầu dòng (VD: "A01 Giấy đề nghị..." -> code "A01", label "Giấy đề nghị...") */
+function splitFieldCode(name: string): { code: string | null; label: string } {
+  const match = /^([A-Z]{1,3}\d{2,3})\s+(.+)$/.exec(name.trim())
+  if (!match) return { code: null, label: name }
+  return { code: match[1], label: match[2] }
+}
+
 /** Nhắc kiểm tra lại: field từng bị vô hiệu hóa ở một lần sinh trước, AI có thể sinh lại đúng giá trị sai cũ */
 export function PreviouslyDisabledBadge({ info }: { info: AppraisalDisabledInfo | null }) {
   if (!info) return null
@@ -29,7 +36,7 @@ export function PreviouslyDisabledBadge({ info }: { info: AppraisalDisabledInfo 
   return (
     <span
       title={`${info.by_name ?? 'Chuyên viên'} đã vô hiệu hóa lúc ${formatDateTime(info.at)}${detail ? ` · ${detail}` : ''}`}
-      className="text-[11px] font-normal normal-case tracking-normal rounded border border-amber-300 bg-amber-50 px-1 text-amber-900 appraisal-noprint"
+      className="text-[11px] font-normal normal-case tracking-normal rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-amber-900 appraisal-noprint"
     >
       Từng bị tắt ở lần sinh trước
     </span>
@@ -41,14 +48,20 @@ interface FieldNameProps {
   field: AppraisalFieldView
 }
 
-/** Tên field kèm nút vô hiệu hóa / bật lại */
+/** Tên field kèm mã mục (nếu có) và nút vô hiệu hóa / bật lại */
 function FieldName({ section, field }: FieldNameProps) {
   const ctx = useAppraisalContext()
+  const { code, label } = splitFieldCode(field.name)
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={field.deleted ? 'line-through text-muted' : ''}>{field.name}</span>
+    <span className="inline-flex items-center gap-2">
+      {code && (
+        <span className="font-mono text-[11px] font-semibold tracking-tight rounded bg-slate-100 border border-slate-200/80 px-1.5 py-0.5 text-slate-600 shrink-0">
+          {code}
+        </span>
+      )}
+      <span className={field.deleted ? 'line-through text-slate-400' : ''}>{label}</span>
       {field.deleted && (
-        <span className="text-[10px] rounded border border-slate-300 bg-slate-100 px-1 text-slate-600">
+        <span className="text-[10px] rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-slate-600">
           Đã bỏ khỏi template
         </span>
       )}
@@ -58,7 +71,7 @@ function FieldName({ section, field }: FieldNameProps) {
           type="button"
           title="Vô hiệu hóa field này"
           onClick={() => ctx.onDisableField(section, field)}
-          className="opacity-0 group-hover:opacity-100 text-muted hover:text-red-600 transition-opacity cursor-pointer appraisal-noprint"
+          className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-600 transition-opacity cursor-pointer appraisal-noprint"
         >
           <Ban className="w-3.5 h-3.5" />
         </button>
@@ -73,8 +86,8 @@ export function DisabledNotice({ field, colSpan }: { field: AppraisalFieldView; 
   const d = field.disabled
   if (!d) return null
   const content = (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-      <Ban className="w-3.5 h-3.5 shrink-0" />
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+      <Ban className="w-3.5 h-3.5 shrink-0 text-slate-400" />
       <span className="line-through">{field.name}</span>
       <span>
         Đã vô hiệu hóa bởi {d.by_name ?? 'chuyên viên'} lúc {formatDateTime(d.at)}
@@ -85,7 +98,7 @@ export function DisabledNotice({ field, colSpan }: { field: AppraisalFieldView; 
         <button
           type="button"
           onClick={() => ctx.onEnableField(field)}
-          className="inline-flex items-center gap-1 text-accent hover:underline cursor-pointer appraisal-noprint"
+          className="inline-flex items-center gap-1 font-medium text-[#123A4D] hover:underline cursor-pointer appraisal-noprint"
         >
           <RotateCcw className="w-3 h-3" /> Bật lại
         </button>
@@ -94,12 +107,12 @@ export function DisabledNotice({ field, colSpan }: { field: AppraisalFieldView; 
   )
   return colSpan ? (
     <tr className="appraisal-field-disabled">
-      <td colSpan={colSpan} className="px-3 py-1.5 bg-surface/60">
+      <td colSpan={colSpan} className="px-4 py-2 bg-slate-50/90">
         {content}
       </td>
     </tr>
   ) : (
-    <div className="appraisal-field-disabled px-3 py-1.5 bg-surface/60 rounded-lg">{content}</div>
+    <div className="appraisal-field-disabled px-4 py-2 bg-slate-50/90 rounded-lg">{content}</div>
   )
 }
 
@@ -108,8 +121,8 @@ interface SectionTableProps {
   onSelectCitation: (citation: EnrichedCitationOut) => void
 }
 
-const TH = 'px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-muted'
-const TD = 'px-3 py-2 align-top text-sm text-body border-t border-line/60'
+const TH = 'px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-50/60 border-b border-slate-200/80'
+const TD = 'px-4 py-3 align-top text-[13.5px] leading-relaxed text-slate-700 break-words'
 
 export function SectionTable({ section, onSelectCitation }: SectionTableProps) {
   const fields = section.fields.filter((f) => f.source_type !== 'COMMENTARY')
@@ -119,18 +132,18 @@ export function SectionTable({ section, onSelectCitation }: SectionTableProps) {
     const columns = fields.filter((f) => !f.disabled)
     const disabled = fields.filter((f) => f.disabled)
     return (
-      <div className="space-y-1.5">
+      <div className="divide-y divide-slate-100">
         {disabled.map((f) => (
           <DisabledNotice key={f.field_id} field={f} />
         ))}
         {section.row_count === 0 ? (
-          <p className="text-sm text-muted italic px-1">Chưa có dòng dữ liệu.</p>
+          <p className="text-xs text-slate-400 px-4 py-4">Chưa có dòng dữ liệu.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse">
               <thead>
                 <tr>
-                  <th className={TH}>#</th>
+                  <th className={`${TH} w-10`}>#</th>
                   {columns.map((f) => (
                     <th key={f.field_id} className={`${TH} group`}>
                       <FieldName section={section} field={f} />
@@ -138,10 +151,10 @@ export function SectionTable({ section, onSelectCitation }: SectionTableProps) {
                   ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100">
                 {Array.from({ length: section.row_count }, (_, i) => (
-                  <tr key={i}>
-                    <td className={`${TD} text-muted`}>{i + 1}</td>
+                  <tr key={i} className="hover:bg-slate-50/75 transition-colors">
+                    <td className={`${TD} text-slate-400 tabular-nums`}>{i + 1}</td>
                     {columns.map((f) => (
                       <td key={f.field_id} className={TD}>
                         <CellValue cell={cellAt(f, null, i)} onSelectCitation={onSelectCitation} />
@@ -158,33 +171,37 @@ export function SectionTable({ section, onSelectCitation }: SectionTableProps) {
   }
 
   const periods = section.layout === 'PERIOD' ? section.periods : [null]
+  const isPeriod = section.layout === 'PERIOD'
   const colSpan = periods.length + 1
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse">
-        {section.layout === 'PERIOD' && (
+      <table className={`w-full border-collapse ${!isPeriod ? 'table-fixed' : ''}`}>
+        {isPeriod && (
           <thead>
             <tr>
               <th className={TH}>Chỉ tiêu</th>
               {periods.map((p) => (
-                <th key={p} className={`${TH} text-right`}>
+                <th key={p} className={`${TH} text-right tabular-nums`}>
                   {formatPeriod(p as string)}
                 </th>
               ))}
             </tr>
           </thead>
         )}
-        <tbody>
+        <tbody className="divide-y divide-slate-100">
           {fields.map((f) =>
             f.disabled ? (
               <DisabledNotice key={f.field_id} field={f} colSpan={colSpan} />
             ) : (
-              <tr key={f.field_id} className="group hover:bg-earth-soft/70 transition-colors">
-                <td className={`${TD} font-medium text-heading`}>
+              <tr key={f.field_id} className="group hover:bg-slate-50/80 transition-colors">
+                <td className={`${TD} font-medium text-slate-800 ${!isPeriod ? 'w-[44%]' : ''}`}>
                   <FieldName section={section} field={f} />
                 </td>
                 {periods.map((p) => (
-                  <td key={p ?? 'single'} className={`${TD} ${section.layout === 'PERIOD' ? 'text-right' : ''}`}>
+                  <td
+                    key={p ?? 'single'}
+                    className={`${TD} ${isPeriod ? 'text-right tabular-nums' : 'w-[56%] [overflow-wrap:anywhere] text-left'}`}
+                  >
                     <CellValue cell={cellAt(f, p, null)} onSelectCitation={onSelectCitation} />
                   </td>
                 ))}
@@ -202,7 +219,7 @@ export function RemoveFromPageButton({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-surface-elevated px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer appraisal-noprint"
+      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer appraisal-noprint"
     >
       <Trash2 className="w-3.5 h-3.5" /> Gỡ khỏi trang
     </button>

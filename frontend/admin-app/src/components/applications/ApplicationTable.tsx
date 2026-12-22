@@ -43,7 +43,7 @@ export function ApplicationTable({
             <th className="w-28">Mã hồ sơ</th>
             <th>Tên doanh nghiệp</th>
             <th className="text-right w-48">Số tiền vay</th>
-            <th className="text-center w-36">Trạng thái</th>
+            <th className="text-center w-40">Trạng thái</th>
             <th className="text-center w-44">Workspace</th>
             <th className="w-36">Chuyên viên</th>
             <th className="text-right w-44">Thao tác</th>
@@ -142,17 +142,17 @@ export function ApplicationTable({
                     <button
                       type="button"
                       onClick={() => onSelect(item)}
-                      className="px-3.5 py-1.5 rounded-full text-xs font-medium border border-line bg-surface-elevated text-body hover:bg-surface hover:text-heading transition cursor-pointer"
+                      className="px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap border border-line bg-surface-elevated text-body hover:bg-surface hover:text-heading transition cursor-pointer"
                     >
                       Chi tiết
                     </button>
                   ) : (
-                    <div className="inline-flex items-center justify-end gap-2">
+                    <div className="inline-flex items-center justify-end gap-1.5">
                       <button
                         type="button"
                         onClick={() => onSelect(item)}
                         title="Xem chi tiết & Xử lý hồ sơ"
-                        className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-brand text-brand-foreground hover:bg-brand-hover transition cursor-pointer"
+                        className="px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap bg-brand text-brand-foreground hover:bg-brand-hover transition cursor-pointer"
                       >
                         Xử lý
                       </button>
@@ -161,7 +161,7 @@ export function ApplicationTable({
                         type="button"
                         onClick={() => onClose(item)}
                         title="Đóng hồ sơ vay"
-                        className="px-3 py-1.5 rounded-full text-xs font-medium text-[#be123c] hover:bg-[#ffe8eb] transition cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap text-[#be123c] hover:bg-[#ffe8eb] transition cursor-pointer"
                       >
                         Đóng
                       </button>

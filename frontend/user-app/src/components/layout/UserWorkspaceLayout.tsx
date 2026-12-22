@@ -1,11 +1,13 @@
 import { PanelLeftOpen } from 'lucide-react'
 import { useEffect } from 'react'
-import { Outlet } from 'react-router'
+import { Outlet, useLocation } from 'react-router'
 import { WorkspaceSidebar } from '@/components/workspace/WorkspaceSidebar'
 import { useWorkspaceStore } from '@/stores/workspace.store'
 
 export function UserWorkspaceLayout() {
   const { isSidebarOpen, toggleSidebar, fetchWorkspaces } = useWorkspaceStore()
+  const location = useLocation()
+  const isAppraisalRoute = /\/workspaces\/[^/]+\/appraisal(\/|$)/.test(location.pathname)
 
   useEffect(() => {
     void fetchWorkspaces().catch(() => {
@@ -18,7 +20,7 @@ export function UserWorkspaceLayout() {
       <WorkspaceSidebar />
 
       <main className="relative flex-1 h-full overflow-y-auto print:h-auto print:overflow-visible">
-        {!isSidebarOpen && (
+        {!isSidebarOpen && !isAppraisalRoute && (
           <div className="sticky top-3 left-3 z-20 inline-block pl-3 pt-1 print:hidden">
             <button
               type="button"

@@ -9,7 +9,6 @@ import {
   PanelLeftClose,
   Pencil,
   RefreshCw,
-  Search,
   ShieldCheck,
   SquarePen,
   X,
@@ -21,15 +20,6 @@ import { useConversationStore } from '@/stores/conversation.store'
 import { useWorkspaceStore } from '@/stores/workspace.store'
 
 const INITIAL_VISIBLE_THREADS = 5
-
-/** Chuẩn hóa để tìm kiếm không phân biệt hoa/thường và dấu tiếng Việt ("von dieu le" khớp "Vốn điều lệ"). */
-function foldForSearch(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/gi, 'd')
-    .toLowerCase()
-}
 const LOAD_MORE_THREADS_STEP = 10
 
 function formatWorkspaceDisplayTitle(rawTitle: string): string {
@@ -67,60 +57,17 @@ export function WorkspaceSidebar() {
   const [editingThreadId, setEditingThreadId] = useState<string | null>(null)
   const [draftThreadTitle, setDraftThreadTitle] = useState('')
   const [savingThreadId, setSavingThreadId] = useState<string | null>(null)
-  const [threadFilterState, setThreadFilterState] = useState<{
+  const [threadListState, setThreadListState] = useState<{
     workspaceId?: string
-    query: string
     visibleCount: number
   }>({
     workspaceId: activeWorkspaceId,
-    query: '',
     visibleCount: INITIAL_VISIBLE_THREADS,
   })
 
-  // Thread mới xuất hiện ở đầu danh sách trong workspace đang mở -> xóa ô tìm kiếm để thread mới luôn thấy được
-  const activeThreads = activeWorkspaceId ? threadsByWorkspace[activeWorkspaceId] : undefined
-  const activeTotalThreads = activeWorkspaceId
-    ? (totalThreadsByWorkspace[activeWorkspaceId] ?? activeThreads?.length ?? 0)
-    : 0
-  const activeNewestThreadId = activeThreads?.[0]?.thread_id ?? null
-  const [seenThreadHead, setSeenThreadHead] = useState({
-    workspaceId: activeWorkspaceId,
-    isLoaded: activeThreads !== undefined,
-    total: activeTotalThreads,
-    newestThreadId: activeNewestThreadId,
-  })
-  if (
-    seenThreadHead.workspaceId !== activeWorkspaceId ||
-    seenThreadHead.isLoaded !== (activeThreads !== undefined) ||
-    seenThreadHead.total !== activeTotalThreads ||
-    seenThreadHead.newestThreadId !== activeNewestThreadId
-  ) {
-    const newThreadInsertedAtHead =
-      seenThreadHead.workspaceId === activeWorkspaceId &&
-      seenThreadHead.isLoaded &&
-      activeTotalThreads > seenThreadHead.total &&
-      activeNewestThreadId !== null &&
-      activeNewestThreadId !== seenThreadHead.newestThreadId
-    setSeenThreadHead({
-      workspaceId: activeWorkspaceId,
-      isLoaded: activeThreads !== undefined,
-      total: activeTotalThreads,
-      newestThreadId: activeNewestThreadId,
-    })
-    if (newThreadInsertedAtHead) {
-      setThreadFilterState({
-        workspaceId: activeWorkspaceId,
-        query: '',
-        visibleCount: INITIAL_VISIBLE_THREADS,
-      })
-    }
-  }
-
-  const threadSearchQuery =
-    threadFilterState.workspaceId === activeWorkspaceId ? threadFilterState.query : ''
   const visibleThreadsCount =
-    threadFilterState.workspaceId === activeWorkspaceId
-      ? threadFilterState.visibleCount
+    threadListState.workspaceId === activeWorkspaceId
+      ? threadListState.visibleCount
       : INITIAL_VISIBLE_THREADS
 
   useEffect(() => {
@@ -288,23 +235,11 @@ export function WorkspaceSidebar() {
                   loadingMoreThreadsByWorkspace[ws.workspace_id],
                 )
                 const displayTitle = formatWorkspaceDisplayTitle(ws.title)
-                const normalizedSearch = foldForSearch(threadSearchQuery.trim())
-                const filteredThreads =
-                  isActive && normalizedSearch
-                    ? threads.filter((thread) =>
-                        foldForSearch(thread.title || 'Cuộc trò chuyện không tiêu đề').includes(
-                          normalizedSearch,
-                        ),
-                      )
-                    : threads
-                const visibleThreads = filteredThreads.slice(0, visibleThreadsCount)
-                const totalMatchingOrAll =
-                  isActive && normalizedSearch
-                    ? filteredThreads.length
-                    : Math.max(totalThreads, filteredThreads.length)
+                const visibleThreads = threads.slice(0, visibleThreadsCount)
+                const totalAll = Math.max(totalThreads, threads.length)
                 const remainingThreadsCount = Math.max(
                   0,
-                  totalMatchingOrAll - visibleThreads.length,
+                  totalAll - visibleThreads.length,
                 )
 
                 return (
@@ -371,43 +306,6 @@ export function WorkspaceSidebar() {
                             <span className="truncate">Hỏi đáp & Tra cứu hồ sơ</span>
                           </button>
                         </div>
-                        {/* Ô lọc nhanh khi có nhiều cuộc trò chuyện */}
-                        {threads.length >= 5 && (
-                          <div className="relative mb-1.5">
-                            <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <input
-                              type="text"
-                              value={threadSearchQuery}
-                              onChange={(e) => {
-                                setThreadFilterState({
-                                  workspaceId: activeWorkspaceId,
-                                  query: e.target.value,
-                                  visibleCount: INITIAL_VISIBLE_THREADS,
-                                })
-                              }}
-                              placeholder="Lọc cuộc trò chuyện..."
-                              aria-label="Lọc cuộc trò chuyện"
-                              className="w-full rounded-lg border border-line bg-white/50 pl-8 pr-7 py-1.5 text-[13px] text-heading placeholder:text-muted focus:outline-none focus:bg-white/80 focus:border-black/30 transition-colors"
-                            />
-                            {threadSearchQuery && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setThreadFilterState({
-                                    workspaceId: activeWorkspaceId,
-                                    query: '',
-                                    visibleCount: INITIAL_VISIBLE_THREADS,
-                                  })
-                                }}
-                                aria-label="Xóa bộ lọc"
-                                className="absolute right-1 top-1/2 -translate-y-1/2 p-0.5 rounded text-muted hover:text-heading cursor-pointer"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            )}
-                          </div>
-                        )}
-
                         {isLoadingThreads && threads.length === 0 ? (
                           <div className="px-2 py-2 flex items-center gap-1.5 text-xs text-muted">
                             <Loader2 className="w-3 h-3 animate-spin shrink-0" />
@@ -416,10 +314,6 @@ export function WorkspaceSidebar() {
                         ) : threads.length === 0 ? (
                           <div className="px-2 py-2 text-xs text-muted italic">
                             Chưa có cuộc trò chuyện
-                          </div>
-                        ) : filteredThreads.length === 0 ? (
-                          <div className="px-2 py-2 text-xs text-muted italic">
-                            Không tìm thấy cuộc trò chuyện phù hợp
                           </div>
                         ) : (
                           <div className="space-y-1 pt-0.5">
@@ -521,26 +415,22 @@ export function WorkspaceSidebar() {
 
                             {/* Nút Xem thêm / Thu gọn để sidebar không bị dài ngoằng */}
                             {(remainingThreadsCount > 0 ||
-                              (Boolean(normalizedSearch) && hasMoreServerThreads) ||
                               visibleThreadsCount > INITIAL_VISIBLE_THREADS) && (
                               <div className="flex items-center gap-2 pt-0.5">
-                                {(remainingThreadsCount > 0 ||
-                                  (Boolean(normalizedSearch) && hasMoreServerThreads)) && (
+                                {remainingThreadsCount > 0 && (
                                   <button
                                     type="button"
                                     disabled={isLoadingMoreThreads}
                                     onClick={() => {
                                       const nextVisible =
                                         visibleThreadsCount + LOAD_MORE_THREADS_STEP
-                                      setThreadFilterState({
+                                      setThreadListState({
                                         workspaceId: activeWorkspaceId,
-                                        query: threadSearchQuery,
                                         visibleCount: nextVisible,
                                       })
                                       if (
                                         hasMoreServerThreads &&
-                                        (nextVisible > threads.length ||
-                                          Boolean(normalizedSearch))
+                                        nextVisible > threads.length
                                       ) {
                                         void loadMoreWorkspaceThreads(ws.workspace_id).catch(
                                           () => {},
@@ -552,20 +442,15 @@ export function WorkspaceSidebar() {
                                     {isLoadingMoreThreads && (
                                       <Loader2 className="w-3 h-3 animate-spin shrink-0" />
                                     )}
-                                    <span>
-                                      {remainingThreadsCount > 0
-                                        ? `Xem thêm (${remainingThreadsCount})`
-                                        : 'Tải thêm từ máy chủ'}
-                                    </span>
+                                    <span>Xem thêm ({remainingThreadsCount})</span>
                                   </button>
                                 )}
                                 {visibleThreadsCount > INITIAL_VISIBLE_THREADS && (
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      setThreadFilterState({
+                                      setThreadListState({
                                         workspaceId: activeWorkspaceId,
-                                        query: threadSearchQuery,
                                         visibleCount: INITIAL_VISIBLE_THREADS,
                                       })
                                     }

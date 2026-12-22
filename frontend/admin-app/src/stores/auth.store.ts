@@ -17,14 +17,19 @@ interface AuthState {
 type SetState = (partial: Partial<AuthState>) => void
 
 /** Dùng chung cho đăng nhập mật khẩu và SSO: kiểm tra vai trò rồi lưu phiên. */
-async function runLogin(set: SetState, request: () => Promise<TokenResponse>) {
+async function runLogin(
+  set: SetState,
+  request: () => Promise<TokenResponse>,
+  mismatchMessage: string,
+) {
   set({ isLoading: true })
   try {
     const data = await request()
     if (data.user.role !== 'ADMIN') {
+      authService.logout(data.access_token).catch(() => undefined)
       localStorage.removeItem(ADMIN_ACCESS_TOKEN_KEY)
       set({ user: null, token: null, isLoading: false })
-      throw new Error('Tài khoản Chuyên viên không có quyền truy cập cổng Quản trị')
+      throw new Error(mismatchMessage)
     }
     localStorage.setItem(ADMIN_ACCESS_TOKEN_KEY, data.access_token)
     set({
@@ -46,11 +51,15 @@ export const useAuthStore = create<AuthState>((set) => ({
   isLoading: false,
 
   async login(payload: LoginRequest) {
-    await runLogin(set, () => authService.login(payload))
+    await runLogin(set, () => authService.login(payload), 'Sai tên đăng nhập hoặc mật khẩu')
   },
 
   async loginWithMicrosoft(idToken: string) {
-    await runLogin(set, () => authService.loginMicrosoft(idToken))
+    await runLogin(
+      set,
+      () => authService.loginMicrosoft(idToken),
+      'Tài khoản Microsoft này chưa được cấp quyền truy cập hệ thống, vui lòng liên hệ quản trị viên',
+    )
   },
 
   async hydrate() {

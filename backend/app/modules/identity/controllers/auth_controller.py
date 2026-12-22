@@ -27,14 +27,18 @@ async def login(
 ):
     # Sau reverse proxy, uvicorn (--proxy-headers) đã thay bằng IP thật của client.
     client_ip = request.client.host if request.client else "unknown"
-    token, user = await AuthService(session).login(body.username, body.password, client_ip)
+    token, user = await AuthService(session).login(
+        body.username, body.password, client_ip, expected_role=body.expected_role
+    )
     return TokenResponse(access_token=token, user=UserOut.model_validate(user))
 
 
 @router.post("/sso/microsoft", response_model=TokenResponse)
 async def login_microsoft(body: MicrosoftSsoRequest, session: AsyncSession = Depends(get_session)):
     """Đổi `id_token` Microsoft (đã kiểm ở backend) lấy JWT nội bộ. Không tự tạo tài khoản."""
-    token, user = await SsoService(session).login_microsoft(body.id_token)
+    token, user = await SsoService(session).login_microsoft(
+        body.id_token, expected_role=body.expected_role
+    )
     return TokenResponse(access_token=token, user=UserOut.model_validate(user))
 
 

@@ -1,6 +1,7 @@
 import type {
   AppraisalDocNode,
-  AppraisalScreeningResult,
+  AppraisalStage,
+  AppraisalStageStatus,
   AppraisalSectionLabel,
   AppraisalSectionStatus,
   AppraisalSectionView,
@@ -80,10 +81,34 @@ export function hasProblem(section: AppraisalSectionView): boolean {
   return section.labels.length > 0 || section.status === 'FAILED'
 }
 
-/** Nhãn và màu của kết luận sàng lọc (cổng bước 2) */
-export const SCREENING_STYLE: Record<AppraisalScreeningResult, { label: string; className: string }> = {
-  PASS: { label: 'Đạt', className: 'border-emerald-200 bg-emerald-50 text-emerald-800' },
-  NEEDS_SUPPLEMENT: { label: 'Cần bổ sung', className: 'border-amber-200 bg-amber-50 text-amber-800' },
-  FAIL: { label: 'Không đạt', className: 'border-red-200 bg-red-50 text-red-700' },
-  UNKNOWN: { label: 'Chưa rõ', className: 'border-line bg-surface text-muted' },
+/** Màu của giai đoạn / kết luận: xám chưa xử lý xong, xanh đạt, vàng cần bổ sung, đỏ không đạt */
+export const STAGE_STYLE: Record<AppraisalStageStatus, { label: string; dot: string; panel: string }> = {
+  PENDING: { label: 'Chưa xử lý xong', dot: 'bg-slate-300 border-slate-300', panel: 'border-slate-200/90 bg-white text-slate-600' },
+  PASS: { label: 'Đạt', dot: 'bg-emerald-500 border-emerald-500', panel: 'border-emerald-200 bg-emerald-50/90 text-emerald-800' },
+  NEEDS_SUPPLEMENT: { label: 'Cần bổ sung', dot: 'bg-amber-400 border-amber-400', panel: 'border-amber-200 bg-amber-50/90 text-amber-800' },
+  FAIL: { label: 'Không đạt', dot: 'bg-red-500 border-red-500', panel: 'border-red-200 bg-red-50/90 text-red-700' },
+}
+
+/** Giai đoạn đầu tiên chưa đạt đứng trước `stage` (lý do khóa) */
+export function blockingStage(stages: AppraisalStage[], stage: AppraisalStage): AppraisalStage | undefined {
+  return stages.find((s) => s.stage < stage.stage && s.status !== 'PASS')
+}
+
+export function stageCaption(stages: AppraisalStage[], stage: AppraisalStage): string {
+  if (stage.locked) {
+    const blocker = blockingStage(stages, stage)
+    return blocker ? `Mở khi "${blocker.label}" đạt` : 'Đang khóa'
+  }
+  const progress = `${stage.done}/${stage.total} mục`
+  switch (stage.status) {
+    case 'PENDING':
+      if (stage.generating > 0) return `Đang sinh · ${progress}`
+      if (stage.failed > 0) return `${stage.failed} mục lỗi · ${progress}`
+      return `Chờ sinh · ${progress}`
+    case 'PASS':
+      if (stage.total === 0) return 'Không có mục nào'
+      return stage.items.length > 0 ? 'Đạt' : `Xong · ${progress}`
+    default:
+      return STAGE_STYLE[stage.status].label
+  }
 }

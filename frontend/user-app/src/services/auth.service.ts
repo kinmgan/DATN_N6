@@ -3,13 +3,19 @@ import { apiClient } from '@/lib/api-client'
 
 export const authService = {
   async login(payload: LoginRequest): Promise<TokenResponse> {
-    const { data } = await apiClient.post<TokenResponse>('/auth/login', payload)
+    const { data } = await apiClient.post<TokenResponse>('/auth/login', {
+      ...payload,
+      expected_role: 'ANALYST',
+    })
     return data
   },
 
   /** SSO Microsoft: đổi id_token (backend tự kiểm tra) lấy JWT nội bộ. */
   async loginMicrosoft(idToken: string): Promise<TokenResponse> {
-    const { data } = await apiClient.post<TokenResponse>('/auth/sso/microsoft', { id_token: idToken })
+    const { data } = await apiClient.post<TokenResponse>('/auth/sso/microsoft', {
+      id_token: idToken,
+      expected_role: 'ANALYST',
+    })
     return data
   },
 

@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  AlertCircle,
   BookOpen,
+  Calendar,
   CheckCircle2,
+  ChevronRight,
   Clock,
+  Cpu,
   FileText,
   History,
   Quote,
   Search,
+  User,
   X,
 } from 'lucide-react'
 import type {
@@ -29,31 +34,38 @@ interface KbAuditTabProps {
 
 const EFFECTIVE_BADGE: Record<
   KbEffectiveStatus,
-  { label: string; cls: string }
+  { label: string; cls: string; dot: string }
 > = {
   ACTIVE: {
     label: 'Đang áp dụng',
-    cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    cls: 'bg-[#ecfdf5] text-[#047857] border-[#bbf7d0]',
+    dot: 'bg-[#10b981]',
   },
   SUPERSEDED: {
-    label: 'Bản cũ (Audit)',
-    cls: 'bg-slate-100 text-slate-600 border-slate-200',
+    label: 'Bản cũ',
+    cls: 'bg-[#f4f6f8] text-[#475569] border-[#dce3e8]',
+    dot: 'bg-[#94a3b8]',
   },
   EXPIRED: {
     label: 'Hết hiệu lực',
-    cls: 'bg-red-50 text-red-700 border-red-200',
+    cls: 'bg-[#fff1f2] text-[#be123c] border-[#fecdd3]',
+    dot: 'bg-[#f43f5e]',
   },
   UPCOMING: {
     label: 'Chưa hiệu lực',
-    cls: 'bg-amber-50 text-amber-700 border-amber-200',
+    cls: 'bg-[#fffbeb] text-[#b45309] border-[#fde68a]',
+    dot: 'bg-[#f59e0b]',
   },
 }
 
-const PROCESSING_BADGE: Record<string, { label: string; cls: string }> = {
-  INDEXED: { label: 'Đã lập chỉ mục', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  PENDING: { label: 'Chờ xử lý', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  TEXT_EXTRACTED: { label: 'Đã bóc tách', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
-  FAILED: { label: 'Lỗi xử lý', cls: 'bg-red-50 text-red-700 border-red-200' },
+const PROCESSING_META: Record<
+  string,
+  { label: string; textCls: string; icon: 'ok' | 'pending' | 'err' }
+> = {
+  INDEXED: { label: 'Đã lập chỉ mục', textCls: 'text-[#047857]', icon: 'ok' },
+  PENDING: { label: 'Chờ xử lý', textCls: 'text-[#b45309]', icon: 'pending' },
+  TEXT_EXTRACTED: { label: 'Đã bóc tách', textCls: 'text-[#0369a1]', icon: 'pending' },
+  FAILED: { label: 'Lỗi xử lý', textCls: 'text-[#be123c]', icon: 'err' },
 }
 
 function fmtDateTime(iso: string | null | undefined): string {
@@ -69,10 +81,26 @@ function fmtDateTime(iso: string | null | undefined): string {
   })
 }
 
+function fmtShortDate(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleDateString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  })
+}
+
 function fmtDate(iso: string | null | undefined): string {
   if (!iso) return 'Không giới hạn'
   const [y, m, d] = iso.split('-')
   return y && m && d ? `${d}/${m}/${y}` : iso
+}
+
+/** Rút gọn tên danh mục: bỏ mã kỹ thuật trong ngoặc như "(03_methodology_playbooks)" */
+function cleanCategoryTitle(raw: string): string {
+  return raw.replace(/\s*\([a-z0-9_-]+\)\s*$/i, '').trim() || raw
 }
 
 function fmtBytes(bytes: number): string {
@@ -195,66 +223,107 @@ export function KbAuditTab({
   const currentPage = Math.floor(offset / limit) + 1
   const totalPages = Math.max(1, Math.ceil(total / limit))
 
+  const maxCitations = useMemo(() => {
+    if (!data?.items.length) return 1
+    return Math.max(1, ...data.items.map((i) => i.citation_count))
+  }, [data])
+
+  const totalVersions = summary?.total_versions ?? 0
+  const activeCount = summary?.by_effective_status['ACTIVE'] ?? 0
+  const activePct = totalVersions > 0 ? Math.round((activeCount / totalVersions) * 100) : 0
+  const citedVersions = summary?.cited_versions ?? 0
+  const citedPct = totalVersions > 0 ? Math.round((citedVersions / totalVersions) * 100) : 0
+
   return (
     <div className="space-y-4">
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-line bg-surface-elevated p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-xs text-muted">
-            <span>Tổng phiên bản KB</span>
-            <BookOpen className="w-4 h-4 text-brand" />
+        <div className="rounded-lg border border-line bg-surface-elevated p-4 shadow-2xs flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-medium text-muted">Tổng phiên bản KB</div>
+            <div className="mt-1.5 text-2xl font-semibold text-heading tabular-nums">
+              {summary?.total_versions ?? '—'}
+            </div>
+            <div className="mt-1 text-xs text-muted tabular-nums">
+              {summary?.total_documents ?? 0} văn bản quy định
+            </div>
           </div>
-          <div className="mt-1.5 text-2xl font-semibold text-heading">
-            {summary?.total_versions ?? '—'}
-          </div>
-          <div className="mt-1 text-xs text-muted">
-            Thuộc {summary?.total_documents ?? 0} văn bản quy định
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-line bg-surface-elevated p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-xs text-muted">
-            <span>Đang áp dụng</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          </div>
-          <div className="mt-1.5 text-2xl font-semibold text-emerald-700">
-            {summary?.by_effective_status['ACTIVE'] ?? 0}
-          </div>
-          <div className="mt-1 text-xs text-muted">
-            Chưa hiệu lực: {summary?.by_effective_status['UPCOMING'] ?? 0} · Hết hạn:{' '}
-            {summary?.by_effective_status['EXPIRED'] ?? 0}
+          <div className="w-9 h-9 rounded-md bg-brand/8 text-brand flex items-center justify-center shrink-0">
+            <BookOpen className="w-4 h-4" />
           </div>
         </div>
 
-        <div className="rounded-xl border border-line bg-surface-elevated p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-xs text-muted">
-            <span>Phiên bản cũ (Audit)</span>
-            <History className="w-4 h-4 text-slate-500" />
+        <div className="rounded-lg border border-line bg-surface-elevated p-4 shadow-2xs">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-xs font-medium text-muted">Đang áp dụng</div>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <span className="text-2xl font-semibold text-[#047857] tabular-nums">
+                  {activeCount}
+                </span>
+                <span className="text-xs font-medium text-muted tabular-nums">{activePct}%</span>
+              </div>
+            </div>
+            <div className="w-9 h-9 rounded-md bg-[#ecfdf5] text-[#047857] flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
           </div>
-          <div className="mt-1.5 text-2xl font-semibold text-heading">
-            {summary?.by_effective_status['SUPERSEDED'] ?? 0}
+          <div className="mt-2.5 h-1.5 w-full rounded-sm bg-[#e6edf0] overflow-hidden">
+            <div
+              className="h-full bg-[#10b981] transition-all"
+              style={{ width: `${activePct}%` }}
+            />
           </div>
-          <div className="mt-1 text-xs text-muted">
-            Lưu trữ nguyên vẹn để đối chiếu lịch sử
+          <div className="mt-1.5 text-[11px] text-muted tabular-nums">
+            {summary?.by_effective_status['UPCOMING'] ?? 0} chờ hiệu lực ·{' '}
+            {summary?.by_effective_status['EXPIRED'] ?? 0} hết hạn
           </div>
         </div>
 
-        <div className="rounded-xl border border-line bg-surface-elevated p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-xs text-muted">
-            <span>Lượt AI Agent trích dẫn</span>
-            <Quote className="w-4 h-4 text-brand" />
+        <div className="rounded-lg border border-line bg-surface-elevated p-4 shadow-2xs flex items-start justify-between gap-3">
+          <div>
+            <div className="text-xs font-medium text-muted">Phiên bản cũ</div>
+            <div className="mt-1.5 text-2xl font-semibold text-heading tabular-nums">
+              {summary?.by_effective_status['SUPERSEDED'] ?? 0}
+            </div>
+            <div className="mt-1 text-xs text-muted">Lưu đối chiếu lịch sử</div>
           </div>
-          <div className="mt-1.5 text-2xl font-semibold text-heading">
-            {summary?.total_citations ?? 0}
+          <div className="w-9 h-9 rounded-md bg-surface text-muted flex items-center justify-center shrink-0">
+            <History className="w-4 h-4" />
           </div>
-          <div className="mt-1 text-xs text-muted">
-            Trên {summary?.cited_versions ?? 0} phiên bản KB
+        </div>
+
+        <div className="rounded-lg border border-line bg-surface-elevated p-4 shadow-2xs">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-xs font-medium text-muted">Lượt Agent trích dẫn</div>
+              <div className="mt-1.5 flex items-baseline gap-2">
+                <span className="text-2xl font-semibold text-heading tabular-nums">
+                  {summary?.total_citations ?? 0}
+                </span>
+                <span className="text-xs text-muted tabular-nums">
+                  {citedVersions}/{totalVersions} bản
+                </span>
+              </div>
+            </div>
+            <div className="w-9 h-9 rounded-md bg-brand/8 text-brand flex items-center justify-center shrink-0">
+              <Quote className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="mt-2.5 h-1.5 w-full rounded-sm bg-[#e6edf0] overflow-hidden">
+            <div
+              className="h-full bg-brand transition-all"
+              style={{ width: `${citedPct}%` }}
+            />
+          </div>
+          <div className="mt-1.5 text-[11px] text-muted tabular-nums">
+            Độ phủ trích dẫn {citedPct}%
           </div>
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="rounded-xl border border-line bg-surface-elevated p-3.5 shadow-2xs flex flex-wrap items-center gap-3">
+      <div className="rounded-lg border border-line bg-surface-elevated p-3 shadow-2xs flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -262,7 +331,7 @@ export function KbAuditTab({
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Tìm theo tên văn bản, phiên bản hoặc danh mục..."
-            className="w-full pl-9 pr-3 py-1.5 text-sm rounded-lg border border-line bg-surface text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/25"
+            className="w-full pl-9 pr-3 py-1.5 text-sm rounded-md border border-line bg-surface text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand"
           />
         </div>
 
@@ -275,11 +344,11 @@ export function KbAuditTab({
               offset: 0,
             }))
           }
-          className="px-3 py-1.5 text-sm rounded-lg border border-line bg-surface text-heading focus:outline-none focus:ring-2 focus:ring-brand/25"
+          className="px-3 py-1.5 text-sm rounded-md border border-line bg-surface text-heading focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand cursor-pointer"
         >
-          <option value="">Tất cả trạng thái hiệu lực</option>
+          <option value="">Tất cả hiệu lực</option>
           <option value="ACTIVE">Đang áp dụng</option>
-          <option value="SUPERSEDED">Bản cũ (Audit)</option>
+          <option value="SUPERSEDED">Bản cũ</option>
           <option value="UPCOMING">Chưa hiệu lực</option>
           <option value="EXPIRED">Hết hiệu lực</option>
         </select>
@@ -293,25 +362,28 @@ export function KbAuditTab({
               offset: 0,
             }))
           }
-          className="px-3 py-1.5 text-sm rounded-lg border border-line bg-surface text-heading focus:outline-none focus:ring-2 focus:ring-brand/25"
+          className="px-3 py-1.5 text-sm rounded-md border border-line bg-surface text-heading focus:outline-none focus:ring-2 focus:ring-brand/20 focus:border-brand cursor-pointer"
         >
-          <option value="">Tất cả trạng thái xử lý</option>
+          <option value="">Tất cả xử lý</option>
           <option value="INDEXED">Đã lập chỉ mục</option>
           <option value="PENDING">Chờ xử lý</option>
           <option value="FAILED">Lỗi xử lý</option>
         </select>
 
-        <label className="inline-flex items-center gap-2 text-sm text-heading cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={Boolean(filter.cited_only)}
-            onChange={(e) =>
-              setFilter((prev) => ({ ...prev, cited_only: e.target.checked, offset: 0 }))
-            }
-            className="rounded border-line text-brand focus:ring-brand"
-          />
-          <span>Chỉ bản đã được Agent trích dẫn</span>
-        </label>
+        <button
+          type="button"
+          onClick={() =>
+            setFilter((prev) => ({ ...prev, cited_only: !prev.cited_only, offset: 0 }))
+          }
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition cursor-pointer ${
+            filter.cited_only
+              ? 'bg-brand/10 text-brand border-brand/40'
+              : 'bg-surface text-body border-line hover:text-heading'
+          }`}
+        >
+          <Quote className="w-3.5 h-3.5" />
+          Đã được trích dẫn
+        </button>
 
         {(filter.q || filter.effective_status || filter.processing_status || filter.cited_only) && (
           <button
@@ -320,7 +392,7 @@ export function KbAuditTab({
               setSearchInput('')
               setFilter({ sort: 'desc', offset: 0, limit: 50 })
             }}
-            className="text-xs text-muted hover:text-heading underline cursor-pointer"
+            className="text-xs text-muted hover:text-heading underline cursor-pointer ml-auto"
           >
             Xóa bộ lọc
           </button>
@@ -328,107 +400,183 @@ export function KbAuditTab({
       </div>
 
       {/* Table */}
-      <div className="rounded-xl border border-line bg-surface-elevated shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-surface border-b border-line text-xs uppercase tracking-wider text-muted">
+      <div className="editorial-panel overflow-x-auto">
+        <table className="editorial-table text-left">
+          <thead>
+            <tr>
+              <th>Văn bản</th>
+              <th className="text-center w-24">Phiên bản</th>
+              <th className="w-44">Hiệu lực</th>
+              <th className="w-40">Trạng thái</th>
+              <th className="w-40">Agent trích dẫn</th>
+              <th className="text-right w-40">Cập nhật</th>
+              <th className="w-8" />
+            </tr>
+          </thead>
+          <tbody>
+            {loading && !data ? (
               <tr>
-                <th className="px-4 py-3 font-medium">Văn bản / Danh mục</th>
-                <th className="px-3 py-3 font-medium text-center">Phiên bản</th>
-                <th className="px-3 py-3 font-medium">Hiệu lực</th>
-                <th className="px-3 py-3 font-medium">Trạng thái</th>
-                <th className="px-3 py-3 font-medium text-center">Agent trích dẫn</th>
-                <th className="px-4 py-3 font-medium text-right">Cập nhật</th>
+                <td colSpan={7} className="py-12 text-center text-muted">
+                  Đang tải lịch sử phiên bản Kho tri thức...
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {loading && !data ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-muted">
-                    Đang tải lịch sử phiên bản Kho tri thức...
-                  </td>
-                </tr>
-              ) : !data || data.items.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-muted">
-                    Không có phiên bản Kho tri thức nào khớp bộ lọc.
-                  </td>
-                </tr>
-              ) : (
-                data.items.map((item: KbAuditVersionItem) => {
-                  const eff = EFFECTIVE_BADGE[item.effective_status]
-                  const proc = PROCESSING_BADGE[item.processing_status] ?? {
-                    label: item.processing_status,
-                    cls: 'bg-slate-100 text-slate-600 border-slate-200',
-                  }
-                  return (
-                    <tr
-                      key={item.version_id}
-                      onClick={() => setSelectedId(item.version_id)}
-                      className="hover:bg-surface/70 cursor-pointer transition"
-                    >
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-heading line-clamp-1">{item.title}</div>
-                        <div className="text-xs text-muted mt-0.5 flex items-center gap-2">
-                          <span>{item.category_title}</span>
-                          <span>·</span>
-                          <span className="font-mono text-[11px]">
-                            SHA {item.content_hash.slice(0, 8)}
-                          </span>
+            ) : !data || data.items.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="py-12 text-center text-muted">
+                  Không có phiên bản Kho tri thức nào khớp bộ lọc.
+                </td>
+              </tr>
+            ) : (
+              data.items.map((item: KbAuditVersionItem) => {
+                const eff = EFFECTIVE_BADGE[item.effective_status]
+                const proc = PROCESSING_META[item.processing_status] ?? {
+                  label: item.processing_status,
+                  textCls: 'text-muted',
+                  icon: 'pending' as const,
+                }
+                const isLatest = item.version_number === item.latest_version_number
+                const citeBarPct =
+                  item.citation_count > 0
+                    ? Math.max(8, Math.round((item.citation_count / maxCitations) * 100))
+                    : 0
+                const categoryClean = cleanCategoryTitle(item.category_title)
+
+                return (
+                  <tr
+                    key={item.version_id}
+                    onClick={() => setSelectedId(item.version_id)}
+                    className="cursor-pointer group"
+                  >
+                    <td>
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-7 h-7 rounded bg-surface border border-line text-brand flex items-center justify-center shrink-0 mt-0.5">
+                          <FileText className="w-3.5 h-3.5" />
                         </div>
-                      </td>
-                      <td className="px-3 py-3 text-center">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-surface border border-line text-heading">
-                          v{item.version_number}
-                          <span className="text-muted font-normal ml-0.5">
-                            /{item.latest_version_number}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-xs text-muted whitespace-nowrap">
-                        <div>Từ: {fmtDate(item.effective_date)}</div>
-                        <div>Đến: {fmtDate(item.expiry_date)}</div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="flex flex-col gap-1 items-start">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${eff.cls}`}
-                          >
-                            {eff.label}
-                          </span>
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${proc.cls}`}
-                          >
-                            {proc.label}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 text-center">
-                        <div className="font-semibold text-heading">{item.citation_count}</div>
-                        {item.last_cited_at && (
-                          <div className="text-[11px] text-muted">
-                            {fmtDateTime(item.last_cited_at)}
+                        <div className="min-w-0">
+                          <div className="font-medium text-heading group-hover:text-brand transition line-clamp-1">
+                            {item.title}
                           </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right text-xs text-muted whitespace-nowrap">
-                        <div>{fmtDateTime(item.updated_at)}</div>
-                        <div className="text-[11px] text-heading/80 mt-0.5">
-                          {item.updated_by?.username ?? 'Hệ thống / Seed'}
+                          <div className="mt-1 flex items-center gap-2">
+                            <span
+                              className="inline-block max-w-[260px] truncate px-1.5 py-0.5 rounded bg-surface text-[11px] text-muted"
+                              title={item.category_title}
+                            >
+                              {categoryClean}
+                            </span>
+                          </div>
                         </div>
-                      </td>
-                    </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                      </div>
+                    </td>
+
+                    <td className="text-center whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-semibold tabular-nums border ${
+                          isLatest
+                            ? 'bg-brand/8 text-brand border-brand/25'
+                            : 'bg-surface text-muted border-line'
+                        }`}
+                      >
+                        v{item.version_number}
+                        <span className="font-normal opacity-65">/{item.latest_version_number}</span>
+                      </span>
+                    </td>
+
+                    <td
+                      className="text-xs text-body whitespace-nowrap tabular-nums"
+                      title={`Từ ${fmtDate(item.effective_date)} — Đến ${fmtDate(item.expiry_date)}`}
+                    >
+                      <div className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-muted shrink-0" />
+                        <span>{fmtDate(item.effective_date)}</span>
+                        <span className="text-muted">→</span>
+                        <span className="text-muted">
+                          {item.expiry_date ? fmtDate(item.expiry_date) : '∞'}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="whitespace-nowrap">
+                      <div className="flex flex-col items-start gap-1">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium border whitespace-nowrap ${eff.cls}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${eff.dot}`} />
+                          {eff.label}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 text-[11px] ${proc.textCls}`}
+                        >
+                          {proc.icon === 'ok' ? (
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          ) : proc.icon === 'err' ? (
+                            <AlertCircle className="w-3 h-3 shrink-0" />
+                          ) : (
+                            <Clock className="w-3 h-3 shrink-0" />
+                          )}
+                          {proc.label}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="whitespace-nowrap">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`min-w-[2ch] text-right font-semibold tabular-nums ${
+                            item.citation_count > 0 ? 'text-heading' : 'text-muted/60'
+                          }`}
+                        >
+                          {item.citation_count}
+                        </span>
+                        <div className="flex-1 max-w-[84px] h-1.5 rounded-sm bg-[#e6edf0] overflow-hidden">
+                          {citeBarPct > 0 && (
+                            <div
+                              className="h-full bg-brand rounded-sm"
+                              style={{ width: `${citeBarPct}%` }}
+                            />
+                          )}
+                        </div>
+                      </div>
+                      {item.last_cited_at && (
+                        <div
+                          className="text-[11px] text-muted mt-1 tabular-nums"
+                          title={`Trích dẫn gần nhất: ${fmtDateTime(item.last_cited_at)}`}
+                        >
+                          Gần nhất {fmtShortDate(item.last_cited_at)}
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="text-right text-xs whitespace-nowrap">
+                      <div className="text-body tabular-nums">{fmtDateTime(item.updated_at)}</div>
+                      <div className="inline-flex items-center justify-end gap-1 text-[11px] text-muted mt-0.5">
+                        {item.updated_by?.username ? (
+                          <>
+                            <User className="w-3 h-3 shrink-0" />
+                            <span>{item.updated_by.username}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Cpu className="w-3 h-3 shrink-0" />
+                            <span>Hệ thống</span>
+                          </>
+                        )}
+                      </div>
+                    </td>
+
+                    <td className="text-right">
+                      <ChevronRight className="w-4 h-4 text-muted/40 group-hover:text-brand transition inline-block" />
+                    </td>
+                  </tr>
+                )
+              })
+            )}
+          </tbody>
+        </table>
 
         {/* Pagination */}
         {total > 0 && (
           <div className="px-4 py-3 border-t border-line flex items-center justify-between text-xs text-muted">
-            <span>
+            <span className="tabular-nums">
               Hiển thị {offset + 1}–{Math.min(offset + limit, total)} / {total} phiên bản
             </span>
             <div className="flex items-center gap-2">
@@ -442,7 +590,7 @@ export function KbAuditTab({
               >
                 Trước
               </button>
-              <span>
+              <span className="tabular-nums">
                 Trang {currentPage}/{totalPages}
               </span>
               <button
@@ -478,7 +626,7 @@ export function KbAuditTab({
               <button
                 type="button"
                 onClick={() => setSelectedId(null)}
-                className="p-1.5 rounded-lg text-muted hover:text-heading hover:bg-surface cursor-pointer"
+                className="p-1.5 rounded-md text-muted hover:text-heading hover:bg-surface cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -490,16 +638,19 @@ export function KbAuditTab({
               ) : (
                 <>
                   {/* Metadata */}
-                  <div className="rounded-xl border border-line bg-surface p-4 space-y-2.5 text-sm">
+                  <div className="rounded-lg border border-line bg-surface p-4 space-y-2.5 text-sm">
                     <div className="font-semibold text-heading text-base">{detail.title}</div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${EFFECTIVE_BADGE[detail.effective_status].cls}`}
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium border whitespace-nowrap ${EFFECTIVE_BADGE[detail.effective_status].cls}`}
                       >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${EFFECTIVE_BADGE[detail.effective_status].dot}`}
+                        />
                         {EFFECTIVE_BADGE[detail.effective_status].label}
                       </span>
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border border-line bg-surface-elevated text-heading">
-                        Phiên bản v{detail.version_number} / v{detail.latest_version_number}
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-medium border border-line bg-surface-elevated text-heading">
+                        v{detail.version_number} / v{detail.latest_version_number}
                       </span>
                       <span className="text-xs text-muted">{detail.category_title}</span>
                     </div>

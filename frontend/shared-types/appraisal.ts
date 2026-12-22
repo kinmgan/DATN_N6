@@ -177,43 +177,43 @@ export interface AppraisalHistoryEvent {
   created_at: string
 }
 
-// ── Luồng thẩm định: cổng sàng lọc (bước 2) và 6 bước ─────────────────────────
+// ── Luồng thẩm định: 4 giai đoạn có khóa ─────────────────────────────────────
 
-export type AppraisalScreeningResult = 'PASS' | 'NEEDS_SUPPLEMENT' | 'FAIL' | 'UNKNOWN'
+export type AppraisalVerdict = 'PASS' | 'NEEDS_SUPPLEMENT' | 'FAIL'
 
-export type AppraisalFlowStepStatus = 'WAITING' | 'BLOCKED' | 'GENERATING' | 'PARTIAL' | 'FAILED' | 'DONE' | 'READY'
+/** PENDING: còn mục chưa sinh xong (xám) */
+export type AppraisalStageStatus = 'PENDING' | AppraisalVerdict
 
-export interface AppraisalScreeningItem {
+export interface AppraisalVerdictItem {
   section_id: string
   page_id: string
   title: string
   status: AppraisalSectionStatus
-  result: AppraisalScreeningResult
+  /** null: mục chưa sinh xong */
+  result: AppraisalVerdict | null
+  /** Chuyên viên đã vô hiệu hóa mọi ô kết luận của mục */
+  overridden: boolean
 }
 
-export interface AppraisalScreening {
-  result: AppraisalScreeningResult
-  items: AppraisalScreeningItem[]
-  /** Mọi section sàng lọc đã sinh xong (thành công hoặc lỗi) */
-  finished: boolean
-  /** Cổng "Không đạt": các trang sau chờ chuyên viên quyết */
-  blocked: boolean
-  /** Sàng lọc xong mà các trang sau chưa được sinh */
-  can_continue: boolean
-}
-
-export interface AppraisalFlowStep {
-  step: number
+export interface AppraisalStage {
+  stage: number
   label: string
-  status: AppraisalFlowStepStatus
+  status: AppraisalStageStatus
+  /** Giai đoạn trước chưa đạt */
+  locked: boolean
   page_ids: string[]
+  total: number
+  done: number
+  generating: number
+  failed: number
+  /** Mục có ô kết luận của giai đoạn */
+  items: AppraisalVerdictItem[]
 }
 
 export interface AppraisalFlow {
-  screening: AppraisalScreening
-  steps: AppraisalFlowStep[]
+  stages: AppraisalStage[]
 }
 
-export interface AppraisalContinueOut {
+export interface AppraisalGeneratePendingOut {
   accepted: string[]
 }

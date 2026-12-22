@@ -10,24 +10,31 @@ export const CARD_CLASS =
 export function ChartCard({
   title,
   subtitle,
+  hint,
+  action,
   children,
   loading,
   className = '',
 }: {
   title: string
   subtitle?: string
+  hint?: string
+  action?: ReactNode
   children: ReactNode
   loading?: boolean
   className?: string
 }) {
   return (
-    <section className={`${CARD_CLASS} px-5 py-4 ${className}`}>
-      <div className="flex items-start justify-between gap-2 mb-4">
-        <div>
-          <h3 className="text-[15px] font-semibold font-heading text-heading">{title}</h3>
-          {subtitle && <p className="text-xs text-muted mt-1 leading-relaxed">{subtitle}</p>}
+    <section className={`${CARD_CLASS} px-5 py-4 flex flex-col ${className}`}>
+      <div className={`flex items-center justify-between gap-3 ${subtitle ? 'mb-4' : 'mb-3'}`}>
+        <div className="min-w-0" title={hint}>
+          <h3 className="text-[14.5px] font-semibold font-heading text-heading">{title}</h3>
+          {subtitle && <p className="text-xs text-muted mt-0.5 leading-relaxed">{subtitle}</p>}
         </div>
-        {loading && <Loader2 className="w-4 h-4 animate-spin text-muted shrink-0" />}
+        <div className="flex items-center gap-2 shrink-0">
+          {action}
+          {loading && <Loader2 className="w-4 h-4 animate-spin text-muted shrink-0" />}
+        </div>
       </div>
       {children}
     </section>

@@ -162,27 +162,16 @@ export function ChatPromptBox({
           )}
         </div>
 
-        {(disabled || isSubmitting) && (
+        {isSubmitting && (
           <div className="px-4 pb-2.5 pt-0.5 flex items-center justify-between gap-2 text-xs text-muted border-t border-line/40">
             <span className="inline-flex items-center gap-1.5 min-w-0">
-              {disabled ? (
-                <>
-                  <Lock className="w-3 h-3 text-muted shrink-0" />
-                  <span className="truncate">
-                    Vui lòng chọn một Workspace ở thanh bên trái để bắt đầu trò chuyện...
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Loader2 className="w-3 h-3 animate-spin text-accent shrink-0" />
-                  <span className="truncate">
-                    {statusText || 'Đang gửi câu hỏi và khởi tạo phản hồi...'}
-                  </span>
-                </>
-              )}
+              <Loader2 className="w-3 h-3 animate-spin text-accent shrink-0" />
+              <span className="truncate">
+                {statusText || 'Đang gửi câu hỏi và khởi tạo phản hồi...'}
+              </span>
             </span>
 
-            {isSubmitting && onCancel && (
+            {onCancel && (
               <button
                 type="button"
                 onClick={onCancel}

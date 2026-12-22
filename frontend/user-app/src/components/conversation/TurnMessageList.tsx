@@ -13,21 +13,17 @@ import {
   Bookmark,
   BookmarkCheck,
   Bot,
-  Brain,
   Check,
   CheckCircle2,
   Clock,
-  Compass,
   Copy,
   Loader2,
   Play,
-  Search,
   Sparkles,
   Square,
   StickyNote,
   ThumbsDown,
   ThumbsUp,
-  Wrench,
   XCircle,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
@@ -37,7 +33,7 @@ import {
 } from '@/components/investigation/citationUtils'
 import { CicConfirmationCard } from './CicConfirmationCard'
 import { type CitationRenderContext, renderMarkdownContent } from './markdownRenderer'
-import { StepTimeline } from './StepTimeline'
+import { StepTimeline, getFriendlyToolLabel } from './StepTimeline'
 
 export interface TurnMessageListProps {
   turns: TurnOut[]
@@ -102,19 +98,6 @@ function getTurnStatusMeta(status: TurnStatus): {
   }
 }
 
-function getTurnModeLabel(turn: TurnOut): string {
-  if (turn.investigation_run_id !== null) {
-    const stepsCount = turn.iteration_steps
-    return typeof stepsCount === 'number' && stepsCount > 0
-      ? `Điều tra AI (${stepsCount} bước)`
-      : 'Điều tra AI'
-  }
-  if (turn.status === 'OUT_OF_SCOPE') {
-    return 'Ngoài phạm vi'
-  }
-  return 'Phản hồi nhanh'
-}
-
 function getTerminationMeta(
   reason?: TerminationReason | string | null,
 ): {
@@ -150,10 +133,16 @@ function getTerminationMeta(
     case 'MAX_STEPS_EXCEEDED':
     case 'MAX_STEPS_REACHED':
     case 'TOOL_CALL_LIMIT_REACHED':
+      return {
+        label: 'Chạm giới hạn tra cứu',
+        icon: <Clock className="w-2.5 h-2.5 text-amber-600" />,
+        isAlert: true,
+        className: 'bg-amber-50 text-amber-800 border-amber-200',
+      }
     case 'TIMEOUT':
     case 'TIMEOUT_REACHED':
       return {
-        label: 'Chạm giới hạn bước',
+        label: 'Hết thời gian xử lý',
         icon: <Clock className="w-2.5 h-2.5 text-amber-600" />,
         isAlert: true,
         className: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -170,118 +159,31 @@ function getTerminationMeta(
   }
 }
 
-// Một bước = một vòng suy luận của LLM (khớp `iteration_steps`), lượt gọi tool nằm trong bước.
-// Kết quả cũng là số thứ tự (từ 1) của bước đang chạy. Sự kiện suy luận mang số bước đánh từ 0; các sự kiện sau đó mang số vòng đã chạy xong.
-function countReasoningSteps(stepsLog: AgentStepLogItem[]): number {
-  return stepsLog.reduce((count, item) => {
-    const startsRound =
-      item.phase.startsWith('thinking_step') || item.phase === 'force_final_synthesis'
-    return Math.max(count, startsRound ? item.step + 1 : item.step)
-  }, 0)
-}
-
-function getStreamingModeLabel(
-  activeIntent: IntentLabel | null,
-  activeRunId: string | null,
-  activeStep: number,
-): string {
-  if (activeRunId || activeIntent === 'INVESTIGATE') {
-    return activeStep > 0 ? `Điều tra AI (Bước ${activeStep})` : 'Điều tra AI'
-  }
-  if (activeIntent === 'OUT_OF_SCOPE') {
-    return 'Ngoài phạm vi'
-  }
-  if (activeIntent === 'CHITCHAT') {
-    return 'Phản hồi nhanh'
-  }
-  return 'Đang điều hướng'
-}
-
-function getStreamingPhaseMeta(
+function getStreamingHeadline(
   phase: TurnStreamingPhase,
-  statusMessage: string | null,
-  activeStep: number,
   activeToolName: string | null,
-): {
-  stepLabel: string
-  message: string
-  icon: ReactNode
-} {
+): string {
   switch (phase) {
     case 'receiving':
-      return {
-        stepLabel: 'Tiếp nhận',
-        message: statusMessage || 'Đang tiếp nhận câu hỏi...',
-        icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-accent shrink-0" />,
-      }
     case 'intent_routing':
-      return {
-        stepLabel: 'Điều hướng Intent',
-        message:
-          statusMessage || 'Đang phân tích ý định câu hỏi và điều hướng...',
-        icon: <Compass className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
-      }
     case 'run_starting':
-      return {
-        stepLabel: 'Khởi tạo điều tra',
-        message:
-          statusMessage ||
-          'Đã khởi tạo phiên điều tra. Đang chuẩn bị ngữ cảnh...',
-        icon: <Search className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
-      }
     case 'thinking_step_0':
-      return {
-        stepLabel: 'Bước 1 · Suy luận AI',
-        message:
-          statusMessage ||
-          'Bước 1: Đang suy luận và phân tích yêu cầu với mô hình AI...',
-        icon: <Brain className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
-      }
+      return 'Đang phân tích câu hỏi...'
     case 'thinking_step':
-      return {
-        stepLabel: `Bước ${activeStep} · Suy luận AI`,
-        message:
-          statusMessage ||
-          `Bước ${activeStep}: Đang suy luận tiếp theo với mô hình AI...`,
-        icon: <Brain className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
-      }
+      return 'Đang tổng hợp dữ liệu...'
     case 'tool_execution':
-      return {
-        stepLabel: activeToolName
-          ? `Bước ${activeStep} · Công cụ ${activeToolName}`
-          : `Bước ${activeStep} · Tra cứu công cụ`,
-        message:
-          statusMessage ||
-          `Bước ${activeStep}: Đang thực thi công cụ truy vấn dữ liệu thẩm định...`,
-        icon: <Wrench className="w-3.5 h-3.5 animate-spin text-accent shrink-0" />,
-      }
+      return activeToolName
+        ? `Đang ${getFriendlyToolLabel(activeToolName).toLowerCase()}...`
+        : 'Đang tra cứu dữ liệu hồ sơ...'
     case 'force_final_synthesis':
-      return {
-        stepLabel: `Bước ${activeStep} · Tổng hợp kết luận`,
-        message:
-          statusMessage ||
-          'Đang tổng hợp toàn bộ bằng chứng để đưa ra kết luận cuối cùng...',
-        icon: <Sparkles className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
-      }
+      return 'Đang tổng hợp kết luận...'
     case 'streaming_answer':
-      return {
-        stepLabel: 'Đang trả lời',
-        message: statusMessage || 'Đang xuất phản hồi từ mô hình...',
-        icon: <Sparkles className="w-3.5 h-3.5 animate-pulse text-accent shrink-0" />,
-      }
+      return 'Đang viết câu trả lời...'
     case 'canceling':
-      return {
-        stepLabel: 'Đang hủy',
-        message: statusMessage || 'Đang dừng phản hồi theo yêu cầu...',
-        icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-red-600 shrink-0" />,
-      }
+      return 'Đang dừng...'
     case 'idle':
     default:
-      return {
-        stepLabel: 'Đang xử lý',
-        message: statusMessage || 'Đang xử lý yêu cầu...',
-        icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-accent shrink-0" />,
-      }
+      return 'Đang xử lý...'
   }
 }
 
@@ -289,10 +191,7 @@ export function TurnMessageList({
   turns,
   pendingQuery = null,
   streamingPhase = 'idle',
-  statusMessage = null,
   streamingContent = '',
-  activeIntent = null,
-  activeRunId = null,
   activeToolName = null,
   stepsLog = [],
   onCancelTurn,
@@ -381,24 +280,13 @@ export function TurnMessageList({
     )
   }
 
-  const streamingModeLabel = getStreamingModeLabel(
-    activeIntent,
-    activeRunId,
-    countReasoningSteps(stepsLog),
-  )
-  const phaseMeta = getStreamingPhaseMeta(
-    streamingPhase,
-    statusMessage,
-    countReasoningSteps(stepsLog),
-    activeToolName,
-  )
+  const streamingHeadline = getStreamingHeadline(streamingPhase, activeToolName)
 
   return (
     <div className="space-y-10">
       {turns.map((turn, turnIndex) => {
         const timeStr = formatTurnTime(turn.created_at)
         const statusMeta = getTurnStatusMeta(turn.status)
-        const modeLabel = getTurnModeLabel(turn)
         const terminationMeta =
           turn.investigation_run_id !== null
             ? getTerminationMeta(turn.termination_reason)
@@ -470,9 +358,9 @@ export function TurnMessageList({
             <div className="flex items-start justify-start gap-3.5">
               <div
                 aria-hidden="true"
-                className="w-8 h-8 rounded-xl bg-champagne-light border border-accent/35 text-heading flex items-center justify-center shrink-0 mt-6 shadow-2xs"
+                className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/90 text-[#123A4D] flex items-center justify-center shrink-0 mt-6"
               >
-                <Bot className="w-4 h-4 text-accent" />
+                <Bot className="w-4 h-4" />
               </div>
 
               <div className="flex-1 min-w-0 space-y-3">
@@ -497,8 +385,6 @@ export function TurnMessageList({
                     </span>
                   )}
 
-                  <span>{modeLabel}</span>
-
                   {terminationMeta && !terminationMeta.isAlert && (
                     <>
                       <span
@@ -513,7 +399,49 @@ export function TurnMessageList({
 
                 <div className="rounded-2xl rounded-tl-sm bg-surface-elevated border border-line px-6 py-5 shadow-sm">
                   {turn.final_answer ? (
-                    renderMarkdownContent(turn.final_answer, citeCtx)
+                    <>
+                      {renderMarkdownContent(turn.final_answer, citeCtx)}
+
+                      {/* Tổng hợp nguồn trích dẫn gọn gàng cuối câu trả lời */}
+                      {numberedCitations.length > 0 && onSelectCitation && (
+                        <div className="mt-5 pt-3.5 border-t border-slate-100 space-y-2">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                            Nguồn tham chiếu ({numberedCitations.length})
+                          </div>
+                          <ul className="space-y-1">
+                            {numberedCitations.map(({ number, citation }) => {
+                              const title =
+                                citation.source_type === 'EXTERNAL_RECORD'
+                                  ? (citation.system_name ?? citation.system_code ?? 'Hệ thống ngoài')
+                                  : (citation.doc_title ?? 'Tài liệu hồ sơ')
+                              const pageText =
+                                citation.source_type !== 'EXTERNAL_RECORD' && citation.page_number
+                                  ? `Tr. ${citation.page_number}`
+                                  : null
+                              return (
+                                <li key={citation.citation_id}>
+                                  <button
+                                    type="button"
+                                    onClick={() => onSelectCitation(citation)}
+                                    className="group/src flex items-baseline gap-2 w-full rounded-lg px-2 py-1 -mx-2 text-left text-xs text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+                                  >
+                                    <span className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded bg-slate-100 px-1 text-[10px] font-semibold tabular-nums text-slate-600 group-hover/src:bg-[#123A4D] group-hover/src:text-white transition-colors">
+                                      {number}
+                                    </span>
+                                    <span className="truncate font-medium">{title}</span>
+                                    {pageText && (
+                                      <span className="shrink-0 text-[11px] text-slate-400 tabular-nums">
+                                        · {pageText}
+                                      </span>
+                                    )}
+                                  </button>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        </div>
+                      )}
+                    </>
                   ) : turn.status === 'PROCESSING' || turn.status === 'RECEIVED' ? (
                     <div
                       role="status"
@@ -729,48 +657,61 @@ export function TurnMessageList({
             <div className="flex-1 min-w-0 space-y-3">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted px-1">
                 <span className="font-semibold text-heading">Trợ lý Thẩm định AI</span>
-                <span>{streamingModeLabel}</span>
               </div>
 
-              <div className="rounded-2xl rounded-tl-sm bg-surface-elevated border border-line px-6 py-5 shadow-sm space-y-3.5">
-                {/* Thanh Trạng thái Tiến trình Động (Dynamic Progress Pill) */}
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="flex items-center justify-between gap-3 rounded-xl bg-champagne-light/60 border border-accent/30 px-3 py-2 text-xs text-heading"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {phaseMeta.icon}
-                    <span className="font-semibold shrink-0">
-                      [{phaseMeta.stepLabel}]
-                    </span>
-                    <span className="text-body truncate">{phaseMeta.message}</span>
-                  </div>
+              <div className="rounded-2xl rounded-tl-sm bg-surface-elevated border border-line px-5 py-4 shadow-sm space-y-3">
+                {/* Khối tiến trình gọn nhẹ: luôn chỉ có duy nhất 1 trạng thái đang xoay, không lặp chữ */}
+                <div role="status" aria-live="polite" className="space-y-2">
+                  {(() => {
+                    const timelineRunning =
+                      stepsLog.length > 0 &&
+                      streamingPhase !== 'streaming_answer' &&
+                      streamingPhase !== 'canceling'
+                    return (
+                      <>
+                        <div className="flex items-center justify-between gap-3 text-xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {!timelineRunning && (
+                              <Loader2
+                                className={`w-3.5 h-3.5 animate-spin shrink-0 ${
+                                  streamingPhase === 'canceling' ? 'text-red-600' : 'text-brand'
+                                }`}
+                              />
+                            )}
+                            <span
+                              className={`truncate ${
+                                timelineRunning
+                                  ? 'text-[11px] font-medium text-muted'
+                                  : 'font-medium text-heading'
+                              }`}
+                            >
+                              {timelineRunning ? 'Đang tra cứu & phân tích' : streamingHeadline}
+                            </span>
+                          </div>
 
-                  {onCancelTurn && streamingPhase !== 'canceling' && (
-                    <button
-                      type="button"
-                      onClick={onCancelTurn}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-surface-elevated/90 border border-red-200 text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
-                    >
-                      <Square className="w-2.5 h-2.5 fill-current" />
-                      <span>Dừng</span>
-                    </button>
-                  )}
+                          {onCancelTurn && streamingPhase !== 'canceling' && (
+                            <button
+                              type="button"
+                              onClick={onCancelTurn}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border border-line text-muted hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition-colors shrink-0 cursor-pointer"
+                            >
+                              <Square className="w-2.5 h-2.5 fill-current" />
+                              <span>Dừng</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {stepsLog.length > 0 && (
+                          <StepTimeline stepsLog={stepsLog} isRunning={timelineRunning} />
+                        )}
+                      </>
+                    )
+                  })()}
                 </div>
-
-                {/* Timeline ReAct: gom theo bước, bước đã xong tự đóng */}
-                {stepsLog.length > 0 && (
-                  <StepTimeline
-                    stepsLog={stepsLog}
-                    stepCount={countReasoningSteps(stepsLog)}
-                    isRunning={streamingPhase !== 'streaming_answer'}
-                  />
-                )}
 
                 {/* Nội dung token đang stream theo thời gian thực */}
                 {streamingContent && (
-                  <div className="pt-0.5">
+                  <div className="pt-2 border-t border-line/60">
                     {renderMarkdownContent(streamingContent)}
                   </div>
                 )}

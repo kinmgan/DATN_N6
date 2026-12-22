@@ -120,39 +120,37 @@ class PageDetail(BaseModel):
     read_only: bool
 
 
-# ── Luồng thẩm định (cổng sàng lọc và 6 bước) ────────────────────────────────
+# ── Luồng thẩm định (4 giai đoạn có khóa) ────────────────────────────────────
 
-ScreeningResultOut = Literal["PASS", "NEEDS_SUPPLEMENT", "FAIL", "UNKNOWN"]
-FlowStepStatus = Literal["WAITING", "BLOCKED", "GENERATING", "PARTIAL", "FAILED", "DONE", "READY"]
+VerdictOut = Literal["PASS", "NEEDS_SUPPLEMENT", "FAIL"]
+StageStatusOut = Literal["PENDING", "PASS", "NEEDS_SUPPLEMENT", "FAIL"]
 
 
-class FlowScreeningItemOut(BaseModel):
+class FlowVerdictItemOut(BaseModel):
     section_id: uuid.UUID
     page_id: uuid.UUID
     title: str
     status: SectionStatus
-    result: ScreeningResultOut
+    result: VerdictOut | None  # null: section chưa sinh xong
+    overridden: bool  # chuyên viên đã vô hiệu hóa mọi ô kết luận của section
 
 
-class FlowScreeningOut(BaseModel):
-    result: ScreeningResultOut
-    items: list[FlowScreeningItemOut]
-    finished: bool  # mọi section sàng lọc đã sinh xong (thành công hoặc lỗi)
-    blocked: bool  # cổng "Không đạt", các trang sau chờ chuyên viên quyết
-    can_continue: bool  # sàng lọc xong mà các trang sau chưa được sinh
-
-
-class FlowStepOut(BaseModel):
-    step: int
+class FlowStageOut(BaseModel):
+    stage: int
     label: str
-    status: FlowStepStatus
+    status: StageStatusOut  # PENDING: còn section chưa sinh xong
+    locked: bool  # giai đoạn trước chưa đạt
     page_ids: list[uuid.UUID]
+    total: int
+    done: int
+    generating: int
+    failed: int
+    items: list[FlowVerdictItemOut]  # section có ô kết luận của giai đoạn
 
 
 class FlowOut(BaseModel):
-    screening: FlowScreeningOut
-    steps: list[FlowStepOut]
+    stages: list[FlowStageOut]
 
 
-class ContinueOut(BaseModel):
+class GeneratePendingOut(BaseModel):
     accepted: list[uuid.UUID]

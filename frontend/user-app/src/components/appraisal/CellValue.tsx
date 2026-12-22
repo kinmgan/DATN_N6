@@ -28,7 +28,13 @@ export function CellValue({ cell, onSelectCitation }: CellValueProps) {
     }
   }, [open])
 
-  if (!cell) return <span className="text-muted/70 text-xs italic">Chưa có giá trị</span>
+  if (!cell) {
+    return (
+      <span className="text-slate-300 select-none text-sm" title="Chưa có giá trị">
+        —
+      </span>
+    )
+  }
 
   const flags = Array.from(new Set(cell.flags.map((f) => CELL_FLAG_TEXT[f]).filter(Boolean)))
   const failedFormula = cell.formula?.reason
@@ -48,7 +54,7 @@ export function CellValue({ cell, onSelectCitation }: CellValueProps) {
         }}
         className={`inline-flex items-center gap-1 text-left tabular-nums ${
           hasDetail ? 'cursor-pointer hover:underline decoration-dotted underline-offset-4' : 'cursor-default'
-        } ${empty ? 'text-muted/70 italic text-xs' : 'text-heading'}`}
+        } ${empty ? 'text-slate-400 italic text-xs' : 'text-slate-900 font-medium'}`}
         title={failedFormula ?? flags.join('; ') ?? undefined}
       >
         {failedFormula ? (

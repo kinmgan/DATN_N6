@@ -1,6 +1,16 @@
-import type { PerformanceFilter, PerformanceOrigin } from '@shared/index'
+import type { PerformanceFilter, PerformanceOrigin, PerformanceTurnFilter } from '@shared/index'
 
 export type RangeKey = '24h' | '7d' | '30d'
+
+/** Bộ lọc nhanh trên tab Lượt chạy (gộp thêm danh sách phản hồi chưa tốt). */
+export type TurnQuickFilter = PerformanceTurnFilter | 'bad_feedback'
+
+export const TURN_QUICK_FILTERS: { value: TurnQuickFilter; label: string }[] = [
+  { value: 'slowest', label: 'Chậm nhất' },
+  { value: 'errors', label: 'Lỗi' },
+  { value: 'bad_feedback', label: 'Đánh giá chưa tốt' },
+  { value: 'all', label: 'Tất cả' },
+]
 
 export const RANGE_OPTIONS: { value: RangeKey; label: string; hours: number }[] = [
   { value: '24h', label: '24 giờ', hours: 24 },

@@ -12,6 +12,7 @@ from app.core.enums import UserRole
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=1)
+    expected_role: UserRole | None = None
 
     @field_validator("username", mode="before")
     @classmethod
@@ -21,6 +22,7 @@ class LoginRequest(BaseModel):
 
 class MicrosoftSsoRequest(BaseModel):
     id_token: str = Field(min_length=20, max_length=8192)
+    expected_role: UserRole | None = None
 
 
 class ChangePasswordRequest(BaseModel):

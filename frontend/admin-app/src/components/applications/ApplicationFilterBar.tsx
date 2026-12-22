@@ -53,7 +53,7 @@ export function ApplicationFilterBar({
               }
             }}
             placeholder="Tìm theo tên doanh nghiệp, mã số thuế..."
-            className="w-full pl-4 pr-10 py-2 rounded-full bg-surface-elevated border border-[#cfdcd7] text-sm text-heading placeholder:text-muted/80 shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand/15 focus:border-brand transition"
+            className="w-full pl-3.5 pr-10 py-2 rounded-md bg-surface-elevated border border-[#cfdcd7] text-sm text-heading placeholder:text-muted/80 shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand/15 focus:border-brand transition"
           />
           <button
             type="submit"
@@ -70,7 +70,7 @@ export function ApplicationFilterBar({
         <select
           value={status}
           onChange={(e) => onStatusChange(e.target.value as ApplicationStatus | '')}
-          className="px-4 py-2 rounded-full bg-surface-elevated border border-[#cfdcd7] text-sm text-heading shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand/15 focus:border-brand cursor-pointer"
+          className="px-3.5 py-2 rounded-md bg-surface-elevated border border-[#cfdcd7] text-sm text-heading shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand/15 focus:border-brand cursor-pointer"
         >
           <option value="">Tất cả trạng thái</option>
           <option value="ONBOARDED">Chờ tiếp nhận</option>

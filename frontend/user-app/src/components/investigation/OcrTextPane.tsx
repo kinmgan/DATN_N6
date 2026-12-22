@@ -4,7 +4,6 @@ import type {
   OcrBlockOut,
   OcrPageOut,
   OcrReviewReason,
-  OcrSummaryOut,
   OcrTableCellOut,
   WorkspaceDocumentOcrPageResponse,
 } from '@shared/index'
@@ -26,14 +25,6 @@ const REASON_LABELS: Record<OcrReviewReason, string> = {
 const DISCLAIMER = 'Độ tin cậy do mô hình OCR tự đánh giá, không bảo đảm nội dung đúng.'
 
 const percent = (value: number) => `${Math.round(value * 100)}%`
-
-function pageLabel(page: number, summary: OcrSummaryOut | null): string {
-  const notes = [
-    summary?.review_pages.includes(page) ? 'cần kiểm tra' : null,
-    summary?.rotated_pages.includes(page) ? 'đã tự xoay' : null,
-  ].filter(Boolean)
-  return notes.length ? `Trang ${page} — ${notes.join(', ')}` : `Trang ${page}`
-}
 
 function QualityLabel({ page }: { page: OcrPageOut }) {
   if (page.needs_review === null) {
@@ -65,48 +56,6 @@ function QualityLabel({ page }: { page: OcrPageOut }) {
         </span>
       )}
     </>
-  )
-}
-
-interface OcrPageStatusBarProps {
-  page: OcrPageOut | null
-  summary: OcrSummaryOut | null
-  currentPage: number
-  totalPages: number
-  onSelectPage: (page: number) => void
-}
-
-export function OcrPageStatusBar({
-  page,
-  summary,
-  currentPage,
-  totalPages,
-  onSelectPage,
-}: OcrPageStatusBarProps) {
-  return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-line/60 px-2.5 py-1.5 text-[11px]">
-      {totalPages > 0 && (
-        <select
-          value={currentPage}
-          onChange={(e) => onSelectPage(Number(e.target.value))}
-          aria-label="Chọn trang"
-          className="rounded-md border border-line bg-surface px-1.5 py-1 text-[11px] text-body outline-none focus:border-brand"
-        >
-          {Array.from({ length: totalPages }, (_, i) => (
-            <option key={i + 1} value={i + 1}>
-              {pageLabel(i + 1, summary)}
-            </option>
-          ))}
-        </select>
-      )}
-      {page && Boolean(page.rotation_applied) && (
-        <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-blue-700">
-          <RotateCw className="h-3 w-3 shrink-0" />
-          Đã tự xoay {page.rotation_applied}°
-        </span>
-      )}
-      {page && <QualityLabel page={page} />}
-    </div>
   )
 }
 
@@ -164,13 +113,23 @@ export function OcrTextPane({ response, error, activeBlockId, onHover, onSelect 
 
   return (
     <div className="space-y-2 p-3">
-      <div className="flex items-center justify-between">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Văn bản trích xuất</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-2">
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <p className="font-semibold uppercase tracking-wider text-muted">Văn bản trích xuất</p>
+          <span aria-hidden="true" className="text-line">·</span>
+          <QualityLabel page={page} />
+          {Boolean(page.rotation_applied) && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-blue-700">
+              <RotateCw className="h-3 w-3 shrink-0" />
+              Đã tự xoay {page.rotation_applied}°
+            </span>
+          )}
+        </div>
         {blocks.length > 0 && (
           <button
             type="button"
             onClick={() => void copy()}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] text-muted hover:bg-surface hover:text-heading"
+            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] text-muted hover:bg-surface hover:text-heading cursor-pointer"
           >
             {copied === pageText ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
             {copied === pageText ? 'Đã sao chép' : 'Sao chép trang'}

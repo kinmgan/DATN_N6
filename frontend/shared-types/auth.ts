@@ -3,10 +3,12 @@ import type { UserRole } from './enums'
 export interface LoginRequest {
   username: string
   password: string
+  expected_role?: UserRole
 }
 
 export interface MicrosoftSsoRequest {
   id_token: string
+  expected_role?: UserRole
 }
 
 export interface UserOut {
