@@ -19,11 +19,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.enums import TerminationReason, TurnStatus, WorkspaceStatus
 from app.core.exceptions import NotFoundError
 from app.modules.appraisal.catalog import FORMULA_KEYS_BY_KEY
+from app.modules.appraisal.defaults import (
+    CLARIFICATION_SECTION_TITLE,
+    CROSS_CHECK_SECTION_TITLE,
+    LEGACY_RISK_SECTION_TITLE,
+    OVERALL_ASSESSMENT_SECTION_TITLE,
+)
 from app.modules.appraisal.dtos.appraisal_page import (
     CellView,
     CommentaryView,
     DisabledInfo,
     FieldView,
+    FlowBriefOut,
     FlowOut,
     FlowStageOut,
     FlowVerdictItemOut,
@@ -35,7 +42,12 @@ from app.modules.appraisal.dtos.appraisal_page import (
     SectionView,
     SystemSourceInfo,
 )
-from app.modules.appraisal.enums import AppraisalAction, AppraisalLayout, AppraisalSourceType
+from app.modules.appraisal.enums import (
+    AppraisalAction,
+    AppraisalDataType,
+    AppraisalLayout,
+    AppraisalSourceType,
+)
 from app.modules.appraisal.models.records import (
     AppraisalBlockEvent,
     AppraisalFieldValue,
@@ -46,13 +58,21 @@ from app.modules.appraisal.models.template import AppraisalField, AppraisalPage,
 from app.modules.appraisal.services.display import format_display
 from app.modules.appraisal.services.fingerprint import compute_workspace_fingerprint
 from app.modules.appraisal.services.flow import (
+    STAGE_BY_PAGE_TITLE,
+    STAGE_DETAIL,
+    STAGE_SUMMARY,
     PageInfo,
     SectionInfo,
     build_plan,
     is_verdict_field,
     verdict_kind,
 )
-from app.modules.appraisal.services.formulas import SourceCell, compute_formula
+from app.modules.appraisal.services.formulas import (
+    FLAG_CROSS_CHECK_MISMATCH,
+    FLAG_CROSS_CHECK_WARNING,
+    SourceCell,
+    compute_formula,
+)
 from app.modules.appraisal.services.generation_service import is_turn_stuck
 from app.modules.appraisal.services.page_bootstrap import (
     ensure_workspace_pages,
@@ -71,6 +91,90 @@ _TRACKED_FIELD_ATTRS = ("name", "data_type", "options", "hint", "source_type", "
 
 FAILED_MESSAGE = "Lượt sinh bị lỗi hoặc bị hủy."
 STUCK_MESSAGE = "Lượt sinh bị treo quá lâu."
+DEFAULT_DIGEST_MAX_CHARS = 12_000
+
+
+def _extract_node_text(node: dict[str, Any]) -> str:
+    if node.get("type") == "appraisalSection":
+        return ""
+    if node.get("type") == "text":
+        return str(node.get("text") or "")
+    parts = [_extract_node_text(child) for child in (node.get("content") or []) if isinstance(child, dict)]
+    joiner = "" if node.get("type") in ("paragraph", "heading") else "\n"
+    return joiner.join(p for p in parts if p)
+
+
+def _extract_analyst_notes(doc: dict[str, Any] | None) -> list[str]:
+    if not doc:
+        return []
+    notes: list[str] = []
+    for node in doc.get("content") or []:
+        if not isinstance(node, dict) or node.get("type") == "appraisalSection":
+            continue
+        text = _extract_node_text(node).strip()
+        if text:
+            notes.append(text)
+    return notes
+
+
+def _doc_has_conclusion(doc: dict[str, Any] | None) -> bool:
+    if not doc:
+        return False
+    for node in doc.get("content") or []:
+        if not isinstance(node, dict) or node.get("type") != "heading":
+            continue
+        text = _extract_node_text(node).strip().casefold()
+        if text.startswith("kết luận"):
+            return True
+    return False
+
+
+def _format_cell_for_digest(cell: CellView) -> str | None:
+    if cell.display:
+        return cell.display
+    if cell.formula and cell.formula.reason:
+        return f"Không tính được ({cell.formula.reason})"
+    return None
+
+
+def _render_section_digest(view: SectionView, *, include_commentary: bool) -> list[str]:
+    lines: list[str] = []
+    data_fields = [f for f in view.fields if f.source_type != AppraisalSourceType.COMMENTARY and not f.disabled]
+    if view.layout == AppraisalLayout.LIST:
+        for row_idx in range(view.row_count):
+            row_parts: list[str] = []
+            for f in data_fields:
+                cell = next((c for c in f.cells if c.row_index == row_idx), None)
+                if cell is None:
+                    continue
+                val = _format_cell_for_digest(cell)
+                if val:
+                    row_parts.append(f"{f.name}: {val}")
+            if row_parts:
+                lines.append(f"- Dòng {row_idx + 1}: " + "; ".join(row_parts))
+    elif view.layout == AppraisalLayout.PERIOD:
+        for f in data_fields:
+            period_parts: list[str] = []
+            for cell in f.cells:
+                val = _format_cell_for_digest(cell)
+                if val:
+                    label = cell.period or ""
+                    period_parts.append(f"{label}: {val}" if label else val)
+            if period_parts:
+                lines.append(f"- {f.name}: " + " | ".join(period_parts))
+    else:
+        for f in data_fields:
+            for cell in f.cells:
+                val = _format_cell_for_digest(cell)
+                if val:
+                    lines.append(f"- {f.name}: {val}")
+                    break
+
+    if include_commentary and view.commentary and not view.commentary.disabled and view.commentary.answer:
+        answer = " ".join(view.commentary.answer.split())
+        if answer:
+            lines.append(f"- Nhận xét AI: {answer}")
+    return lines
 
 
 @dataclass(slots=True)
@@ -141,6 +245,8 @@ class _Ctx:
     fingerprint: str
     enriched: dict[uuid.UUID, list[EnrichedEvidenceOut]] = field(default_factory=dict)  # theo run_id
     lookup: dict[tuple[str, str | None], SourceCell] = field(default_factory=dict)
+    text_lookup: dict[str, str] = field(default_factory=dict)
+    periods_by_code: dict[str, list[str]] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)
 
 
@@ -377,6 +483,12 @@ class AppraisalPageReadService:
                         continue
                     period = v.period if section.layout == AppraisalLayout.PERIOD else None
                     ctx.lookup.setdefault((f.code, period), SourceCell(v.value_number, disabled))
+                    if period is not None:
+                        bucket = ctx.periods_by_code.setdefault(f.code, [])
+                        if period not in bucket:
+                            bucket.append(period)
+                    elif not disabled and v.value_text:
+                        ctx.text_lookup.setdefault(f.code, v.value_text)
 
     # ── Dựng view ────────────────────────────────────────────────────────────
 
@@ -450,6 +562,7 @@ class AppraisalPageReadService:
             view.cells.sort(key=_sort_key)
             field_views.append(view)
 
+        has_cross_check_alert = False
         for f, view in formula_fields:
             spec = FORMULA_KEYS_BY_KEY.get(f.formula_key or "")
             if spec is None or layout == AppraisalLayout.LIST:
@@ -463,23 +576,37 @@ class AppraisalPageReadService:
                 periods.update(t for t in targets if t)
             for period in targets:
                 result = compute_formula(
-                    f.formula_key or "", period, lambda code, at: ctx.lookup.get((code, at)), ctx.names
+                    f.formula_key or "",
+                    period,
+                    lambda code, at: ctx.lookup.get((code, at)),
+                    ctx.names,
+                    available_periods=ctx.periods_by_code,
+                    text_lookup=ctx.text_lookup.get,
                 )
+                if (
+                    not view.disabled
+                    and any(fl in (FLAG_CROSS_CHECK_MISMATCH, FLAG_CROSS_CHECK_WARNING) for fl in result.flags)
+                ):
+                    has_cross_check_alert = True
                 view.cells.append(
                     CellView(
                         period=period,
-                        display=format_display(f.data_type, None, result.value),
+                        display=result.display_override or format_display(f.data_type, None, result.value),
                         value_number=result.value,
+                        flags=list(result.flags),
                         formula=FormulaInfo(
                             formula_key=spec.key,
                             expression=spec.expression,
                             reason=result.reason,
+                            detail=result.detail,
                         ),
                     )
                 )
             view.cells.sort(key=_sort_key)
 
         labels: list[str] = []
+        if has_cross_check_alert and section.deleted_at is None:
+            labels.append("CROSS_CHECK_ALERT")
         if gen is not None and section.deleted_at is None:
             run = ctx.runs.get(run_id) if run_id is not None else None
             if run is not None and run.termination_reason == TerminationReason.INSUFFICIENT_EVIDENCE:
@@ -533,6 +660,167 @@ class AppraisalPageReadService:
         )
 
     # ── API ──────────────────────────────────────────────────────────────────
+
+    async def _latest_page_docs(
+        self, workspace_id: uuid.UUID, page_ids: Sequence[uuid.UUID]
+    ) -> dict[uuid.UUID, dict[str, Any]]:
+        if not page_ids:
+            return {}
+        rows = (
+            await self.session.scalars(
+                select(AppraisalPageVersion)
+                .where(
+                    AppraisalPageVersion.workspace_id == workspace_id,
+                    AppraisalPageVersion.page_id.in_(page_ids),
+                )
+                .order_by(AppraisalPageVersion.page_id, AppraisalPageVersion.version_no.desc())
+            )
+        ).all()
+        docs: dict[uuid.UUID, dict[str, Any]] = {}
+        for row in rows:
+            docs.setdefault(row.page_id, row.doc)
+        return docs
+
+    async def stage_digest(
+        self,
+        workspace_id: uuid.UUID,
+        *,
+        include_stage4: bool = False,
+        exclude_section_id: uuid.UUID | None = None,
+        max_chars: int = DEFAULT_DIGEST_MAX_CHARS,
+    ) -> str:
+        """Tóm tắt số liệu, nhận xét AI và ý kiến chuyên viên của các giai đoạn trước (bơm vào GĐ 4).
+
+        Khi vượt trần `max_chars`, cắt nhận xét AI trước và giữ nguyên số liệu + ý kiến chuyên viên.
+        """
+        ctx = await self._load(workspace_id)
+        by_page: dict[uuid.UUID, list[AppraisalSection]] = defaultdict(list)
+        pages: dict[uuid.UUID, AppraisalPage] = {}
+        for page, section in ctx.active:
+            stage = STAGE_BY_PAGE_TITLE.get(page.title.strip(), STAGE_DETAIL)
+            if stage > STAGE_SUMMARY or (stage == STAGE_SUMMARY and not include_stage4):
+                continue
+            pages[page.page_id] = page
+            by_page[page.page_id].append(section)
+
+        if not pages:
+            return ""
+
+        docs = await self._latest_page_docs(workspace_id, list(pages))
+
+        def _assemble(*, include_commentary: bool) -> str:
+            page_chunks: list[str] = []
+            for page_id, page in pages.items():
+                section_chunks: list[str] = []
+                for section in by_page[page_id]:
+                    if section.section_id == exclude_section_id:
+                        continue
+                    if section.title.strip() == CROSS_CHECK_SECTION_TITLE:
+                        continue
+                    view = self._view(ctx, section)
+                    sec_lines = _render_section_digest(view, include_commentary=include_commentary)
+                    if sec_lines:
+                        section_chunks.append(f"### {section.title}\n" + "\n".join(sec_lines))
+                notes = _extract_analyst_notes(docs.get(page_id))
+                if notes:
+                    section_chunks.append("### Ý kiến chuyên viên\n" + "\n".join(f"- {n}" for n in notes))
+                if section_chunks:
+                    page_chunks.append(f"## Trang: {page.title}\n" + "\n".join(section_chunks))
+            return "\n\n".join(page_chunks)
+
+        full = _assemble(include_commentary=True)
+        if len(full) <= max_chars:
+            return full
+        trimmed = _assemble(include_commentary=False)
+        if len(trimmed) <= max_chars:
+            return trimmed
+        suffix = "\n... (đã rút gọn)"
+        return trimmed[: max(0, max_chars - len(suffix))].rstrip() + suffix
+
+    async def _build_brief(self, workspace_id: uuid.UUID, ctx: _Ctx) -> FlowBriefOut:
+        company_name = ctx.text_lookup.get("ten_doanh_nghiep")
+        loan_purpose = ctx.text_lookup.get("muc_dich_vay")
+
+        req_cell = ctx.lookup.get(("so_tien_de_nghi", None))
+        requested_amount: str | None = None
+        if req_cell is not None and not req_cell.disabled and req_cell.value is not None:
+            requested_amount = format_display(AppraisalDataType.MONEY, None, req_cell.value)
+
+        term_cell = ctx.lookup.get(("thoi_han_vay", None))
+        loan_term_months: str | None = None
+        if term_cell is not None and not term_cell.disabled and term_cell.value is not None:
+            term_display = format_display(AppraisalDataType.NUMBER, None, term_cell.value)
+            if term_display:
+                loan_term_months = f"{term_display} tháng"
+
+        clarification_count = 0
+        clarification_section_id: uuid.UUID | None = None
+        clarification_page_id: uuid.UUID | None = None
+        assessment_section_id: uuid.UUID | None = None
+        assessment_page_id: uuid.UUID | None = None
+        summary_page_ids: list[uuid.UUID] = []
+
+        for page, section in ctx.active:
+            if STAGE_BY_PAGE_TITLE.get(page.title.strip(), STAGE_DETAIL) == STAGE_SUMMARY:
+                if page.page_id not in summary_page_ids:
+                    summary_page_ids.append(page.page_id)
+            title = section.title.strip()
+            if title in (CLARIFICATION_SECTION_TITLE, LEGACY_RISK_SECTION_TITLE) and clarification_section_id is None:
+                clarification_section_id = section.section_id
+                clarification_page_id = page.page_id
+                view = self._view(ctx, section)
+                if view.status == "DONE":
+                    clarification_count = view.row_count
+            elif title == OVERALL_ASSESSMENT_SECTION_TITLE and assessment_section_id is None:
+                assessment_section_id = section.section_id
+                assessment_page_id = page.page_id
+
+        summary_docs = await self._latest_page_docs(workspace_id, summary_page_ids)
+        has_conclusion = any(_doc_has_conclusion(doc) for doc in summary_docs.values())
+
+        return FlowBriefOut(
+            company_name=company_name,
+            requested_amount=requested_amount,
+            loan_term_months=loan_term_months,
+            loan_purpose=loan_purpose,
+            clarification_count=clarification_count,
+            clarification_section_id=clarification_section_id,
+            clarification_page_id=clarification_page_id,
+            assessment_section_id=assessment_section_id,
+            assessment_page_id=assessment_page_id,
+            has_conclusion=has_conclusion,
+        )
+
+    async def cross_check_alerts(self, workspace_id: uuid.UUID) -> list[str]:
+        """Danh sách mô tả các sai lệch đối chiếu chéo đang có cờ cảnh báo (dùng để bơm vào prompt AI GĐ 4)."""
+        ctx = await self._load(workspace_id)
+        alerts: list[str] = []
+        for _, section in ctx.active:
+            for f in ctx.fields.get(section.section_id, []):
+                if f.deleted_at is not None or f.source_type != AppraisalSourceType.FORMULA:
+                    continue
+                if ctx.disabled[f.field_id].current is not None:
+                    continue
+                spec = FORMULA_KEYS_BY_KEY.get(f.formula_key or "")
+                if spec is None or not spec.is_cross_check:
+                    continue
+                result = compute_formula(
+                    spec.key,
+                    None,
+                    lambda code, at: ctx.lookup.get((code, at)),
+                    ctx.names,
+                    available_periods=ctx.periods_by_code,
+                    text_lookup=ctx.text_lookup.get,
+                )
+                if FLAG_CROSS_CHECK_MISMATCH in result.flags:
+                    tag = "LỆCH TRỌNG YẾU"
+                elif FLAG_CROSS_CHECK_WARNING in result.flags:
+                    tag = "CẦN LƯU Ý"
+                else:
+                    continue
+                detail = result.detail or result.display_override or ""
+                alerts.append(f"- [{tag}] {f.name}: {detail}".strip())
+        return alerts
 
     async def list_pages(self, workspace_id: uuid.UUID) -> list[PageSummary]:
         await self._ensure(workspace_id)
@@ -608,9 +896,7 @@ class AppraisalPageReadService:
             read_only=workspace.status != WorkspaceStatus.READY,
         )
 
-    async def flow_inputs(self, workspace_id: uuid.UUID) -> tuple[list[PageInfo], list[SectionInfo]]:
-        """Trang (theo thứ tự) và section còn hiệu lực kèm trạng thái, dùng cho luồng thẩm định (`flow.py`)."""
-        ctx = await self._load(workspace_id)
+    def _flow_inputs_from_ctx(self, ctx: _Ctx) -> tuple[list[PageInfo], list[SectionInfo]]:
         pages: dict[uuid.UUID, PageInfo] = {}
         sections: list[SectionInfo] = []
         for page, section in ctx.active:
@@ -635,10 +921,17 @@ class AppraisalPageReadService:
             sections.append(info)
         return list(pages.values()), sections
 
+    async def flow_inputs(self, workspace_id: uuid.UUID) -> tuple[list[PageInfo], list[SectionInfo]]:
+        """Trang (theo thứ tự) và section còn hiệu lực kèm trạng thái, dùng cho luồng thẩm định (`flow.py`)."""
+        ctx = await self._load(workspace_id)
+        return self._flow_inputs_from_ctx(ctx)
+
     async def get_flow(self, workspace_id: uuid.UUID) -> FlowOut:
         await self._ensure(workspace_id)
-        pages, sections = await self.flow_inputs(workspace_id)
+        ctx = await self._load(workspace_id)
+        pages, sections = self._flow_inputs_from_ctx(ctx)
         plan = build_plan(pages, sections)
+        brief = await self._build_brief(workspace_id, ctx)
         return FlowOut(
             stages=[
                 FlowStageOut(
@@ -664,7 +957,8 @@ class AppraisalPageReadService:
                     ],
                 )
                 for v in plan.stages
-            ]
+            ],
+            brief=brief,
         )
 
     async def page_section_views(self, workspace_id: uuid.UUID, page_id: uuid.UUID) -> dict[uuid.UUID, SectionView]:

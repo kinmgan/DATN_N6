@@ -5,11 +5,14 @@ export interface AppraisalContextValue {
   workspaceId: string
   readOnly: boolean
   sections: Record<string, AppraisalSectionView>
+  hasConclusion: boolean
   isBusy: (sectionId: string) => boolean
   onRegenerate: (section: AppraisalSectionView) => void
   onDisableField: (section: AppraisalSectionView, field: AppraisalFieldView) => void
   onEnableField: (field: AppraisalFieldView) => void
   onSelectCitation: (citation: EnrichedCitationOut) => void
+  onWriteConclusion: (sectionId: string) => void
+  onScrollToConclusion: () => void
 }
 
 export const AppraisalContext = createContext<AppraisalContextValue | null>(null)

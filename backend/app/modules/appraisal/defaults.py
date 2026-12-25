@@ -83,6 +83,14 @@ SCREENING_NEEDS_SUPPLEMENT = "Cần bổ sung"
 SCREENING_FAIL = "Không đạt"
 SCREENING_OPTIONS: tuple[str, ...] = (SCREENING_PASS, SCREENING_NEEDS_SUPPLEMENT, SCREENING_FAIL)
 
+# Section đối chiếu chéo mặc định (chỉ FORMULA, đặt đầu trang "Điều kiện và rủi ro")
+CROSS_CHECK_SECTION_TITLE = "Đối chiếu chéo"
+
+# Section điểm cần làm rõ (thay thế "Rủi ro và biện pháp giảm thiểu") và đánh giá tổng hợp cuối GĐ 4
+CLARIFICATION_SECTION_TITLE = "Điểm cần làm rõ"
+LEGACY_RISK_SECTION_TITLE = "Rủi ro và biện pháp giảm thiểu"
+OVERALL_ASSESSMENT_SECTION_TITLE = "Đánh giá tổng hợp"
+
 
 def _screening(hint: str) -> FieldDefault:
     return _ext(SCREENING_FIELD_CODE, "Kết luận sàng lọc", _CHOICE, options=SCREENING_OPTIONS, hint=hint)
@@ -97,6 +105,7 @@ _BALANCE_SHEET_FIELDS: tuple[FieldDefault, ...] = (
     _ext("tong_tai_san", "Tổng tài sản", _MONEY),
     _ext("no_ngan_han", "Nợ ngắn hạn", _MONEY),
     _ext("vay_ngan_han", "Vay và nợ thuê tài chính ngắn hạn", _MONEY),
+    _ext("vay_dai_han", "Vay và nợ thuê tài chính dài hạn", _MONEY),
     _ext("no_phai_tra", "Nợ phải trả", _MONEY),
     _ext("von_chu_so_huu", "Vốn chủ sở hữu", _MONEY),
     _ext("tong_nguon_von", "Tổng nguồn vốn", _MONEY),
@@ -474,6 +483,43 @@ DEFAULT_PAGES: tuple[PageDefault, ...] = (
         title="Điều kiện và rủi ro",
         sections=(
             SectionDefault(
+                title=CROSS_CHECK_SECTION_TITLE,
+                layout=AppraisalLayout.SINGLE,
+                instruction=None,  # chỉ FORMULA, không có turn
+                fields=(
+                    _frm(
+                        "dc_du_no_cic_bctc",
+                        "Chênh lệch dư nợ CIC và vay trên BCTC",
+                        "chenh_lech_du_no_cic_bctc",
+                        _PERCENT,
+                    ),
+                    _frm(
+                        "dc_dong_tien_t24_doanh_thu",
+                        "Tỷ lệ dòng tiền T24 / Doanh thu BCTC",
+                        "ty_le_dong_tien_t24_doanh_thu",
+                        _PERCENT,
+                    ),
+                    _frm(
+                        "dc_von_dieu_le_los_dkdn",
+                        "Chênh lệch vốn điều lệ LOS và ĐKDN",
+                        "chenh_lech_von_dieu_le_los_dkdn",
+                        _PERCENT,
+                    ),
+                    _frm(
+                        "dc_tai_san_nguon_von",
+                        "Chênh lệch Tổng tài sản và Tổng nguồn vốn",
+                        "chenh_lech_tai_san_nguon_von",
+                        _PERCENT,
+                    ),
+                    _frm(
+                        "dc_doanh_thu_ke_hoach",
+                        "Tăng trưởng doanh thu kế hoạch so với thực hiện",
+                        "tang_truong_doanh_thu_ke_hoach",
+                        _PERCENT,
+                    ),
+                ),
+            ),
+            SectionDefault(
                 title="Điều kiện cấp tín dụng",
                 layout=AppraisalLayout.LIST,
                 instruction=(
@@ -488,28 +534,36 @@ DEFAULT_PAGES: tuple[PageDefault, ...] = (
                 ),
             ),
             SectionDefault(
-                title="Rủi ro và biện pháp giảm thiểu",
+                title=CLARIFICATION_SECTION_TITLE,
                 layout=AppraisalLayout.LIST,
-                instruction="Nguồn: toàn bộ hồ sơ. Chỉ nêu rủi ro có căn cứ trong hồ sơ, rủi ro trọng yếu trước.",
-                fields=(
-                    _ext(
-                        "nhom_rui_ro",
-                        "Nhóm rủi ro",
-                        _CHOICE,
-                        options=(
-                            "Thông tin",
-                            "Tài chính",
-                            "Phương án",
-                            "Tài sản bảo đảm",
-                            "Pháp lý",
-                            "Thị trường",
-                            "Khác",
-                        ),
-                    ),
-                    _ext("mo_ta_rui_ro", "Mô tả", _TEXT),
-                    _ext("muc_do", "Mức độ", _CHOICE, options=("Cao", "Trung bình", "Thấp")),
-                    _ext("bien_phap_giam_thieu", "Biện pháp giảm thiểu đề xuất", _TEXT),
+                instruction=(
+                    "Đọc kết quả các giai đoạn trước và hồ sơ gốc, tìm những điều mà người quyết định khoản vay "
+                    "cần biết nhưng dễ bỏ sót khi xem từng mục riêng lẻ: số liệu không khớp nhau, giả định khó tin "
+                    "so với quá khứ, diễn biến có thể làm nguồn trả nợ đến chậm hoặc không đủ. Điều quan trọng nhất "
+                    "đứng trước. Trong phần nhận xét, giải thích vì sao từng điều đáng quan tâm với khoản vay này "
+                    "và những cách giải thích có thể có. Chỉ nêu điều có căn cứ; hồ sơ ít vấn đề thì nêu ít, không "
+                    "có thì nói không có. Với cột thứ hai (suy luận/đề xuất), dùng cùng trích dẫn nguồn với điểm "
+                    "tương ứng ở cột đầu."
                 ),
+                fields=(
+                    _ext("mo_ta_rui_ro", "Điều đáng chú ý", _TEXT),
+                    _ext("bien_phap_giam_thieu", "Cần gì để làm rõ hoặc giảm rủi ro", _TEXT),
+                ),
+            ),
+            SectionDefault(
+                title=OVERALL_ASSESSMENT_SECTION_TITLE,
+                layout=AppraisalLayout.SINGLE,
+                instruction=(
+                    "Trình bày đánh giá tổng hợp để chuyên viên tự kết luận về khoản vay. Chia rõ thành 3 mục ngắn "
+                    "bằng gạch đầu dòng (mỗi mục tối đa 3–4 ý, gắn số liệu và trích dẫn từ hồ sơ này):\n"
+                    "1. Điểm tích cực: các căn cứ mạnh nhất ủng hộ việc cấp tín dụng.\n"
+                    "2. Điểm cần lo ngại: các rủi ro, mâu thuẫn hoặc giả định đáng ngờ lớn nhất; khi hai mặt cùng "
+                    "nói về một dữ kiện thì chỉ rõ chỗ mâu thuẫn.\n"
+                    "3. Thông tin cần xác minh thêm: những điều mà nếu biết thêm thì quyết định có thể thay đổi.\n"
+                    "Không cố làm phần tích cực và lo ngại dài bằng nhau nếu căn cứ không cân bằng. "
+                    "Không đề xuất cho vay hay từ chối, không đề xuất hạn mức."
+                ),
+                fields=(),
             ),
         ),
     ),

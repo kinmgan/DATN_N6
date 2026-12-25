@@ -10,6 +10,7 @@ export type AppraisalSectionLabel =
   | 'STALE'
   | 'TEMPLATE_CHANGED'
   | 'REMOVED_FROM_TEMPLATE'
+  | 'CROSS_CHECK_ALERT'
 
 export type AppraisalLayout = 'SINGLE' | 'PERIOD' | 'LIST'
 
@@ -31,6 +32,7 @@ export interface AppraisalFormulaInfo {
   formula_key: string
   expression: string
   reason: string | null
+  detail?: string | null
 }
 
 export interface AppraisalCell {
@@ -210,8 +212,22 @@ export interface AppraisalStage {
   items: AppraisalVerdictItem[]
 }
 
+export interface AppraisalFlowBrief {
+  company_name: string | null
+  requested_amount: string | null
+  loan_term_months: string | null
+  loan_purpose: string | null
+  clarification_count: number
+  clarification_section_id: string | null
+  clarification_page_id: string | null
+  assessment_section_id: string | null
+  assessment_page_id: string | null
+  has_conclusion: boolean
+}
+
 export interface AppraisalFlow {
   stages: AppraisalStage[]
+  brief?: AppraisalFlowBrief | null
 }
 
 export interface AppraisalGeneratePendingOut {

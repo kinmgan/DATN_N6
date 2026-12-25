@@ -4,6 +4,8 @@ Cách chạy (từ thư mục `backend/`):
     python -m app.modules.appraisal.cli seed
     python -m app.modules.appraisal.cli backfill   # tạo trang và xếp hàng sinh cho hồ sơ đã READY
     python -m app.modules.appraisal.cli apply-screening   # thêm cổng sàng lọc vào template đang kích hoạt
+    python -m app.modules.appraisal.cli apply-cross-checks  # thêm vay dài hạn và mục Đối chiếu chéo
+    python -m app.modules.appraisal.cli apply-judgement     # nâng cấp Điểm cần làm rõ & Đánh giá tổng hợp
 """
 
 from __future__ import annotations
@@ -64,12 +66,38 @@ async def _cmd_apply_screening() -> None:
         await dispose_engine()
 
 
+async def _cmd_apply_cross_checks() -> None:
+    try:
+        async with session_scope() as session:
+            changes = await AppraisalTemplateService(session).apply_cross_check_defaults()
+        if not changes:
+            print("Template đang kích hoạt đã có mục Đối chiếu chéo và vay dài hạn, không có gì để làm.")
+        for change in changes:
+            print(f"- {change}")
+    finally:
+        await dispose_engine()
+
+
+async def _cmd_apply_judgement() -> None:
+    try:
+        async with session_scope() as session:
+            changes = await AppraisalTemplateService(session).apply_judgement_defaults()
+        if not changes:
+            print("Template đang kích hoạt đã có mục Điểm cần làm rõ và Đánh giá tổng hợp, không có gì để làm.")
+        for change in changes:
+            print(f"- {change}")
+    finally:
+        await dispose_engine()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.modules.appraisal.cli", description="Appraisal module CLI")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("seed", help="Tạo và kích hoạt template thẩm định mặc định (Phụ lục A) nếu chưa có")
     sub.add_parser("backfill", help="Tạo trang và xếp hàng sinh cho hồ sơ đã READY chưa có lần sinh nào")
     sub.add_parser("apply-screening", help="Thêm field và section sàng lọc vào template đang kích hoạt")
+    sub.add_parser("apply-cross-checks", help="Thêm field vay dài hạn và section Đối chiếu chéo vào template kích hoạt")
+    sub.add_parser("apply-judgement", help="Nâng cấp Điểm cần làm rõ và thêm Đánh giá tổng hợp vào template kích hoạt")
     return parser
 
 
@@ -83,6 +111,10 @@ def main(argv: list[str] | None = None) -> None:
         asyncio.run(_cmd_backfill())
     elif args.command == "apply-screening":
         asyncio.run(_cmd_apply_screening())
+    elif args.command == "apply-cross-checks":
+        asyncio.run(_cmd_apply_cross_checks())
+    elif args.command == "apply-judgement":
+        asyncio.run(_cmd_apply_judgement())
 
 
 if __name__ == "__main__":

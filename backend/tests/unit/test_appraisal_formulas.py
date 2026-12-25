@@ -74,7 +74,8 @@ EXPECTED = {
 
 
 def test_every_catalog_formula_has_an_expected_value():
-    assert {f.key for f in FORMULA_KEYS} == set(EXPECTED)
+    # Các rule đối chiếu chéo (`is_cross_check=True`) được kiểm thử riêng trong `test_appraisal_cross_checks.py`
+    assert {f.key for f in FORMULA_KEYS if not f.is_cross_check} == set(EXPECTED)
 
 
 @pytest.mark.parametrize("key", sorted(EXPECTED))

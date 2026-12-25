@@ -32,7 +32,7 @@ _CODE_RE = re.compile(FIELD_CODE_PATTERN)
 
 def test_catalog_integrity():
     assert len(SOURCE_KEYS) == len(SOURCE_KEYS_BY_KEY) == 28
-    assert len(FORMULA_KEYS) == len(FORMULA_KEYS_BY_KEY) == 16
+    assert len(FORMULA_KEYS) == len(FORMULA_KEYS_BY_KEY) == 21
     assert {d.key for d in DATA_TYPES} == set(AppraisalDataType)
 
     for s in SOURCE_KEYS:
@@ -51,14 +51,14 @@ def test_catalog_integrity():
 
     catalog = get_catalog()
     assert len(catalog.source_keys) == 28
-    assert len(catalog.formula_keys) == 16
+    assert len(catalog.formula_keys) == 21
     assert len(catalog.data_types) == len(AppraisalDataType)
 
 
 def test_default_template_matches_appendix_a():
     assert len(DEFAULT_PAGES) == 7
     sections = [s for p in DEFAULT_PAGES for s in p.sections]
-    assert len(sections) == 24
+    assert len(sections) == 26
 
     # Trang Tài sản bảo đảm có điều kiện HAS_COLLATERAL
     collateral_pages = [p for p in DEFAULT_PAGES if p.show_condition == AppraisalShowCondition.HAS_COLLATERAL]
@@ -69,8 +69,8 @@ def test_default_template_matches_appendix_a():
         return bool(sec.instruction) or any(f.source_type == AppraisalSourceType.EXTRACT for f in sec.fields)
 
     no_turn = [s.title for s in sections if not _needs_turn(s)]
-    assert no_turn == ["Thông tin doanh nghiệp (LOS)", "Dư nợ tại các TCTD", "Hệ số"]
-    assert sum(1 for s in sections if _needs_turn(s)) == 21
+    assert no_turn == ["Thông tin doanh nghiệp (LOS)", "Dư nợ tại các TCTD", "Hệ số", "Đối chiếu chéo"]
+    assert sum(1 for s in sections if _needs_turn(s)) == 22
 
     all_field_codes: set[str] = set()
     for p in DEFAULT_PAGES:

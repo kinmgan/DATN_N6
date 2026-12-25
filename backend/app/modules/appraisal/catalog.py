@@ -7,6 +7,7 @@ Khớp mục 2.6a và 2.6c của đặc tả `appraisal-page-spec.md`.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 from app.modules.appraisal.enums import AppraisalDataType, AppraisalLayout
 
@@ -29,6 +30,8 @@ class FormulaKeySpec:
     source_field_codes: tuple[str, ...]
     data_type: AppraisalDataType
     requires_previous_period: bool = False
+    is_cross_check: bool = False
+    period_mode: Literal["same", "latest_any", "latest_annual"] = "same"
 
 
 @dataclass(frozen=True)
@@ -222,6 +225,52 @@ FORMULA_KEYS: tuple[FormulaKeySpec, ...] = (
         "= Tổng giá trị TSBĐ / Số tiền đề nghị vay",
         ("tong_gia_tri_tsbd", "so_tien_de_nghi"),
         AppraisalDataType.PERCENT,
+    ),
+    # Đối chiếu chéo giữa các nguồn (compute-on-read, tự gắn cờ cảnh báo khi vượt ngưỡng)
+    FormulaKeySpec(
+        "chenh_lech_du_no_cic_bctc",
+        "Chênh lệch dư nợ CIC và vay trên BCTC",
+        "= (Tổng dư nợ CIC − (Vay ngắn hạn + Vay dài hạn)) / (Vay ngắn hạn + Vay dài hạn)",
+        ("tong_du_no_cic", "vay_ngan_han", "vay_dai_han"),
+        AppraisalDataType.PERCENT,
+        is_cross_check=True,
+        period_mode="latest_any",
+    ),
+    FormulaKeySpec(
+        "ty_le_dong_tien_t24_doanh_thu",
+        "Tỷ lệ dòng tiền T24 / Doanh thu BCTC",
+        "= Doanh số ghi có 12 tháng (T24) / Doanh thu thuần (năm gần nhất)",
+        ("doanh_so_ghi_co_12t", "doanh_thu_thuan"),
+        AppraisalDataType.PERCENT,
+        is_cross_check=True,
+        period_mode="latest_annual",
+    ),
+    FormulaKeySpec(
+        "chenh_lech_von_dieu_le_los_dkdn",
+        "Chênh lệch vốn điều lệ LOS và ĐKDN",
+        "= (Vốn điều lệ LOS − Vốn điều lệ ĐKDN) / Vốn điều lệ ĐKDN",
+        ("von_dieu_le_los", "von_dieu_le_dkdn"),
+        AppraisalDataType.PERCENT,
+        is_cross_check=True,
+        period_mode="same",
+    ),
+    FormulaKeySpec(
+        "chenh_lech_tai_san_nguon_von",
+        "Chênh lệch Tổng tài sản và Tổng nguồn vốn",
+        "= (Tổng tài sản − Tổng nguồn vốn) / Tổng tài sản",
+        ("tong_tai_san", "tong_nguon_von"),
+        AppraisalDataType.PERCENT,
+        is_cross_check=True,
+        period_mode="latest_any",
+    ),
+    FormulaKeySpec(
+        "tang_truong_doanh_thu_ke_hoach",
+        "Tăng trưởng doanh thu kế hoạch so với thực hiện",
+        "= (Doanh thu kế hoạch − Doanh thu thuần) / Doanh thu thuần",
+        ("doanh_thu_ke_hoach", "doanh_thu_thuan"),
+        AppraisalDataType.PERCENT,
+        is_cross_check=True,
+        period_mode="latest_annual",
     ),
 )
 

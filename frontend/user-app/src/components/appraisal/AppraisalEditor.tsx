@@ -3,6 +3,7 @@ import type {
   AppraisalConflictChoice,
   AppraisalConflictResolution,
   AppraisalDoc,
+  AppraisalDocNode,
   AppraisalSavePageOut,
 } from '@shared/index'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
@@ -17,11 +18,13 @@ import { BlockHandle, handleBlockDrop } from './editor/BlockHandle'
 import { SlashMenu } from './editor/SlashMenu'
 import { buildAppraisalExtensions } from './editor/extensions'
 
-/** Lệnh chèn đoạn văn của người dùng ngay sau khối AI của một section (từ "Đưa vào tờ trình") */
+/** Lệnh chèn đoạn văn hoặc cấu trúc TipTap ngay sau khối AI của một section */
 export interface AppraisalInsertRequest {
   id: number
   sectionId: string
-  paragraphs: string[]
+  paragraphs?: string[]
+  nodes?: AppraisalDocNode[]
+  focusAfter?: boolean
 }
 
 interface AppraisalEditorProps {
@@ -127,8 +130,14 @@ export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, 
       }
     })
     if (pos !== null) {
-      const nodes = insertRequest.paragraphs.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] }))
-      editor.chain().insertContentAt(pos, nodes).run()
+      const nodes =
+        insertRequest.nodes ??
+        (insertRequest.paragraphs ?? []).map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] }))
+      const chain = editor.chain().insertContentAt(pos, nodes)
+      if (insertRequest.focusAfter) {
+        chain.focus(pos + 1)
+      }
+      chain.run()
     }
     onInsertHandled?.(pos !== null)
   }, [editor, readOnly, insertRequest, onInsertHandled])

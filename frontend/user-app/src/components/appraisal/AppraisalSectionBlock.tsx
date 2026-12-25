@@ -1,9 +1,11 @@
 import type { AppraisalSectionView } from '@shared/index'
-import { AlertCircle, ChevronDown, ChevronRight, Eye, EyeOff, Loader2, RefreshCw } from 'lucide-react'
+import { AlertCircle, ArrowDown, ChevronDown, ChevronRight, Eye, EyeOff, Loader2, PenLine, RefreshCw } from 'lucide-react'
 import { CommentaryBlock } from './CommentaryBlock'
 import { RemoveFromPageButton, SectionTable } from './SectionTable'
 import { SECTION_LABEL_META, STATUS_TEXT, formatDateTime } from './appraisalUtils'
 import { useAppraisalContext } from './appraisalContext'
+
+const OVERALL_ASSESSMENT_TITLE = 'Đánh giá tổng hợp'
 
 interface AppraisalSectionBlockProps {
   section: AppraisalSectionView
@@ -137,6 +139,35 @@ export function AppraisalSectionBlock({
           {section.commentary && (
             <div className="px-4 py-3.5 border-t border-slate-100 bg-slate-50/30">
               <CommentaryBlock section={section} onSelectCitation={ctx.onSelectCitation} />
+            </div>
+          )}
+
+          {section.title.trim() === OVERALL_ASSESSMENT_TITLE && !section.deleted && (
+            <div className="px-4 py-3 border-t border-slate-200/80 bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-3 appraisal-noprint">
+              <p className="text-xs text-slate-500">
+                Nêu quyết định đề xuất, số tiền, thời hạn, điều kiện và lý do chính.
+              </p>
+              {ctx.hasConclusion ? (
+                <button
+                  type="button"
+                  onClick={ctx.onScrollToConclusion}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#123A4D] shadow-2xs hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <ArrowDown className="w-3.5 h-3.5" />
+                  Xem kết luận
+                </button>
+              ) : (
+                !readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => ctx.onWriteConclusion(section.section_id)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#123A4D] px-3 py-1.5 text-xs font-medium text-white shadow-2xs hover:bg-[#0D2B3A] transition-colors cursor-pointer"
+                  >
+                    <PenLine className="w-3.5 h-3.5" />
+                    Viết kết luận
+                  </button>
+                )
+              )}
             </div>
           )}
         </div>

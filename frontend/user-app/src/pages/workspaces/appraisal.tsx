@@ -1,6 +1,7 @@
 import type {
   AppraisalConflictResolution,
   AppraisalDoc,
+  AppraisalDocNode,
   AppraisalFieldView,
   AppraisalPageDetail,
   AppraisalSectionView,
@@ -39,6 +40,67 @@ import { workspaceService } from '@/services/workspace.service'
 import { useAuthStore } from '@/stores/auth.store'
 import { useConversationStore } from '@/stores/conversation.store'
 import { useWorkspaceStore } from '@/stores/workspace.store'
+
+const CONCLUSION_TEMPLATE_NODES: AppraisalDocNode[] = [
+  {
+    type: 'heading',
+    attrs: { level: 2 },
+    content: [{ type: 'text', text: 'Kết luận của chuyên viên' }],
+  },
+  {
+    type: 'bulletList',
+    content: [
+      {
+        type: 'listItem',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', marks: [{ type: 'bold' }], text: 'Đề xuất: ' },
+              { type: 'text', text: '(Cho vay / Từ chối / Cho vay có điều kiện)' },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'listItem',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Số tiền & thời hạn: ' }],
+          },
+        ],
+      },
+      {
+        type: 'listItem',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Điều kiện đi kèm: ' }],
+          },
+        ],
+      },
+      {
+        type: 'listItem',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Lý do chính: ' }],
+          },
+        ],
+      },
+    ],
+  },
+]
+
+function docHasConclusionHeading(doc: AppraisalDoc | undefined): boolean {
+  if (!doc?.content) return false
+  return doc.content.some((node) => {
+    if (node.type !== 'heading') return false
+    const text = (node.content ?? []).map((c) => c.text ?? '').join('').trim().toLowerCase()
+    return text.startsWith('kết luận')
+  })
+}
 
 export default function WorkspaceAppraisalPage() {
   const { workspaceId, pageId } = useParams<{ workspaceId: string; pageId?: string }>()
@@ -106,6 +168,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const pages = pagesQuery.data
   const activePageId = pageId ?? pages?.[0]?.page_id
   const stages = flowQuery.data?.stages
+  const brief = flowQuery.data?.brief ?? null
   const activeStage: AppraisalStage | undefined =
     stages?.find((s) => activePageId !== undefined && s.page_ids.includes(activePageId)) ?? stages?.[0]
   const stageLocked = activeStage?.locked ?? false
@@ -113,8 +176,16 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const page = useAppraisalPage(workspaceId, stageLocked ? undefined : activePageId)
   const { markPending, invalidate, isBusy } = page
 
+  const [insertedConclusionPageId, setInsertedConclusionPageId] = useState<string | null>(null)
+  const hasConclusion = Boolean(
+    brief?.has_conclusion ||
+      docHasConclusionHeading(page.data?.doc) ||
+      (activePageId !== undefined && insertedConclusionPageId === activePageId),
+  )
+
   // Mở một section từ kết luận giai đoạn: chuyển trang rồi cuộn tới khối khi trang đã tải
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
+  const scrollToConclusionPendingRef = useRef(false)
   useEffect(() => {
     if (!scrollTarget || !page.data || !page.data.sections[scrollTarget]) return
     const el = contentRef.current?.querySelector(`[data-block-id="${scrollTarget}"]`)
@@ -123,6 +194,25 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
       setScrollTarget(null)
     }
   }, [scrollTarget, page.data])
+
+  const scrollToConclusionHeading = useCallback((): boolean => {
+    const headings = contentRef.current?.querySelectorAll('h1, h2, h3, h4')
+    if (!headings) return false
+    for (const h of headings) {
+      if ((h.textContent ?? '').trim().toLowerCase().startsWith('kết luận')) {
+        h.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        return true
+      }
+    }
+    return false
+  }, [])
+
+  useEffect(() => {
+    if (!scrollToConclusionPendingRef.current || !page.data) return
+    if (scrollToConclusionHeading()) {
+      scrollToConclusionPendingRef.current = false
+    }
+  }, [page.data, scrollToConclusionHeading])
 
   // Khôi phục vị trí cuộn & phiên AskWidget khi quay lại từ màn hình hội thoại đầy đủ
   useEffect(() => {
@@ -186,6 +276,37 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
     [activePageId, openPage],
   )
 
+  const openTargetSection = useCallback(
+    (targetPageId: string, targetSectionId: string) => {
+      setScrollTarget(targetSectionId)
+      if (targetPageId !== activePageId) openPage(targetPageId)
+    },
+    [activePageId, openPage],
+  )
+
+  const handleWriteConclusion = useCallback(
+    (sectionId: string) => {
+      setActionError(null)
+      if (activePageId) setInsertedConclusionPageId(activePageId)
+      setInsertRequest((prev) => ({
+        id: (prev?.id ?? 0) + 1,
+        sectionId,
+        nodes: CONCLUSION_TEMPLATE_NODES,
+        focusAfter: true,
+      }))
+    },
+    [activePageId],
+  )
+
+  const handleScrollToConclusion = useCallback(() => {
+    if (scrollToConclusionHeading()) return
+    const targetPageId = brief?.assessment_page_id ?? brief?.clarification_page_id
+    if (targetPageId && targetPageId !== activePageId) {
+      scrollToConclusionPendingRef.current = true
+      openPage(targetPageId)
+    }
+  }, [activePageId, brief?.assessment_page_id, brief?.clarification_page_id, openPage, scrollToConclusionHeading])
+
   const generatePending = useCallback(async () => {
     setActionError(null)
     try {
@@ -208,6 +329,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
         old && old.version_no <= result.version_no ? { ...old, version_no: result.version_no, doc: result.doc } : old,
       )
       void queryClient.invalidateQueries({ queryKey: ['appraisal-history', workspaceId, activePageId] })
+      void queryClient.invalidateQueries({ queryKey: ['appraisal-flow', workspaceId] })
       return result
     },
     [queryClient, activePageId, workspaceId],
@@ -353,7 +475,13 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
         window.print()
       })
     })
-    return () => {
+    const loanBriefParts: string[] = []
+  if (brief?.requested_amount) loanBriefParts.push(`Đề nghị vay ${brief.requested_amount}`)
+  if (brief?.loan_term_months) loanBriefParts.push(brief.loan_term_months)
+  if (brief?.loan_purpose) loanBriefParts.push(brief.loan_purpose)
+  const loanBriefLine = loanBriefParts.length > 0 ? loanBriefParts.join(' · ') : null
+
+  return () => {
       window.removeEventListener('afterprint', handleAfterPrint)
       window.cancelAnimationFrame(raf1)
       window.cancelAnimationFrame(raf2)
@@ -438,6 +566,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
             workspaceId,
             readOnly,
             sections: page.data.sections,
+            hasConclusion,
             isBusy,
             onRegenerate: (s) => {
               setModalError(null)
@@ -449,9 +578,21 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
             },
             onEnableField: (f) => void enableField(f),
             onSelectCitation: handleSelectCitation,
+            onWriteConclusion: handleWriteConclusion,
+            onScrollToConclusion: handleScrollToConclusion,
           }
         : null,
-    [page.data, readOnly, workspaceId, enableField, handleSelectCitation, isBusy],
+    [
+      page.data,
+      readOnly,
+      workspaceId,
+      hasConclusion,
+      enableField,
+      handleSelectCitation,
+      handleWriteConclusion,
+      handleScrollToConclusion,
+      isBusy,
+    ],
   )
 
   if (pagesQuery.data && pagesQuery.data.length > 0 && !pageId) {
@@ -522,6 +663,12 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const anyBusy = page.data ? Object.keys(page.data.sections).some((id) => isBusy(id)) : false
   const hasStages = Boolean(stages && stages.length > 0 && activeStage)
 
+  const loanBriefParts: string[] = []
+  if (brief?.requested_amount) loanBriefParts.push(`Đề nghị vay ${brief.requested_amount}`)
+  if (brief?.loan_term_months) loanBriefParts.push(brief.loan_term_months)
+  if (brief?.loan_purpose) loanBriefParts.push(brief.loan_purpose)
+  const loanBriefLine = loanBriefParts.length > 0 ? loanBriefParts.join(' · ') : null
+
   return (
     <>
     <div
@@ -573,14 +720,23 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
                 </div>
               )}
 
-              <h1 className="text-lg sm:text-[19px] font-semibold tracking-tight text-slate-900 truncate">
-                {workspaceQuery.data?.title ?? 'Hồ sơ thẩm định'}
-              </h1>
-              {readOnly && page.data && (
-                <span className="shrink-0 text-[11px] font-medium rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-slate-600">
-                  Chỉ đọc
-                </span>
-              )}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <h1 className="text-lg sm:text-[19px] font-semibold tracking-tight text-slate-900 truncate">
+                    {workspaceQuery.data?.title ?? 'Hồ sơ thẩm định'}
+                  </h1>
+                  {readOnly && page.data && (
+                    <span className="shrink-0 text-[11px] font-medium rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-slate-600">
+                      Chỉ đọc
+                    </span>
+                  )}
+                </div>
+                {loanBriefLine && (
+                  <p className="text-xs text-slate-500 truncate mt-0.5" title={loanBriefLine}>
+                    {loanBriefLine}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
@@ -656,8 +812,12 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
                 key={activeStage.stage}
                 stages={stages}
                 stage={activeStage}
+                brief={brief ? { ...brief, has_conclusion: hasConclusion } : null}
                 readOnly={readOnly}
                 onOpenSection={openVerdictSection}
+                onOpenTargetSection={openTargetSection}
+                onOpenStage={openStage}
+                onScrollToConclusion={handleScrollToConclusion}
                 onGeneratePending={generatePending}
               />
             )}

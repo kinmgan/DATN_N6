@@ -25,6 +25,7 @@ from typing import Literal
 from app.infrastructure.database import session_scope
 from app.infrastructure.redis import enqueue_job_payload
 from app.modules.appraisal.defaults import (
+    OVERALL_ASSESSMENT_SECTION_TITLE,
     SCREENING_FAIL,
     SCREENING_FIELD_CODE,
     SCREENING_NEEDS_SUPPLEMENT,
@@ -49,7 +50,7 @@ STAGE_LABELS: dict[int, str] = {
     STAGE_INTAKE: "Tiếp nhận hồ sơ",
     STAGE_SCREENING: "Sàng lọc sơ bộ",
     STAGE_DETAIL: "Thẩm định chi tiết",
-    STAGE_SUMMARY: "Tổng hợp rủi ro",
+    STAGE_SUMMARY: "Đánh giá & Kết luận",
 }
 # Tạm ánh xạ cứng theo tên trang của template mặc định (chưa có cột giai đoạn trên trang)
 STAGE_BY_PAGE_TITLE: dict[str, int] = {
@@ -215,12 +216,27 @@ def build_plan(pages: Sequence[PageInfo], sections: Sequence[SectionInfo]) -> Fl
 
 
 def plan_next(plan: FlowPlan, sections: Sequence[SectionInfo]) -> list[uuid.UUID]:
-    """Section chưa sinh lần nào thuộc các giai đoạn đã mở. Gọi lại nhiều lần an toàn (job id cố định chống trùng)."""
-    return [
-        s.section_id
+    """Section chưa sinh lần nào thuộc các giai đoạn đã mở. Gọi lại nhiều lần an toàn (job id cố định chống trùng).
+
+    Trong Giai đoạn 4, mục «Đánh giá tổng hợp» chỉ được xếp hàng khi mọi mục khác của GĐ 4 đã sinh xong (`DONE`).
+    """
+    summary_others_done = all(
+        s.status == "DONE"
         for s in sections
-        if s.status == "NOT_GENERATED" and plan.unlocked(plan.stage_of_section[s.section_id])
-    ]
+        if plan.stage_of_section[s.section_id] == STAGE_SUMMARY
+        and s.title.strip() != OVERALL_ASSESSMENT_SECTION_TITLE
+    )
+    out: list[uuid.UUID] = []
+    for s in sections:
+        if s.status != "NOT_GENERATED":
+            continue
+        stage = plan.stage_of_section[s.section_id]
+        if not plan.unlocked(stage):
+            continue
+        if stage == STAGE_SUMMARY and s.title.strip() == OVERALL_ASSESSMENT_SECTION_TITLE and not summary_others_done:
+            continue
+        out.append(s.section_id)
+    return out
 
 
 def locked_reason(plan: FlowPlan, section_id: uuid.UUID) -> str | None:

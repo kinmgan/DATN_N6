@@ -41,12 +41,19 @@ export const SECTION_LABEL_META: Record<
     hint: 'Mục này đã bị quản trị viên xóa khỏi template. Có thể gỡ khỏi trang.',
     className: 'bg-slate-100 text-slate-700 border-slate-300',
   },
+  CROSS_CHECK_ALERT: {
+    text: 'Có sai lệch đối chiếu',
+    hint: 'Hệ thống tự động phát hiện chênh lệch số liệu giữa các nguồn. Bấm vào từng ô để xem chi tiết hai vế.',
+    className: 'bg-red-50 text-red-700 border-red-200',
+  },
 }
 
 export const CELL_FLAG_TEXT: Record<string, string> = {
   SOURCE_MISMATCH: 'Số liệu không khớp nguồn',
   CITATION_DROPPED: 'Số liệu không khớp nguồn',
   FORMAT_ERROR: 'Lỗi định dạng giá trị',
+  CROSS_CHECK_WARNING: 'Đối chiếu chéo: chênh lệch cần lưu ý',
+  CROSS_CHECK_MISMATCH: 'Đối chiếu chéo: sai lệch trọng yếu giữa các nguồn',
 }
 
 export const STATUS_TEXT: Record<AppraisalSectionStatus, string> = {

@@ -24,9 +24,13 @@ from app.modules.appraisal.catalog import (
     SOURCE_KEYS_BY_KEY,
 )
 from app.modules.appraisal.defaults import (
+    CLARIFICATION_SECTION_TITLE,
+    CROSS_CHECK_SECTION_TITLE,
     DEFAULT_PAGES,
     DEFAULT_TEMPLATE_DESCRIPTION,
     DEFAULT_TEMPLATE_NAME,
+    LEGACY_RISK_SECTION_TITLE,
+    OVERALL_ASSESSMENT_SECTION_TITLE,
     SCREENING_FIELD_CODE,
     FieldDefault,
 )
@@ -638,6 +642,132 @@ class AppraisalTemplateService:
                     by_title = {st.section.title: st for st in page_tree.sections}
                     changes.append(f"Tạo section «{sec_def.title}» trong trang «{page_def.title}»")
                 previous_title = sec_def.title
+        return changes
+
+    async def apply_cross_check_defaults(self) -> list[str]:
+        """Bổ sung field `vay_dai_han` và section «Đối chiếu chéo» vào template đang kích hoạt. Idempotent."""
+        active = await self.templates.get_active()
+        if active is None:
+            raise BadRequestError("Chưa có template kích hoạt")
+        tree = await self._load_tree(active)
+        changes: list[str] = []
+
+        for page_def in DEFAULT_PAGES:
+            page_tree = next((p for p in tree.pages if p.page.title == page_def.title), None)
+            if page_tree is None:
+                continue
+            by_title = {st.section.title: st for st in page_tree.sections}
+
+            # 1. Bổ sung `vay_dai_han` vào các section Cân đối kế toán nếu chưa có
+            for sec_def in page_def.sections:
+                lt_field = next((f for f in sec_def.fields if f.code == "vay_dai_han"), None)
+                existing = by_title.get(sec_def.title)
+                if lt_field is not None and existing is not None:
+                    if not any(f.code == "vay_dai_han" and f.deleted_at is None for f in existing.fields):
+                        await self.add_field(existing.section.section_id, self._field_create(lt_field))
+                        changes.append(f"Thêm «{lt_field.name}» vào «{sec_def.title}»")
+
+            # 2. Bổ sung section «Đối chiếu chéo» vào đầu trang «Điều kiện và rủi ro» (hoặc thêm field còn thiếu)
+            cc_def = next((s for s in page_def.sections if s.title == CROSS_CHECK_SECTION_TITLE), None)
+            if cc_def is None:
+                continue
+            existing_cc = by_title.get(CROSS_CHECK_SECTION_TITLE)
+            if existing_cc is not None:
+                live_codes = {f.code for f in existing_cc.fields if f.deleted_at is None}
+                for field_def in cc_def.fields:
+                    if field_def.code not in live_codes:
+                        await self.add_field(existing_cc.section.section_id, self._field_create(field_def))
+                        changes.append(f"Thêm «{field_def.name}» vào «{CROSS_CHECK_SECTION_TITLE}»")
+            else:
+                created = await self.add_section(
+                    page_tree.page.page_id,
+                    SectionCreate(title=cc_def.title, layout=cc_def.layout, instruction=cc_def.instruction),
+                )
+                for field_def in cc_def.fields:
+                    await self.add_field(created.section.section_id, self._field_create(field_def))
+                order = [created.section.section_id, *[st.section.section_id for st in page_tree.sections]]
+                await self.reorder_sections(page_tree.page.page_id, order)
+                changes.append(f"Tạo section «{cc_def.title}» ở đầu trang «{page_def.title}»")
+
+        return changes
+
+    async def apply_judgement_defaults(self) -> list[str]:
+        """Nâng cấp trang «Điều kiện và rủi ro» sang «Điểm cần làm rõ» (2 cột) và thêm «Đánh giá tổng hợp». Idempotent."""
+        active = await self.templates.get_active()
+        if active is None:
+            raise BadRequestError("Chưa có template kích hoạt")
+        tree = await self._load_tree(active)
+        changes: list[str] = []
+
+        risk_page_def = next((p for p in DEFAULT_PAGES if p.title == "Điều kiện và rủi ro"), None)
+        if risk_page_def is None:
+            return changes
+        page_tree = next((p for p in tree.pages if p.page.title == risk_page_def.title), None)
+        if page_tree is None:
+            return changes
+
+        by_title = {st.section.title: st for st in page_tree.sections}
+
+        # 1. Nâng cấp section "Rủi ro và biện pháp giảm thiểu" -> "Điểm cần làm rõ" (2 cột)
+        clar_def = next((s for s in risk_page_def.sections if s.title == CLARIFICATION_SECTION_TITLE), None)
+        if clar_def is not None:
+            existing_clar = by_title.get(CLARIFICATION_SECTION_TITLE) or by_title.get(LEGACY_RISK_SECTION_TITLE)
+            if existing_clar is not None:
+                sec = existing_clar.section
+                if sec.title != clar_def.title or (sec.instruction or "").strip() != (clar_def.instruction or "").strip():
+                    await self.update_section(
+                        sec.section_id,
+                        SectionUpdate(title=clar_def.title, instruction=clar_def.instruction),
+                    )
+                    changes.append(f"Cập nhật section «{sec.title}» thành «{clar_def.title}»")
+
+                live_fields = {f.code: f for f in existing_clar.fields if f.deleted_at is None}
+                # Đổi tên 2 cột giữ lại hoặc bổ sung nếu thiếu
+                for f_def in clar_def.fields:
+                    existing_f = live_fields.get(f_def.code)
+                    if existing_f is None:
+                        await self.add_field(sec.section_id, self._field_create(f_def))
+                        changes.append(f"Thêm «{f_def.name}» vào «{clar_def.title}»")
+                    elif existing_f.name != f_def.name:
+                        await self.update_field(existing_f.field_id, FieldUpdate(name=f_def.name))
+                        changes.append(f"Đổi tên cột «{existing_f.name}» thành «{f_def.name}»")
+
+                # Xóa mềm 2 cột cũ (nhom_rui_ro, muc_do)
+                for drop_code in ("nhom_rui_ro", "muc_do"):
+                    drop_f = live_fields.get(drop_code)
+                    if drop_f is not None:
+                        await self.delete_field(drop_f.field_id)
+                        changes.append(f"Gỡ cột «{drop_f.name}» khỏi «{clar_def.title}»")
+            else:
+                created = await self.add_section(
+                    page_tree.page.page_id,
+                    SectionCreate(title=clar_def.title, layout=clar_def.layout, instruction=clar_def.instruction),
+                )
+                for f_def in clar_def.fields:
+                    await self.add_field(created.section.section_id, self._field_create(f_def))
+                changes.append(f"Tạo section «{clar_def.title}» trong trang «{risk_page_def.title}»")
+
+        # 2. Thêm hoặc cập nhật section "Đánh giá tổng hợp" ở cuối trang
+        assess_def = next((s for s in risk_page_def.sections if s.title == OVERALL_ASSESSMENT_SECTION_TITLE), None)
+        if assess_def is not None:
+            existing_assess = by_title.get(OVERALL_ASSESSMENT_SECTION_TITLE)
+            if existing_assess is None:
+                await self.add_section(
+                    page_tree.page.page_id,
+                    SectionCreate(
+                        title=assess_def.title,
+                        layout=assess_def.layout,
+                        instruction=assess_def.instruction,
+                    ),
+                )
+                changes.append(f"Tạo section «{assess_def.title}» ở cuối trang «{risk_page_def.title}»")
+            elif (existing_assess.section.instruction or "").strip() != (assess_def.instruction or "").strip():
+                await self.update_section(
+                    existing_assess.section.section_id,
+                    SectionUpdate(instruction=assess_def.instruction),
+                )
+                changes.append(f"Cập nhật chỉ dẫn section «{assess_def.title}»")
+
         return changes
 
     async def seed_default_template(

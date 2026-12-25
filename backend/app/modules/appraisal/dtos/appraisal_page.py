@@ -21,6 +21,7 @@ SectionLabel = Literal[
     "STALE",
     "TEMPLATE_CHANGED",
     "REMOVED_FROM_TEMPLATE",
+    "CROSS_CHECK_ALERT",
 ]
 
 
@@ -42,6 +43,7 @@ class FormulaInfo(BaseModel):
     formula_key: str
     expression: str
     reason: str | None = None  # có khi không tính được
+    detail: str | None = None  # chi tiết 2 vế đối chiếu & kỳ chốt (cho rule đối chiếu chéo)
 
 
 class CellView(BaseModel):
@@ -148,8 +150,24 @@ class FlowStageOut(BaseModel):
     items: list[FlowVerdictItemOut]  # section có ô kết luận của giai đoạn
 
 
+class FlowBriefOut(BaseModel):
+    """Tóm tắt bối cảnh khoản vay và trạng thái bước đánh giá/kết luận để dẫn hướng chuyên viên."""
+
+    company_name: str | None = None
+    requested_amount: str | None = None
+    loan_term_months: str | None = None
+    loan_purpose: str | None = None
+    clarification_count: int = 0
+    clarification_section_id: uuid.UUID | None = None
+    clarification_page_id: uuid.UUID | None = None
+    assessment_section_id: uuid.UUID | None = None
+    assessment_page_id: uuid.UUID | None = None
+    has_conclusion: bool = False
+
+
 class FlowOut(BaseModel):
     stages: list[FlowStageOut]
+    brief: FlowBriefOut | None = None
 
 
 class GeneratePendingOut(BaseModel):

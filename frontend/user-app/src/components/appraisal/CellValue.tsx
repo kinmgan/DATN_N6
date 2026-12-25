@@ -37,9 +37,19 @@ export function CellValue({ cell, onSelectCitation }: CellValueProps) {
   }
 
   const flags = Array.from(new Set(cell.flags.map((f) => CELL_FLAG_TEXT[f]).filter(Boolean)))
+  const isCrossCheckMismatch = cell.flags.includes('CROSS_CHECK_MISMATCH')
+  const isCrossCheckWarning = !isCrossCheckMismatch && cell.flags.includes('CROSS_CHECK_WARNING')
   const failedFormula = cell.formula?.reason
   const empty = cell.display === null || cell.display === ''
   const hasDetail = Boolean(cell.evidence || cell.system_source || cell.formula)
+
+  const valueColorClass = empty
+    ? 'text-slate-400 italic text-xs'
+    : isCrossCheckMismatch
+      ? 'text-red-700 font-semibold'
+      : isCrossCheckWarning
+        ? 'text-amber-700 font-semibold'
+        : 'text-slate-900 font-medium'
 
   return (
     <div ref={ref} className="relative inline-block max-w-full">
@@ -54,8 +64,8 @@ export function CellValue({ cell, onSelectCitation }: CellValueProps) {
         }}
         className={`inline-flex items-center gap-1 text-left tabular-nums ${
           hasDetail ? 'cursor-pointer hover:underline decoration-dotted underline-offset-4' : 'cursor-default'
-        } ${empty ? 'text-slate-400 italic text-xs' : 'text-slate-900 font-medium'}`}
-        title={failedFormula ?? flags.join('; ') ?? undefined}
+        } ${valueColorClass}`}
+        title={failedFormula ?? cell.formula?.detail ?? (flags.join('; ') || undefined)}
       >
         {failedFormula ? (
           <span className="text-xs text-muted italic">Không tính được</span>
@@ -66,7 +76,9 @@ export function CellValue({ cell, onSelectCitation }: CellValueProps) {
         )}
         {flags.length > 0 && (
           <AlertTriangle
-            className="w-3.5 h-3.5 text-amber-600 shrink-0 appraisal-noprint"
+            className={`w-3.5 h-3.5 shrink-0 appraisal-noprint ${
+              isCrossCheckMismatch ? 'text-red-600' : 'text-amber-600'
+            }`}
             aria-label={flags.join('; ')}
           />
         )}
@@ -77,7 +89,10 @@ export function CellValue({ cell, onSelectCitation }: CellValueProps) {
           style={{ position: 'fixed', top: pos.top, left: pos.left }}
           className="z-30 w-80 max-h-[60vh] overflow-y-auto rounded-xl border border-line bg-surface-elevated shadow-lg p-3 text-xs space-y-2 text-left appraisal-noprint">
           {flags.map((f) => (
-            <p key={f} className="flex items-start gap-1.5 text-amber-700">
+            <p
+              key={f}
+              className={`flex items-start gap-1.5 ${isCrossCheckMismatch ? 'text-red-700 font-medium' : 'text-amber-700'}`}
+            >
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
               {f}
             </p>
@@ -91,13 +106,18 @@ export function CellValue({ cell, onSelectCitation }: CellValueProps) {
           {cell.formula && (
             <div className="space-y-1 text-body">
               <p className="font-medium text-heading">{cell.formula.expression}</p>
+              {cell.formula.detail && (
+                <p className="rounded-lg bg-surface border border-line/70 p-2 text-heading font-medium">
+                  {cell.formula.detail}
+                </p>
+              )}
               {cell.formula.reason ? (
                 <p className="text-amber-700">{cell.formula.reason}</p>
-              ) : (
+              ) : !cell.formula.detail ? (
                 <p className="flex items-center gap-1 text-muted">
                   <Info className="w-3 h-3" /> Tính từ số cuối kỳ của các field gốc trong hồ sơ.
                 </p>
-              )}
+              ) : null}
             </div>
           )}
           {cell.evidence && (
