@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
 
 from app.modules.appraisal.cli import build_parser
 from app.modules.appraisal.defaults import (
@@ -228,3 +232,64 @@ def test_doc_conclusion_and_analyst_notes_extraction():
 def test_cli_parser_supports_apply_judgement():
     args = build_parser().parse_args(["apply-judgement"])
     assert args.command == "apply-judgement"
+
+
+@pytest.mark.asyncio
+async def test_build_brief_reads_source_cell_number_and_conclusion():
+    from app.modules.appraisal.services.formulas import SourceCell
+    from app.modules.appraisal.services.page_read_service import AppraisalPageReadService, _Ctx
+
+    page_id = uuid.uuid4()
+    clar_id = uuid.uuid4()
+    assess_id = uuid.uuid4()
+    page = SimpleNamespace(page_id=page_id, title="Điều kiện và rủi ro")
+    clar_sec = SimpleNamespace(section_id=clar_id, page_id=page_id, title=CLARIFICATION_SECTION_TITLE, deleted_at=None)
+    assess_sec = SimpleNamespace(
+        section_id=assess_id, page_id=page_id, title=OVERALL_ASSESSMENT_SECTION_TITLE, deleted_at=None
+    )
+
+    ctx = _Ctx(
+        workspace_id=uuid.uuid4(),
+        active=[(page, clar_sec), (page, assess_sec)],  # type: ignore[list-item]
+        sections={clar_id: clar_sec, assess_id: assess_sec},  # type: ignore[dict-item]
+        fields={},
+        picks={},
+        runs={},
+        disabled={},
+        values={},
+        fingerprint="fp",
+        lookup={
+            ("so_tien_de_nghi", None): SourceCell(Decimal("50000000000"), disabled=False),
+            ("thoi_han_vay", None): SourceCell(Decimal("12"), disabled=False),
+        },
+        text_lookup={"ten_doanh_nghiep": "Dohaco", "muc_dich_vay": "Bổ sung vốn lưu động"},
+    )
+
+    svc = AppraisalPageReadService(session=None)  # type: ignore[arg-type]
+    svc._view = lambda _ctx, _sec: SectionView(  # type: ignore[method-assign]
+        section_id=clar_id,
+        title=CLARIFICATION_SECTION_TITLE,
+        layout=AppraisalLayout.LIST,
+        status="DONE",
+        row_count=2,
+    )
+    svc._latest_page_docs = AsyncMock(  # type: ignore[method-assign]
+        return_value={
+            page_id: {
+                "type": "doc",
+                "content": [
+                    {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "Kết luận của chuyên viên"}]}
+                ],
+            }
+        }
+    )
+
+    brief = await svc._build_brief(ctx.workspace_id, ctx)
+    assert brief.company_name == "Dohaco"
+    assert brief.requested_amount is not None and "50.000.000.000" in brief.requested_amount
+    assert brief.loan_term_months == "12 tháng"
+    assert brief.loan_purpose == "Bổ sung vốn lưu động"
+    assert brief.clarification_count == 2
+    assert brief.clarification_section_id == clar_id
+    assert brief.assessment_section_id == assess_id
+    assert brief.has_conclusion is True

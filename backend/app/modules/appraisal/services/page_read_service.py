@@ -743,13 +743,13 @@ class AppraisalPageReadService:
 
         req_cell = ctx.lookup.get(("so_tien_de_nghi", None))
         requested_amount: str | None = None
-        if req_cell is not None and not req_cell.disabled and req_cell.value is not None:
-            requested_amount = format_display(AppraisalDataType.MONEY, None, req_cell.value)
+        if req_cell is not None and not req_cell.disabled and req_cell.number is not None:
+            requested_amount = format_display(AppraisalDataType.MONEY, None, req_cell.number)
 
         term_cell = ctx.lookup.get(("thoi_han_vay", None))
         loan_term_months: str | None = None
-        if term_cell is not None and not term_cell.disabled and term_cell.value is not None:
-            term_display = format_display(AppraisalDataType.NUMBER, None, term_cell.value)
+        if term_cell is not None and not term_cell.disabled and term_cell.number is not None:
+            term_display = format_display(AppraisalDataType.NUMBER, None, term_cell.number)
             if term_display:
                 loan_term_months = f"{term_display} tháng"
 
