@@ -53,9 +53,17 @@ from app.modules.workspace.models import SourceDocument, Workspace, WorkspaceAss
 async def seed_appraisal_template() -> None:
     from app.modules.appraisal.services.template_service import AppraisalTemplateService
 
+    changes: list[str] = []
     async with session_scope() as session:
-        tpl, created = await AppraisalTemplateService(session).seed_default_template()
+        svc = AppraisalTemplateService(session)
+        tpl, created = await svc.seed_default_template()
+        if not created:
+            changes.extend(await svc.apply_screening_defaults())
+            changes.extend(await svc.apply_cross_check_defaults())
+            changes.extend(await svc.apply_judgement_defaults())
     print(f"{'✓ Đã tạo' if created else '• Đã có'} template thẩm định mặc định: {tpl.name}")
+    for change in changes:
+        print(f"  + {change}")
 
 
 SYSTEMS = [
