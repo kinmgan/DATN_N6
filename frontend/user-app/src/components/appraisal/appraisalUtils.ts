@@ -50,7 +50,7 @@ export const SECTION_LABEL_META: Record<
 
 export const CELL_FLAG_TEXT: Record<string, string> = {
   SOURCE_MISMATCH: 'Số liệu không khớp nguồn',
-  CITATION_DROPPED: 'Số liệu không khớp nguồn',
+  CITATION_DROPPED: 'Chưa có trích dẫn nguồn',
   FORMAT_ERROR: 'Lỗi định dạng giá trị',
   CROSS_CHECK_WARNING: 'Đối chiếu chéo: chênh lệch cần lưu ý',
   CROSS_CHECK_MISMATCH: 'Đối chiếu chéo: sai lệch trọng yếu giữa các nguồn',
@@ -89,11 +89,34 @@ export function hasProblem(section: AppraisalSectionView): boolean {
 }
 
 /** Màu của giai đoạn / kết luận: xám chưa xử lý xong, xanh đạt, vàng cần bổ sung, đỏ không đạt */
-export const STAGE_STYLE: Record<AppraisalStageStatus, { label: string; dot: string; panel: string }> = {
-  PENDING: { label: 'Chưa xử lý xong', dot: 'bg-slate-300 border-slate-300', panel: 'border-slate-200/90 bg-white text-slate-600' },
-  PASS: { label: 'Đạt', dot: 'bg-emerald-500 border-emerald-500', panel: 'border-emerald-200 bg-emerald-50/90 text-emerald-800' },
-  NEEDS_SUPPLEMENT: { label: 'Cần bổ sung', dot: 'bg-amber-400 border-amber-400', panel: 'border-amber-200 bg-amber-50/90 text-amber-800' },
-  FAIL: { label: 'Không đạt', dot: 'bg-red-500 border-red-500', panel: 'border-red-200 bg-red-50/90 text-red-700' },
+export const STAGE_STYLE: Record<
+  AppraisalStageStatus,
+  { label: string; dot: string; panel: string; badge: string }
+> = {
+  PENDING: {
+    label: 'Chưa xử lý xong',
+    dot: 'bg-slate-300 border-slate-300',
+    panel: 'border-slate-200/90 bg-white text-slate-600',
+    badge: 'border-slate-200 bg-slate-100 text-slate-600',
+  },
+  PASS: {
+    label: 'Đạt',
+    dot: 'bg-emerald-500 border-emerald-500',
+    panel: 'border-emerald-200 bg-emerald-50/90 text-emerald-800',
+    badge: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  },
+  NEEDS_SUPPLEMENT: {
+    label: 'Cần bổ sung',
+    dot: 'bg-amber-400 border-amber-400',
+    panel: 'border-amber-200 bg-amber-50/90 text-amber-800',
+    badge: 'border-amber-200 bg-amber-50 text-amber-800',
+  },
+  FAIL: {
+    label: 'Không đạt',
+    dot: 'bg-red-500 border-red-500',
+    panel: 'border-red-200 bg-red-50/90 text-red-700',
+    badge: 'border-red-200 bg-red-50 text-red-700',
+  },
 }
 
 /** Giai đoạn đầu tiên chưa đạt đứng trước `stage` (lý do khóa) */
@@ -114,8 +137,11 @@ export function stageCaption(stages: AppraisalStage[], stage: AppraisalStage): s
       return `Chờ sinh · ${progress}`
     case 'PASS':
       if (stage.total === 0) return 'Không có mục nào'
-      return stage.items.length > 0 ? 'Đạt' : `Xong · ${progress}`
-    default:
-      return STAGE_STYLE[stage.status].label
+      return stage.items.length > 0 ? `Đạt · ${stage.items.length}/${stage.items.length} tiêu chí` : `Xong · ${progress}`
+    default: {
+      if (stage.items.length === 0) return STAGE_STYLE[stage.status].label
+      const passed = stage.items.filter((i) => i.overridden || i.result === 'PASS').length
+      return `${STAGE_STYLE[stage.status].label} · ${passed}/${stage.items.length} đạt`
+    }
   }
 }

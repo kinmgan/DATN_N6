@@ -1,18 +1,48 @@
-import { NodeSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import type { Editor } from '@tiptap/react'
 import { GripVertical, Plus } from 'lucide-react'
-import { type DragEvent, type RefObject, useEffect, useState } from 'react'
+import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useRef, useState } from 'react'
 
 interface HoverBlock {
   pos: number
   top: number
 }
 
+interface DropTarget {
+  /** Vị trí chèn trong ProseMirror doc */
+  targetPos: number
+  /** Tọa độ Y của vạch chỉ vị trí thả so với containerRef */
+  indicatorTop: number
+}
+
+interface ActiveDrag {
+  fromPos: number
+  x: number
+  y: number
+  domEl: HTMLElement | null
+}
+
 interface BlockHandleProps {
   editor: Editor
   /** Khung bao editor (position: relative), dùng để tính vị trí tay cầm */
   containerRef: RefObject<HTMLDivElement | null>
+}
+
+const AUTO_SCROLL_EDGE_PX = 120
+const AUTO_SCROLL_MIN_PX_PER_SEC = 260
+const AUTO_SCROLL_MAX_PX_PER_SEC = 1600
+
+/** Tìm container cuộn dọc gần nhất bao quanh editor */
+function findScrollContainer(el: HTMLElement | null): HTMLElement | null {
+  let cur = el?.parentElement ?? null
+  while (cur) {
+    const style = window.getComputedStyle(cur)
+    if (/(auto|scroll)/.test(style.overflowY) && cur.scrollHeight > cur.clientHeight + 1) {
+      return cur
+    }
+    cur = cur.parentElement
+  }
+  return (document.scrollingElement as HTMLElement | null) ?? null
 }
 
 /** Tìm khối cấp cao nhất đang nằm ngang với con trỏ chuột (chỉ xét tọa độ dọc để tay cầm không biến mất khi rê sang lề) */
@@ -30,77 +60,87 @@ function findBlockAt(editor: Editor, container: HTMLElement, clientY: number): H
   return { pos: hit.pos, top: hit.top }
 }
 
-/** Vị trí khối đang được kéo bằng tay cầm (null khi không kéo) */
-let draggedBlockPos: number | null = null
-
 /**
- * Xử lý thả khối kéo từ tay cầm: tự di chuyển khối cấp cao nhất tới ranh giới gần con trỏ nhất,
- * không phụ thuộc cơ chế thả mặc định của ProseMirror (vốn không di chuyển được khối atom).
+ * Tính vị trí chèn (và tọa độ vạch chỉ vị trí thả) dựa theo danh sách các khối cấp cao nhất và tọa độ dọc con trỏ.
+ * Hoạt động ổn định kể cả khi con trỏ ở khoảng trống giữa 2 thẻ hoặc ở lề trái.
  */
-export function handleBlockDrop(view: EditorView, event: DragEvent | globalThis.DragEvent): boolean {
-  const from = draggedBlockPos
-  draggedBlockPos = null
-  if (from === null) return false
-  const { doc } = view.state
-  const node = doc.nodeAt(from)
-  const hit = view.posAtCoords({ left: event.clientX, top: event.clientY })
-  if (!node || !hit) return true
-  const $pos = doc.resolve(hit.pos)
-  let target = hit.pos
-  if ($pos.depth >= 1) {
-    const start = $pos.before(1)
-    const block = doc.child($pos.index(0))
-    const dom = view.nodeDOM(start)
-    const rect = dom instanceof HTMLElement ? dom.getBoundingClientRect() : null
-    const after = rect ? event.clientY > rect.top + rect.height / 2 : false
-    target = after ? start + block.nodeSize : start
+function computeDropTarget(
+  view: EditorView,
+  clientY: number,
+  container?: HTMLElement | null,
+): DropTarget | null {
+  const blocks: Array<{ pos: number; end: number; top: number; bottom: number; mid: number }> = []
+  view.state.doc.forEach((node, offset) => {
+    const dom = view.nodeDOM(offset)
+    if (!(dom instanceof HTMLElement)) return
+    const r = dom.getBoundingClientRect()
+    blocks.push({
+      pos: offset,
+      end: offset + node.nodeSize,
+      top: r.top,
+      bottom: r.bottom,
+      mid: (r.top + r.bottom) / 2,
+    })
+  })
+  if (blocks.length === 0) return null
+
+  const cTop = container ? container.getBoundingClientRect().top : 0
+
+  if (clientY < blocks[0].mid) {
+    return { targetPos: blocks[0].pos, indicatorTop: blocks[0].top - cTop - 2 }
   }
-  event.preventDefault()
-  const end = from + node.nodeSize
-  if (target >= from && target <= end) return true
-  const tr = view.state.tr.delete(from, end)
-  tr.insert(target > from ? target - node.nodeSize : target, node)
-  view.dispatch(tr.scrollIntoView())
-  return true
+  for (let i = 0; i < blocks.length - 1; i++) {
+    if (clientY < blocks[i + 1].mid) {
+      return {
+        targetPos: blocks[i].end,
+        indicatorTop: (blocks[i].bottom + blocks[i + 1].top) / 2 - cTop,
+      }
+    }
+  }
+  const last = blocks[blocks.length - 1]
+  return { targetPos: last.end, indicatorTop: last.bottom - cTop + 2 }
 }
 
-/** Chọn khối rồi ghi nhớ vị trí để handleBlockDrop di chuyển khi thả */
-function startBlockDrag(editor: Editor, pos: number, dataTransfer: DataTransfer): boolean {
-  const { view } = editor
-  if (!view.state.doc.nodeAt(pos)) return false
-  draggedBlockPos = pos
-  const selection = NodeSelection.create(view.state.doc, pos)
-  view.dispatch(view.state.tr.setSelection(selection))
-  view.dragging = { slice: selection.content(), move: true }
-  const dom = view.nodeDOM(pos)
-  if (dom instanceof HTMLElement) dataTransfer.setDragImage(dom, 0, 0)
-  dataTransfer.effectAllowed = 'move'
-  dataTransfer.setData('text/plain', ' ')
-  return true
+/** Tạo nhãn ngắn gọn cho thẻ kéo để không kéo theo cả thẻ section quá dài che màn hình */
+function getDragLabel(editor: Editor, pos: number, dom: HTMLElement | null): string {
+  const node = editor.state.doc.nodeAt(pos)
+  if (!node) return 'Khối nội dung'
+  if (node.type.name === 'appraisalSection') {
+    const title =
+      dom?.querySelector<HTMLElement>('[data-selection-source]')?.dataset.selectionSource?.trim() ||
+      dom?.querySelector('h3')?.textContent?.trim()
+    return title || 'Khối thẩm định'
+  }
+  const text = node.textContent.trim().replace(/\s+/g, ' ')
+  if (!text) return 'Khối nội dung'
+  return text.length > 56 ? `${text.slice(0, 56)}…` : text
 }
 
-function endBlockDrag(editor: Editor) {
-  editor.view.dragging = null
-  // dragend đến sau drop; chờ một nhịp rồi mới xóa để handleBlockDrop kịp đọc
-  window.setTimeout(() => {
-    draggedBlockPos = null
-  }, 0)
+/** Giữ tương thích với `editorProps.handleDrop` của AppraisalEditor (kéo thả khối nay dùng pointer events trực tiếp) */
+export function handleBlockDrop(_view: EditorView, _event: unknown): boolean {
+  return false
 }
 
 /** Tay cầm kiểu Notion ở lề trái mỗi khối: "+" chèn khối mới bên dưới (mở menu "/"), "⋮⋮" kéo đổi thứ tự (cả khối AI lẫn khối người dùng) */
 export function BlockHandle({ editor, containerRef }: BlockHandleProps) {
   const [hover, setHover] = useState<HoverBlock | null>(null)
+  const [dropIndicatorTop, setDropIndicatorTop] = useState<number | null>(null)
+  const [dragLabel, setDragLabel] = useState<string | null>(null)
+
+  const dragRef = useRef<ActiveDrag | null>(null)
+  const pillRef = useRef<HTMLDivElement | null>(null)
+  const rafRef = useRef<number | null>(null)
 
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
     const onMove = (ev: MouseEvent) => {
-      if (draggedBlockPos !== null) return
+      if (dragRef.current) return
       const next = findBlockAt(editor, container, ev.clientY)
       setHover((prev) => (prev?.pos === next?.pos && prev?.top === next?.top ? prev : next))
     }
     const onLeave = () => {
-      if (draggedBlockPos === null) setHover(null)
+      if (!dragRef.current) setHover(null)
     }
     container.addEventListener('mousemove', onMove)
     container.addEventListener('mouseleave', onLeave)
@@ -112,9 +152,145 @@ export function BlockHandle({ editor, containerRef }: BlockHandleProps) {
     }
   }, [editor, containerRef])
 
-  if (!hover) return null
+  // Trong lúc kéo bằng pointer: tự động cuộn vùng chứa khi con trỏ gần mép trên/dưới, cập nhật thẻ preview & vạch thả
+  useEffect(() => {
+    if (dragLabel === null) return
+    const container = containerRef.current
+    const scrollEl = findScrollContainer(container)
+
+    const updatePill = (x: number, y: number) => {
+      if (pillRef.current) {
+        pillRef.current.style.transform = `translate3d(${x + 14}px, ${y + 14}px, 0)`
+      }
+    }
+
+    const updateIndicator = (clientY: number) => {
+      const drag = dragRef.current
+      if (!drag || editor.isDestroyed) {
+        setDropIndicatorTop(null)
+        return
+      }
+      const node = editor.state.doc.nodeAt(drag.fromPos)
+      const target = computeDropTarget(editor.view, clientY, container)
+      if (!node || !target || (target.targetPos >= drag.fromPos && target.targetPos <= drag.fromPos + node.nodeSize)) {
+        setDropIndicatorTop(null)
+        return
+      }
+      setDropIndicatorTop((prev) => (prev === target.indicatorTop ? prev : target.indicatorTop))
+    }
+
+    const finishDrag = (commit: boolean) => {
+      const drag = dragRef.current
+      dragRef.current = null
+
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current)
+        rafRef.current = null
+      }
+      if (drag?.domEl) {
+        drag.domEl.style.opacity = ''
+      }
+      document.body.style.userSelect = ''
+      document.body.style.cursor = ''
+      setDropIndicatorTop(null)
+      setDragLabel(null)
+      setHover(null)
+
+      if (!commit || !drag || editor.isDestroyed) return
+      const { view } = editor
+      const node = view.state.doc.nodeAt(drag.fromPos)
+      const target = computeDropTarget(view, drag.y, container)
+      if (!node || !target) return
+      const end = drag.fromPos + node.nodeSize
+      if (target.targetPos >= drag.fromPos && target.targetPos <= end) return
+
+      const tr = view.state.tr.delete(drag.fromPos, end)
+      tr.insert(target.targetPos > drag.fromPos ? target.targetPos - node.nodeSize : target.targetPos, node)
+      view.dispatch(tr)
+    }
+
+    if (dragRef.current) {
+      updatePill(dragRef.current.x, dragRef.current.y)
+      updateIndicator(dragRef.current.y)
+    }
+
+    const onPointerMove = (ev: PointerEvent) => {
+      if (!dragRef.current) return
+      dragRef.current.x = ev.clientX
+      dragRef.current.y = ev.clientY
+      updatePill(ev.clientX, ev.clientY)
+      updateIndicator(ev.clientY)
+    }
+
+    const onPointerUp = () => finishDrag(true)
+    const onPointerCancel = () => finishDrag(false)
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') finishDrag(false)
+    }
+    const onScroll = () => {
+      if (dragRef.current) updateIndicator(dragRef.current.y)
+    }
+
+    let lastTime = performance.now()
+    const tick = (now: number) => {
+      const dtMs = Math.min(50, now - lastTime)
+      lastTime = now
+      const drag = dragRef.current
+      if (drag && scrollEl) {
+        const rect = scrollEl.getBoundingClientRect()
+        let direction = 0
+        let intensity = 0
+        if (drag.y < rect.top + AUTO_SCROLL_EDGE_PX) {
+          direction = -1
+          intensity = Math.min(1, Math.max(0, (rect.top + AUTO_SCROLL_EDGE_PX - drag.y) / AUTO_SCROLL_EDGE_PX))
+        } else if (drag.y > rect.bottom - AUTO_SCROLL_EDGE_PX) {
+          direction = 1
+          intensity = Math.min(1, Math.max(0, (drag.y - (rect.bottom - AUTO_SCROLL_EDGE_PX)) / AUTO_SCROLL_EDGE_PX))
+        }
+        if (direction !== 0) {
+          const speed =
+            AUTO_SCROLL_MIN_PX_PER_SEC +
+            (AUTO_SCROLL_MAX_PX_PER_SEC - AUTO_SCROLL_MIN_PX_PER_SEC) * intensity * intensity
+          const prevTop = scrollEl.scrollTop
+          scrollEl.scrollTop += direction * speed * (dtMs / 1000)
+          if (scrollEl.scrollTop !== prevTop) {
+            updateIndicator(drag.y)
+          }
+        }
+      }
+      rafRef.current = window.requestAnimationFrame(tick)
+    }
+
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerCancel)
+    window.addEventListener('keydown', onKeyDown)
+    scrollEl?.addEventListener('scroll', onScroll, { passive: true })
+    rafRef.current = window.requestAnimationFrame(tick)
+
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerCancel)
+      window.removeEventListener('keydown', onKeyDown)
+      scrollEl?.removeEventListener('scroll', onScroll)
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current)
+        rafRef.current = null
+      }
+      if (dragRef.current?.domEl) {
+        dragRef.current.domEl.style.opacity = ''
+      }
+      dragRef.current = null
+      document.body.style.userSelect = ''
+      document.body.style.cursor = ''
+    }
+  }, [dragLabel, editor, containerRef])
+
+  if (!hover && dropIndicatorTop === null && dragLabel === null) return null
 
   const insertBelow = () => {
+    if (!hover) return
     const node = editor.state.doc.nodeAt(hover.pos)
     if (!node) return
     const after = hover.pos + node.nodeSize
@@ -127,37 +303,78 @@ export function BlockHandle({ editor, containerRef }: BlockHandleProps) {
     setHover(null)
   }
 
-  const onDragStart = (ev: DragEvent<HTMLButtonElement>) => {
-    if (!startBlockDrag(editor, hover.pos, ev.dataTransfer)) ev.preventDefault()
+  const onGripPointerDown = (ev: ReactPointerEvent<HTMLButtonElement>) => {
+    if (ev.button !== 0 || !hover) return
+    const node = editor.state.doc.nodeAt(hover.pos)
+    if (!node) return
+
+    ev.preventDefault()
+    ev.stopPropagation()
+
+    const dom = editor.view.nodeDOM(hover.pos)
+    const domEl = dom instanceof HTMLElement ? dom : null
+    if (domEl) domEl.style.opacity = '0.45'
+
+    document.body.style.userSelect = 'none'
+    document.body.style.cursor = 'grabbing'
+
+    dragRef.current = {
+      fromPos: hover.pos,
+      x: ev.clientX,
+      y: ev.clientY,
+      domEl,
+    }
+    setDragLabel(getDragLabel(editor, hover.pos, domEl))
   }
 
-  const onDragEnd = () => endBlockDrag(editor)
-
   return (
-    <div
-      className="absolute left-0 z-10 flex items-center gap-0.5 appraisal-noprint"
-      style={{ top: hover.top }}
-      contentEditable={false}
-    >
-      <button
-        type="button"
-        title="Thêm khối bên dưới"
-        onMouseDown={(ev) => ev.preventDefault()}
-        onClick={insertBelow}
-        className="rounded p-1 text-muted hover:bg-surface hover:text-heading cursor-pointer"
-      >
-        <Plus className="w-4 h-4" />
-      </button>
-      <button
-        type="button"
-        title="Kéo để đổi thứ tự"
-        draggable
-        onDragStart={onDragStart}
-        onDragEnd={onDragEnd}
-        className="rounded p-1 text-muted hover:bg-surface hover:text-heading cursor-grab active:cursor-grabbing"
-      >
-        <GripVertical className="w-4 h-4" />
-      </button>
-    </div>
+    <>
+      {hover && dragLabel === null && (
+        <div
+          className="absolute left-0 z-10 flex items-center gap-0.5 appraisal-noprint"
+          style={{ top: hover.top }}
+          contentEditable={false}
+        >
+          <button
+            type="button"
+            title="Thêm khối bên dưới"
+            onMouseDown={(ev) => ev.preventDefault()}
+            onClick={insertBelow}
+            className="rounded p-1 text-muted hover:bg-surface hover:text-heading cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            title="Kéo để đổi thứ tự"
+            onPointerDown={onGripPointerDown}
+            className="rounded p-1 text-muted hover:bg-surface hover:text-heading cursor-grab active:cursor-grabbing touch-none"
+          >
+            <GripVertical className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+      {dropIndicatorTop !== null && (
+        <div
+          className="pointer-events-none absolute left-11 right-0 z-20 flex items-center appraisal-noprint"
+          style={{ top: dropIndicatorTop - 2 }}
+          contentEditable={false}
+        >
+          <span className="h-2.5 w-2.5 -ml-1.5 rounded-full bg-[#123A4D] ring-2 ring-white" />
+          <span className="h-[2.5px] flex-1 rounded-full bg-[#123A4D]" />
+        </div>
+      )}
+      {dragLabel !== null && (
+        <div
+          ref={pillRef}
+          className="pointer-events-none fixed top-0 left-0 z-50 flex items-center gap-1.5 max-w-[280px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-semibold text-slate-900 shadow-lg appraisal-noprint"
+          style={{ willChange: 'transform' }}
+          contentEditable={false}
+        >
+          <GripVertical className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+          <span className="truncate">{dragLabel}</span>
+        </div>
+      )}
+    </>
   )
 }

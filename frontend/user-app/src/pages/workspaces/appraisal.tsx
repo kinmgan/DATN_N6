@@ -11,10 +11,14 @@ import type {
   FeedbackReason,
 } from '@shared/index'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, ArrowLeft, History, Loader2, MessageSquare, PanelLeftOpen, RefreshCw } from 'lucide-react'
+import { AlertCircle, ArrowLeft, History, Loader2, MessageSquare, PanelLeftOpen, RefreshCw, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
-import { AppraisalEditor, type AppraisalInsertRequest } from '@/components/appraisal/AppraisalEditor'
+import {
+  AppraisalEditor,
+  type AppraisalInsertRequest,
+  type AppraisalSaveState,
+} from '@/components/appraisal/AppraisalEditor'
 import {
   AppraisalPrintDocument,
   type AppraisalPrintData,
@@ -143,6 +147,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const [submitting, setSubmitting] = useState(false)
   const [modalError, setModalError] = useState<string | null>(null)
   const [isPreparingPrint, setIsPreparingPrint] = useState(false)
+  const [editorSaveState, setEditorSaveState] = useState<AppraisalSaveState | null>(null)
   const [printData, setPrintData] = useState<AppraisalPrintData | null>(null)
 
   const isAskStreaming = useConversationStore((s) =>
@@ -636,6 +641,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
             onSave={handleSave}
             insertRequest={insertRequest}
             onInsertHandled={handleInsertHandled}
+            onSaveStateChange={setEditorSaveState}
           />
         </div>
       </AppraisalContext.Provider>
@@ -746,6 +752,40 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
                   <RefreshCw className={`w-3.5 h-3.5 ${anyBusy ? 'animate-spin' : ''}`} />
                   <span>Cập nhật trang</span>
                 </button>
+              )}
+              {!readOnly && page.data && !stageLocked && editorSaveState && (
+                <>
+                  <span className="mx-0.5 h-4 w-px bg-slate-200" aria-hidden="true" />
+                  <span
+                    role="status"
+                    title={editorSaveState.error ?? undefined}
+                    className={`max-w-[180px] truncate text-xs ${
+                      editorSaveState.error
+                        ? 'text-red-600 font-medium'
+                        : editorSaveState.dirty
+                          ? 'text-amber-700 font-medium'
+                          : 'text-slate-400'
+                    }`}
+                  >
+                    {editorSaveState.saving
+                      ? 'Đang lưu...'
+                      : (editorSaveState.error ?? (editorSaveState.dirty ? 'Chưa lưu' : 'Đã lưu'))}
+                  </span>
+                  <button
+                    type="button"
+                    title="Lưu (Ctrl+S)"
+                    disabled={!editorSaveState.dirty || editorSaveState.saving}
+                    onClick={editorSaveState.save}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#123A4D] px-3 py-1.5 text-xs font-medium text-white shadow-2xs hover:bg-[#0D2B3A] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  >
+                    {editorSaveState.saving ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5" />
+                    )}
+                    <span>Lưu</span>
+                  </button>
+                </>
               )}
             </div>
           </div>

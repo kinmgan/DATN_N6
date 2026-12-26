@@ -8,15 +8,22 @@ import type {
 } from '@shared/index'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorContent, useEditor } from '@tiptap/react'
-import { Bold, Heading2, Heading3, Italic, List, ListOrdered, Loader2, Minus, Quote, Save, Underline } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getErrorMessage } from '@/lib/api-client'
 import { clearAppraisalDraft, readAppraisalDraft, writeAppraisalDraft } from '@/lib/appraisalDraft'
 import { ConflictDialog } from './ConflictDialog'
 import { formatDateTime } from './appraisalUtils'
 import { BlockHandle, handleBlockDrop } from './editor/BlockHandle'
+import { BubbleToolbar } from './editor/BubbleToolbar'
 import { SlashMenu } from './editor/SlashMenu'
 import { buildAppraisalExtensions } from './editor/extensions'
+
+export interface AppraisalSaveState {
+  dirty: boolean
+  saving: boolean
+  error: string | null
+  save: () => void
+}
 
 /** Lệnh chèn đoạn văn hoặc cấu trúc TipTap ngay sau khối AI của một section */
 export interface AppraisalInsertRequest {
@@ -43,6 +50,8 @@ interface AppraisalEditorProps {
   insertRequest?: AppraisalInsertRequest | null
   /** Đã xử lý xong `insertRequest` (để trang xóa lệnh, tránh chèn lại khi editor được tạo lại) */
   onInsertHandled?: (inserted: boolean) => void
+  /** Đồng bộ trạng thái lưu & hàm lưu lên thanh tiêu đề của trang */
+  onSaveStateChange?: (state: AppraisalSaveState | null) => void
 }
 
 const DRAFT_DELAY_MS = 500
@@ -67,7 +76,7 @@ function significantContent(doc: ProseMirrorNode) {
  * trong trình duyệt. `baseVersion` luôn là phiên bản của nội dung đang nằm trong editor, chỉ đổi cùng lúc với nội dung:
  * gửi số phiên bản mới kèm nội dung cũ sẽ khiến server hiểu nhầm là người dùng xóa bài của đồng nghiệp.
  */
-export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, userId, onSave, insertRequest, onInsertHandled }: AppraisalEditorProps) {
+export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, userId, onSave, insertRequest, onInsertHandled, onSaveStateChange }: AppraisalEditorProps) {
   const extensions = useMemo(() => buildAppraisalExtensions(), [])
   const [draft] = useState(() => (readOnly ? null : readAppraisalDraft(draftKey)))
   const [restoredAt, setRestoredAt] = useState<string | null>(draft?.savedAt ?? null)
@@ -226,6 +235,25 @@ export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, 
     }
   }, [editor, readOnly, draftKey, flushDraft, loadServerDoc, markDirty, showConflicts, onSave])
 
+  const triggerSave = useCallback(() => {
+    void save()
+  }, [save])
+
+  useEffect(() => {
+    if (!onSaveStateChange) return
+    if (readOnly) {
+      onSaveStateChange(null)
+      return
+    }
+    onSaveStateChange({ dirty, saving, error, save: triggerSave })
+  }, [onSaveStateChange, readOnly, dirty, saving, error, triggerSave])
+
+  useEffect(() => {
+    return () => {
+      onSaveStateChange?.(null)
+    }
+  }, [onSaveStateChange])
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return
@@ -281,13 +309,6 @@ export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, 
     editor.chain().insertContentAt(editor.state.doc.content.size, { type: 'paragraph' }).focus('end').run()
   }
 
-  const btn = (active: boolean) =>
-    `rounded-md p-1.5 transition-colors cursor-pointer ${
-      active
-        ? 'bg-[#123A4D] text-white'
-        : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
-    }`
-
   return (
     <div className={`space-y-4 ${saving ? 'pointer-events-none' : ''}`} aria-busy={saving}>
       {restoredAt && !readOnly && (
@@ -315,39 +336,6 @@ export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, 
           onCancel={cancelConflicts}
         />
       )}
-      {!readOnly && (
-        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-0.5 rounded-xl border border-slate-200/90 bg-white/95 backdrop-blur px-2.5 py-1.5 shadow-[0_1px_3px_rgba(15,23,42,0.05)] appraisal-noprint">
-          <button type="button" title="Đậm" className={btn(editor.isActive('bold'))} onClick={() => editor.chain().focus().toggleBold().run()}><Bold className="w-4 h-4" /></button>
-          <button type="button" title="Nghiêng" className={btn(editor.isActive('italic'))} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic className="w-4 h-4" /></button>
-          <button type="button" title="Gạch chân" className={btn(editor.isActive('underline'))} onClick={() => editor.chain().focus().toggleUnderline().run()}><Underline className="w-4 h-4" /></button>
-          <span className="mx-1.5 h-4 w-px bg-slate-200" />
-          <button type="button" title="Tiêu đề 2" className={btn(editor.isActive('heading', { level: 2 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 className="w-4 h-4" /></button>
-          <button type="button" title="Tiêu đề 3" className={btn(editor.isActive('heading', { level: 3 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 className="w-4 h-4" /></button>
-          <button type="button" title="Danh sách" className={btn(editor.isActive('bulletList'))} onClick={() => editor.chain().focus().toggleBulletList().run()}><List className="w-4 h-4" /></button>
-          <button type="button" title="Danh sách số" className={btn(editor.isActive('orderedList'))} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered className="w-4 h-4" /></button>
-          <button type="button" title="Trích dẫn" className={btn(editor.isActive('blockquote'))} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quote className="w-4 h-4" /></button>
-          <button type="button" title="Đường kẻ" className={btn(false)} onClick={() => editor.chain().focus().setHorizontalRule().run()}><Minus className="w-4 h-4" /></button>
-          <div className="ml-auto flex items-center gap-2.5 pl-2">
-            <span
-              role="status"
-              className={`text-xs ${
-                error ? 'text-red-600 font-medium' : dirty ? 'text-amber-700 font-medium' : 'text-slate-400'
-              }`}
-            >
-              {saving ? 'Đang lưu...' : (error ?? (dirty ? 'Chưa lưu' : 'Đã lưu'))}
-            </span>
-            <button
-              type="button"
-              title="Lưu (Ctrl+S)"
-              disabled={!dirty || saving}
-              onClick={() => void save()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#123A4D] px-3 py-1.5 text-xs font-medium text-white shadow-2xs hover:bg-[#0D2B3A] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            >
-              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Lưu
-            </button>
-          </div>
-        </div>
-      )}
       <div ref={containerRef} className={`relative ${readOnly ? '' : 'pl-11'}`}>
         <EditorContent editor={editor} />
         {!readOnly && (
@@ -361,6 +349,7 @@ export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, 
           </>
         )}
       </div>
+      {!readOnly && <BubbleToolbar editor={editor} />}
       {!readOnly && <SlashMenu editor={editor} />}
     </div>
   )
