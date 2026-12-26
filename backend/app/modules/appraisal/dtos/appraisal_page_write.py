@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.core.enums import FeedbackReason
-from app.modules.appraisal.dtos.appraisal_page import DisabledInfo
+from app.modules.appraisal.dtos.appraisal_page import DisabledInfo, FieldOverrideInfo
 
 
 class SavePageIn(BaseModel):
@@ -75,6 +75,19 @@ class EnableIn(BaseModel):
 class FieldStateOut(BaseModel):
     field_id: uuid.UUID
     disabled: DisabledInfo | None = None
+
+
+class OverrideFieldIn(BaseModel):
+    """`generation_id`: lần sinh đang hiển thị; `value_text`: mức đánh giá mới hoặc null để dùng lại đánh giá AI."""
+
+    generation_id: uuid.UUID | None = None
+    value_text: str | None = Field(default=None, max_length=200)
+    comment: str | None = Field(default=None, max_length=5000)
+
+
+class FieldOverrideOut(BaseModel):
+    field_id: uuid.UUID
+    override: FieldOverrideInfo | None = None
 
 
 class HistoryEventOut(BaseModel):

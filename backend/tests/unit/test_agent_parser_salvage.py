@@ -53,6 +53,8 @@ def test_broken_json_keeps_real_evidences() -> None:
 
     assert not parsed.is_valid_json
     assert parsed.final_answer.startswith("Vay ngắn hạn hợp nhất")
+    assert "[2] [3]" in parsed.final_answer
+    assert "[2, 3]" not in parsed.final_answer
     cited = [c.chunk_id for ev in parsed.evidences for c in ev.citations]
     assert cited == [HN.chunk_id, RIENG.chunk_id, DHCD.chunk_id]
     # Trích đoạn hỏng được lấy lại từ bộ nhớ phiên

@@ -43,6 +43,7 @@ export interface PhysicalDocumentViewerProps {
 }
 
 interface PageImage {
+  page: number
   objectUrl: string
   pageWidth: number
   pageHeight: number
@@ -89,6 +90,16 @@ function looksLikeMarkdown(mimeType: string, text: string, title?: string | null
   if (mimeType === 'text/markdown' || mimeType === 'text/x-markdown') return true
   if ((title ?? '').toLowerCase().endsWith('.md')) return true
   return /(^|\n)\s*(#{1,4}\s|\|.+\|\s*\r?\n\s*\|[-:| ]+\|)/m.test(text)
+}
+
+function looksLikeTextTitle(title?: string | null): boolean {
+  const lower = (title ?? '').trim().toLowerCase()
+  return (
+    lower.endsWith('.md') ||
+    lower.endsWith('.txt') ||
+    lower.endsWith('.csv') ||
+    lower.endsWith('.json')
+  )
 }
 
 function toNumber(value: unknown): number | null {
@@ -148,11 +159,15 @@ export function PhysicalDocumentViewer({
 }: PhysicalDocumentViewerProps) {
   const startPage = initialPageNumber && initialPageNumber > 0 ? initialPageNumber : 1
   const [currentPage, setCurrentPage] = useState(startPage)
+  const [prevStartPage, setPrevStartPage] = useState(startPage)
+  if (startPage !== prevStartPage) {
+    setPrevStartPage(startPage)
+    setCurrentPage(startPage)
+  }
   const [zoom, setZoom] = useState(100)
   const [pageImage, setPageImage] = useState<PageImage | null>(null)
   const [textDocument, setTextDocument] = useState<TextDocumentView | null>(null)
   const [forceImageFallback, setForceImageFallback] = useState(false)
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [quoteOpen, setQuoteOpen] = useState(true)
   const firstHighlightRef = useRef<HTMLDivElement | null>(null)
@@ -169,7 +184,7 @@ export function PhysicalDocumentViewer({
   const [selected, setSelected] = useState<{ page: number; highlight: OcrHighlight } | null>(null)
   const [viewRotation, setViewRotation] = useState<{ page: number; degrees: number } | null>(null)
 
-  // Lưu ý: parent cần đặt `key` theo tài liệu/trang/chunk để reset khi đổi trích dẫn (xem WorkspaceSidePanel)
+  // Lưu ý: parent đặt `key={contentId}` nên chuyển trích dẫn trong cùng tài liệu không remount lại ảnh trang
   // Nếu tài liệu thuộc loại `other` (ví dụ Markdown / văn bản thuần), ưu tiên đọc text gốc để render chuẩn UTF-8
   useEffect(() => {
     if (mediaKind !== 'other') return
@@ -185,7 +200,6 @@ export function PhysicalDocumentViewer({
             mimeType: res.mimeType,
             isMarkdown: looksLikeMarkdown(res.mimeType, res.text, docTitle),
           })
-          setLoading(false)
         } else {
           setForceImageFallback(true)
         }
@@ -198,9 +212,12 @@ export function PhysicalDocumentViewer({
     }
   }, [workspaceId, contentId, mediaKind, docTitle])
 
-  // Tải ảnh trang cho PDF/Ảnh (hoặc fallback khi tệp `other` là nhị phân); revoke object URL cũ khi đổi trang / unmount
+  // Tải ảnh trang song song ngay lập tức (không chờ /ocr trả về mediaKind trước) trừ khi nhận diện là file text
   const shouldFetchPageImage =
-    mediaKind === 'pdf' || mediaKind === 'image' || (mediaKind === 'other' && forceImageFallback)
+    mediaKind === 'pdf' ||
+    mediaKind === 'image' ||
+    (mediaKind === null && !looksLikeTextTitle(docTitle)) ||
+    (mediaKind === 'other' && forceImageFallback)
   useEffect(() => {
     if (!shouldFetchPageImage) return
     let cancelled = false
@@ -214,16 +231,13 @@ export function PhysicalDocumentViewer({
         }
         createdUrl = img.objectUrl
         setError(null)
-        setPageImage(img)
+        setPageImage({ ...img, page: currentPage })
       })
       .catch((err: unknown) => {
         if (!cancelled) {
           setPageImage(null)
           setError(getErrorMessage(err, 'Không tải được trang tài liệu gốc'))
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
       })
     return () => {
       cancelled = true
@@ -307,6 +321,8 @@ export function PhysicalDocumentViewer({
   )
 
   const totalPages = pageImage?.totalPages || 0
+  const activePageImage = pageImage?.page === currentPage ? pageImage : null
+  const isPageLoading = !textDocument && !error && !activePageImage
   const canCompare = mediaKind === 'pdf' || mediaKind === 'image'
   const comparing = sideBySide && mediaKind !== 'other'
   const ocrForPage = ocr?.page === currentPage ? ocr : null
@@ -595,7 +611,7 @@ export function PhysicalDocumentViewer({
       <div className="flex min-h-0 flex-1">
       {/* Page area */}
       <div className="min-h-0 min-w-0 flex-1 overflow-auto p-3">
-        {loading && !pageImage && !textDocument && (
+        {isPageLoading && (
           <p className="py-10 text-center text-sm text-muted">Đang tải tài liệu…</p>
         )}
         {error && (
@@ -618,7 +634,7 @@ export function PhysicalDocumentViewer({
             )}
           </div>
         )}
-        {!textDocument && pageImage && (
+        {!textDocument && activePageImage && (
           // Khung ngoài giữ chỗ theo hướng đang xem; ảnh và lớp tô nằm chung khung trong nên xoay cùng nhau
           <div
             className="relative mx-auto"
@@ -636,7 +652,7 @@ export function PhysicalDocumentViewer({
               }}
             >
               <img
-                src={pageImage.objectUrl}
+                src={activePageImage.objectUrl}
                 alt={`Trang ${currentPage}`}
                 className="block h-auto w-full select-none"
                 draggable={false}

@@ -91,6 +91,35 @@ CLARIFICATION_SECTION_TITLE = "Điểm cần làm rõ"
 LEGACY_RISK_SECTION_TITLE = "Rủi ro và biện pháp giảm thiểu"
 OVERALL_ASSESSMENT_SECTION_TITLE = "Đánh giá tổng hợp"
 
+# Section nhận định đầu mỗi trang Giai đoạn 3 (chỉ nhận xét tổng hợp + 1 ô đánh giá trụ cột, không khóa GĐ 4)
+DETAIL_SUMMARY_SECTION_TITLES: frozenset[str] = frozenset(
+    {
+        "Nhận định kinh doanh",
+        "Nhận định tài chính",
+        "Nhận định phương án vay",
+        "Nhận định tài sản bảo đảm",
+    }
+)
+PILLAR_VERDICT_FIELD_CODE = "danh_gia_tru_cot"
+PILLAR_VERDICT_PASS = "Đạt"
+PILLAR_VERDICT_CLARIFY = "Cần làm rõ"
+PILLAR_VERDICT_FAIL = "Không đạt"
+PILLAR_VERDICT_OPTIONS: tuple[str, ...] = (
+    PILLAR_VERDICT_PASS,
+    PILLAR_VERDICT_CLARIFY,
+    PILLAR_VERDICT_FAIL,
+)
+
+
+def _pillar_verdict(hint: str) -> FieldDefault:
+    return _ext(
+        PILLAR_VERDICT_FIELD_CODE,
+        "Đánh giá trụ cột",
+        _CHOICE,
+        options=PILLAR_VERDICT_OPTIONS,
+        hint=hint,
+    )
+
 
 def _screening(hint: str) -> FieldDefault:
     return _ext(SCREENING_FIELD_CODE, "Kết luận sàng lọc", _CHOICE, options=SCREENING_OPTIONS, hint=hint)
@@ -267,6 +296,24 @@ DEFAULT_PAGES: tuple[PageDefault, ...] = (
         title="Kinh doanh",
         sections=(
             SectionDefault(
+                title="Nhận định kinh doanh",
+                layout=AppraisalLayout.SINGLE,
+                instruction=(
+                    "Tổng hợp ngắn gọn (3–4 câu) cho người quyết định khoản vay từ các mục của trang Kinh doanh: "
+                    "doanh nghiệp tạo doanh thu chính từ đâu và quy mô hoạt động ra sao; điểm đáng lưu ý nhất về "
+                    "đầu vào, đầu ra hoặc mức độ phụ thuộc; và thông tin quan trọng nào còn thiếu trong hồ sơ "
+                    "(như công suất, khách hàng lớn). Không kể lại bảng; giải thích rõ căn cứ cho ô Đánh giá trụ cột."
+                ),
+                fields=(
+                    _pillar_verdict(
+                        "Không đạt: mô hình kinh doanh đình trệ, mất thị trường/đầu ra chính hoặc phụ thuộc cực đoan "
+                        "không kiểm soát được. Cần làm rõ: thiếu thông tin trọng yếu (công suất, khách hàng/NCC chính) "
+                        "hoặc có biến động bất thường cần giải trình. Đạt: hoạt động ổn định, đầu vào/đầu ra và nguồn "
+                        "doanh thu rõ ràng."
+                    ),
+                ),
+            ),
+            SectionDefault(
                 title="Mô hình hoạt động",
                 layout=AppraisalLayout.SINGLE,
                 instruction="Nguồn: báo cáo thường niên, Giấy chứng nhận ĐKDN.",
@@ -312,6 +359,24 @@ DEFAULT_PAGES: tuple[PageDefault, ...] = (
     PageDefault(
         title="Tài chính",
         sections=(
+            SectionDefault(
+                title="Nhận định tài chính",
+                layout=AppraisalLayout.SINGLE,
+                instruction=(
+                    "Tổng hợp ngắn gọn (3–4 câu) cho người quyết định khoản vay từ BCTC, lưu chuyển tiền và các hệ số "
+                    "tài chính của trang Tài chính: xu hướng doanh thu/lợi nhuận và biên lợi nhuận; chất lượng dòng tiền "
+                    "kinh doanh (dương hay âm so với lợi nhuận); mức độ đòn bẩy, khả năng thanh toán ngắn hạn và điểm "
+                    "bất thường lớn nhất nếu có. Không kể lại bảng; giải thích rõ căn cứ cho ô Đánh giá trụ cột."
+                ),
+                fields=(
+                    _pillar_verdict(
+                        "Không đạt: thua lỗ kéo dài, mất cân đối thanh khoản nghiêm trọng (thanh toán ngắn hạn < 1), "
+                        "dòng tiền kinh doanh âm kéo dài hoặc đòn bẩy quá cao đe dọa trả nợ. Cần làm rõ: có biến động "
+                        "lớn/trái chiều giữa lợi nhuận và dòng tiền, thiếu kỳ BCTC hoặc sai lệch số liệu cần giải trình. "
+                        "Đạt: tình hình tài chính lành mạnh, dòng tiền và khả năng thanh toán đáp ứng nghĩa vụ nợ."
+                    ),
+                ),
+            ),
             SectionDefault(
                 title="Cân đối kế toán (năm)",
                 layout=AppraisalLayout.PERIOD,
@@ -391,6 +456,24 @@ DEFAULT_PAGES: tuple[PageDefault, ...] = (
         title="Phương án vay",
         sections=(
             SectionDefault(
+                title="Nhận định phương án vay",
+                layout=AppraisalLayout.SINGLE,
+                instruction=(
+                    "Tổng hợp ngắn gọn (3–4 câu) cho người quyết định khoản vay từ trang Phương án vay: mục đích vay, "
+                    "tỷ lệ vốn tự có và tính hợp lý của kế hoạch doanh thu/lợi nhuận; đánh giá mức độ rõ ràng, khả thi "
+                    "của nguồn trả nợ gốc và lãi; nêu rõ giả định thiếu cơ sở hoặc thông tin còn thiếu nếu có. "
+                    "Không kể lại bảng; giải thích rõ căn cứ cho ô Đánh giá trụ cột."
+                ),
+                fields=(
+                    _pillar_verdict(
+                        "Không đạt: mục đích vay không rõ/không phù hợp, kế hoạch doanh thu/lợi nhuận phi thực tế so với "
+                        "quá khứ hoặc không chứng minh được nguồn trả nợ. Cần làm rõ: thiếu tỷ lệ vốn tự có, giả định "
+                        "tăng trưởng cao chưa đủ căn cứ hoặc thiếu chi tiết kỳ hạn trả nợ. Đạt: nhu cầu vốn hợp lý, "
+                        "kế hoạch khả thi và nguồn trả nợ rõ ràng."
+                    ),
+                ),
+            ),
+            SectionDefault(
                 title="Nhu cầu vốn",
                 layout=AppraisalLayout.SINGLE,
                 instruction=(
@@ -439,6 +522,24 @@ DEFAULT_PAGES: tuple[PageDefault, ...] = (
         show_condition=AppraisalShowCondition.HAS_COLLATERAL,
         sections=(
             SectionDefault(
+                title="Nhận định tài sản bảo đảm",
+                layout=AppraisalLayout.SINGLE,
+                instruction=(
+                    "Tổng hợp ngắn gọn (3–4 câu) cho người quyết định khoản vay từ trang Tài sản bảo đảm: tổng giá trị "
+                    "định giá và mức độ che phủ khoản vay; nhận xét ngắn về tính pháp lý, khả năng thanh khoản và rủi ro "
+                    "nếu có tài sản của bên thứ ba; nêu rõ giấy tờ hoặc căn cứ định giá còn thiếu nếu có. "
+                    "Không kể lại bảng; giải thích rõ căn cứ cho ô Đánh giá trụ cột."
+                ),
+                fields=(
+                    _pillar_verdict(
+                        "Không đạt: tài sản có vướng mắc pháp lý nghiêm trọng, không đủ điều kiện nhận bảo đảm hoặc "
+                        "giá trị che phủ quá thấp so với khoản vay. Cần làm rõ: thiếu chứng thư định giá/giấy tờ sở hữu, "
+                        "có tài sản bên thứ ba cần kiểm tra rủi ro vay hộ hoặc thanh khoản hạn chế. Đạt: pháp lý đầy đủ, "
+                        "định giá rõ ràng và mức che phủ phù hợp."
+                    ),
+                ),
+            ),
+            SectionDefault(
                 title="Danh sách tài sản",
                 layout=AppraisalLayout.LIST,
                 instruction="Nguồn: hồ sơ tài sản bảo đảm, biên bản định giá.",
@@ -483,6 +584,52 @@ DEFAULT_PAGES: tuple[PageDefault, ...] = (
         title="Điều kiện và rủi ro",
         sections=(
             SectionDefault(
+                title=OVERALL_ASSESSMENT_SECTION_TITLE,
+                layout=AppraisalLayout.SINGLE,
+                instruction=(
+                    "Trình bày đánh giá tổng hợp để chuyên viên tự kết luận về khoản vay. Chia rõ thành 3 mục ngắn "
+                    "bằng gạch đầu dòng (mỗi mục tối đa 3–4 ý, gắn số liệu và trích dẫn từ hồ sơ này):\n"
+                    "1. Điểm tích cực: các căn cứ mạnh nhất ủng hộ việc cấp tín dụng.\n"
+                    "2. Điểm cần lo ngại: các rủi ro, mâu thuẫn hoặc giả định đáng ngờ lớn nhất; khi hai mặt cùng "
+                    "nói về một dữ kiện thì chỉ rõ chỗ mâu thuẫn.\n"
+                    "3. Thông tin cần xác minh thêm: những điều mà nếu biết thêm thì quyết định có thể thay đổi.\n"
+                    "Không cố làm phần tích cực và lo ngại dài bằng nhau nếu căn cứ không cân bằng. "
+                    "Không đề xuất cho vay hay từ chối, không đề xuất hạn mức."
+                ),
+                fields=(),
+            ),
+            SectionDefault(
+                title=CLARIFICATION_SECTION_TITLE,
+                layout=AppraisalLayout.LIST,
+                instruction=(
+                    "Đọc kết quả các giai đoạn trước và hồ sơ gốc, tìm những điều mà người quyết định khoản vay "
+                    "cần biết nhưng dễ bỏ sót khi xem từng mục riêng lẻ: số liệu không khớp nhau, giả định khó tin "
+                    "so với quá khứ, diễn biến có thể làm nguồn trả nợ đến chậm hoặc không đủ. Điều quan trọng nhất "
+                    "đứng trước. Trong phần nhận xét, giải thích vì sao từng điều đáng quan tâm với khoản vay này "
+                    "và những cách giải thích có thể có. Chỉ nêu điều có căn cứ; hồ sơ ít vấn đề thì nêu ít, không "
+                    "có thì nói không có. Với cột thứ hai (suy luận/đề xuất), dùng cùng trích dẫn nguồn với điểm "
+                    "tương ứng ở cột đầu."
+                ),
+                fields=(
+                    _ext("mo_ta_rui_ro", "Điều đáng chú ý", _TEXT),
+                    _ext("bien_phap_giam_thieu", "Cần gì để làm rõ hoặc giảm rủi ro", _TEXT),
+                ),
+            ),
+            SectionDefault(
+                title="Điều kiện cấp tín dụng",
+                layout=AppraisalLayout.LIST,
+                instruction=(
+                    "Nguồn: quy định trong kho tri thức (knowledge_base) và tài liệu hồ sơ. Đối chiếu các điều "
+                    "kiện cấp tín dụng chung theo quy định trong kho tri thức với thông tin hồ sơ. Chỉ nêu đáp ứng "
+                    "hay chưa, không kết luận cho vay."
+                ),
+                fields=(
+                    _ext("dieu_kien", "Điều kiện", _TEXT),
+                    _ext("dap_ung", "Đánh giá", _CHOICE, options=("Đáp ứng", "Chưa đáp ứng", "Chưa đủ thông tin")),
+                    _ext("can_cu", "Căn cứ", _TEXT),
+                ),
+            ),
+            SectionDefault(
                 title=CROSS_CHECK_SECTION_TITLE,
                 layout=AppraisalLayout.SINGLE,
                 instruction=None,  # chỉ FORMULA, không có turn
@@ -518,52 +665,6 @@ DEFAULT_PAGES: tuple[PageDefault, ...] = (
                         _PERCENT,
                     ),
                 ),
-            ),
-            SectionDefault(
-                title="Điều kiện cấp tín dụng",
-                layout=AppraisalLayout.LIST,
-                instruction=(
-                    "Nguồn: quy định trong kho tri thức (knowledge_base) và tài liệu hồ sơ. Đối chiếu các điều "
-                    "kiện cấp tín dụng chung theo quy định trong kho tri thức với thông tin hồ sơ. Chỉ nêu đáp ứng "
-                    "hay chưa, không kết luận cho vay."
-                ),
-                fields=(
-                    _ext("dieu_kien", "Điều kiện", _TEXT),
-                    _ext("dap_ung", "Đánh giá", _CHOICE, options=("Đáp ứng", "Chưa đáp ứng", "Chưa đủ thông tin")),
-                    _ext("can_cu", "Căn cứ", _TEXT),
-                ),
-            ),
-            SectionDefault(
-                title=CLARIFICATION_SECTION_TITLE,
-                layout=AppraisalLayout.LIST,
-                instruction=(
-                    "Đọc kết quả các giai đoạn trước và hồ sơ gốc, tìm những điều mà người quyết định khoản vay "
-                    "cần biết nhưng dễ bỏ sót khi xem từng mục riêng lẻ: số liệu không khớp nhau, giả định khó tin "
-                    "so với quá khứ, diễn biến có thể làm nguồn trả nợ đến chậm hoặc không đủ. Điều quan trọng nhất "
-                    "đứng trước. Trong phần nhận xét, giải thích vì sao từng điều đáng quan tâm với khoản vay này "
-                    "và những cách giải thích có thể có. Chỉ nêu điều có căn cứ; hồ sơ ít vấn đề thì nêu ít, không "
-                    "có thì nói không có. Với cột thứ hai (suy luận/đề xuất), dùng cùng trích dẫn nguồn với điểm "
-                    "tương ứng ở cột đầu."
-                ),
-                fields=(
-                    _ext("mo_ta_rui_ro", "Điều đáng chú ý", _TEXT),
-                    _ext("bien_phap_giam_thieu", "Cần gì để làm rõ hoặc giảm rủi ro", _TEXT),
-                ),
-            ),
-            SectionDefault(
-                title=OVERALL_ASSESSMENT_SECTION_TITLE,
-                layout=AppraisalLayout.SINGLE,
-                instruction=(
-                    "Trình bày đánh giá tổng hợp để chuyên viên tự kết luận về khoản vay. Chia rõ thành 3 mục ngắn "
-                    "bằng gạch đầu dòng (mỗi mục tối đa 3–4 ý, gắn số liệu và trích dẫn từ hồ sơ này):\n"
-                    "1. Điểm tích cực: các căn cứ mạnh nhất ủng hộ việc cấp tín dụng.\n"
-                    "2. Điểm cần lo ngại: các rủi ro, mâu thuẫn hoặc giả định đáng ngờ lớn nhất; khi hai mặt cùng "
-                    "nói về một dữ kiện thì chỉ rõ chỗ mâu thuẫn.\n"
-                    "3. Thông tin cần xác minh thêm: những điều mà nếu biết thêm thì quyết định có thể thay đổi.\n"
-                    "Không cố làm phần tích cực và lo ngại dài bằng nhau nếu căn cứ không cân bằng. "
-                    "Không đề xuất cho vay hay từ chối, không đề xuất hạn mức."
-                ),
-                fields=(),
             ),
         ),
     ),

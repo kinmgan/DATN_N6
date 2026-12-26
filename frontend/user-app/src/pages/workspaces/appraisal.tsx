@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, ArrowLeft, History, Loader2, MessageSquare, PanelLeftOpen, RefreshCw, Save } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import type { ConclusionDecision } from '@/components/appraisal/AnalystConclusionNodeView'
 import {
   AppraisalEditor,
   type AppraisalInsertRequest,
@@ -28,6 +29,7 @@ import { AskWidget, type AskWidgetContext } from '@/components/appraisal/AskWidg
 import type { AppraisalRestoreState, ThreadNavigationState } from '@/components/appraisal/askWidgetUtils'
 import { DisableFieldModal } from '@/components/appraisal/DisableFieldModal'
 import { HistoryPanel } from '@/components/appraisal/HistoryPanel'
+import { OverrideVerdictModal } from '@/components/appraisal/OverrideVerdictModal'
 import { RegenerateModal } from '@/components/appraisal/RegenerateModal'
 import { SelectionAskButton } from '@/components/appraisal/SelectionAskButton'
 import { StagePanel } from '@/components/appraisal/StagePanel'
@@ -45,65 +47,25 @@ import { useAuthStore } from '@/stores/auth.store'
 import { useConversationStore } from '@/stores/conversation.store'
 import { useWorkspaceStore } from '@/stores/workspace.store'
 
-const CONCLUSION_TEMPLATE_NODES: AppraisalDocNode[] = [
-  {
-    type: 'heading',
-    attrs: { level: 2 },
-    content: [{ type: 'text', text: 'Kết luận của chuyên viên' }],
-  },
-  {
-    type: 'bulletList',
-    content: [
-      {
-        type: 'listItem',
-        content: [
-          {
-            type: 'paragraph',
-            content: [
-              { type: 'text', marks: [{ type: 'bold' }], text: 'Đề xuất: ' },
-              { type: 'text', text: '(Cho vay / Từ chối / Cho vay có điều kiện)' },
-            ],
-          },
-        ],
-      },
-      {
-        type: 'listItem',
-        content: [
-          {
-            type: 'paragraph',
-            content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Số tiền & thời hạn: ' }],
-          },
-        ],
-      },
-      {
-        type: 'listItem',
-        content: [
-          {
-            type: 'paragraph',
-            content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Điều kiện đi kèm: ' }],
-          },
-        ],
-      },
-      {
-        type: 'listItem',
-        content: [
-          {
-            type: 'paragraph',
-            content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Lý do chính: ' }],
-          },
-        ],
-      },
-    ],
-  },
-]
-
-function docHasConclusionHeading(doc: AppraisalDoc | undefined): boolean {
-  if (!doc?.content) return false
-  return doc.content.some((node) => {
+function extractDocConclusion(doc: AppraisalDoc | undefined): {
+  hasConclusion: boolean
+  decision: ConclusionDecision | null
+} {
+  if (!doc?.content) return { hasConclusion: false, decision: null }
+  for (const node of doc.content) {
+    if (node.type === 'analystConclusion') {
+      const dec = node.attrs?.decision
+      const decision: ConclusionDecision | null =
+        dec === 'APPROVE' || dec === 'CONDITIONAL' || dec === 'REJECT' ? dec : null
+      return { hasConclusion: true, decision }
+    }
+  }
+  const hasHeading = doc.content.some((node) => {
     if (node.type !== 'heading') return false
     const text = (node.content ?? []).map((c) => c.text ?? '').join('').trim().toLowerCase()
     return text.startsWith('kết luận')
   })
+  return { hasConclusion: hasHeading, decision: null }
 }
 
 export default function WorkspaceAppraisalPage() {
@@ -144,6 +106,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const [actionError, setActionError] = useState<string | null>(null)
   const [regen, setRegen] = useState<AppraisalSectionView | null>(null)
   const [disabling, setDisabling] = useState<{ section: AppraisalSectionView; field: AppraisalFieldView } | null>(null)
+  const [overriding, setOverriding] = useState<{ section: AppraisalSectionView; field: AppraisalFieldView } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [modalError, setModalError] = useState<string | null>(null)
   const [isPreparingPrint, setIsPreparingPrint] = useState(false)
@@ -181,19 +144,34 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const page = useAppraisalPage(workspaceId, stageLocked ? undefined : activePageId)
   const { markPending, invalidate, isBusy } = page
 
-  const [insertedConclusionPageId, setInsertedConclusionPageId] = useState<string | null>(null)
-  const hasConclusion = Boolean(
-    brief?.has_conclusion ||
-      docHasConclusionHeading(page.data?.doc) ||
-      (activePageId !== undefined && insertedConclusionPageId === activePageId),
-  )
+  const [liveConclusion, setLiveConclusion] = useState<{
+    pageId: string
+    hasConclusion: boolean
+    decision: ConclusionDecision | null
+  } | null>(null)
+  const docConclusion = useMemo(() => extractDocConclusion(page.data?.doc), [page.data?.doc])
+  const liveForCurrentPage =
+    activeStage?.stage === 4 && activePageId !== undefined && liveConclusion?.pageId === activePageId
+      ? liveConclusion
+      : null
+  const hasConclusion = liveForCurrentPage
+    ? liveForCurrentPage.hasConclusion
+    : Boolean(brief?.has_conclusion || docConclusion.hasConclusion)
+  const conclusionDecision: ConclusionDecision | null = liveForCurrentPage
+    ? liveForCurrentPage.decision
+    : (docConclusion.decision ?? brief?.conclusion_decision ?? null)
+  const effectiveBrief = brief
+    ? { ...brief, has_conclusion: hasConclusion, conclusion_decision: conclusionDecision }
+    : null
 
   // Mở một section từ kết luận giai đoạn: chuyển trang rồi cuộn tới khối khi trang đã tải
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
   const scrollToConclusionPendingRef = useRef(false)
   useEffect(() => {
     if (!scrollTarget || !page.data || !page.data.sections[scrollTarget]) return
-    const el = contentRef.current?.querySelector(`[data-block-id="${scrollTarget}"]`)
+    const el =
+      contentRef.current?.querySelector(`[data-block-id="${scrollTarget}"]`) ??
+      contentRef.current?.querySelector(`[data-selection-section-id="${scrollTarget}"]`)
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' })
       setScrollTarget(null)
@@ -201,6 +179,11 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   }, [scrollTarget, page.data])
 
   const scrollToConclusionHeading = useCallback((): boolean => {
+    const conclusionEl = contentRef.current?.querySelector('[data-analyst-conclusion="true"]')
+    if (conclusionEl) {
+      conclusionEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return true
+    }
     const headings = contentRef.current?.querySelectorAll('h1, h2, h3, h4')
     if (!headings) return false
     for (const h of headings) {
@@ -289,18 +272,49 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
     [activePageId, openPage],
   )
 
+  const handleConclusionChange = useCallback(
+    (state: { hasConclusion: boolean; decision: ConclusionDecision | null }) => {
+      if (!activePageId) return
+      setLiveConclusion((prev) =>
+        prev &&
+        prev.pageId === activePageId &&
+        prev.hasConclusion === state.hasConclusion &&
+        prev.decision === state.decision
+          ? prev
+          : { pageId: activePageId, ...state },
+      )
+    },
+    [activePageId],
+  )
+
   const handleWriteConclusion = useCallback(
-    (sectionId: string) => {
+    (sectionId: string, decision?: ConclusionDecision) => {
       setActionError(null)
-      if (activePageId) setInsertedConclusionPageId(activePageId)
+      const chosen = decision ?? 'CONDITIONAL'
+      if (activePageId) setLiveConclusion({ pageId: activePageId, hasConclusion: true, decision: chosen })
+      const conclusionNode: AppraisalDocNode = {
+        type: 'analystConclusion',
+        attrs: {
+          decision: chosen,
+          amount: brief?.requested_amount ?? '',
+          term: brief?.loan_term_months ?? '',
+          conditions: '',
+          rationale: '',
+        },
+      }
       setInsertRequest((prev) => ({
         id: (prev?.id ?? 0) + 1,
         sectionId,
-        nodes: CONCLUSION_TEMPLATE_NODES,
-        focusAfter: true,
+        nodes: [conclusionNode],
+        focusAfter: false,
       }))
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          scrollToConclusionHeading()
+        })
+      })
     },
-    [activePageId],
+    [activePageId, brief?.loan_term_months, brief?.requested_amount, scrollToConclusionHeading],
   )
 
   const handleScrollToConclusion = useCallback(() => {
@@ -457,6 +471,40 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
     [workspaceId, invalidate, queryClient],
   )
 
+  const submitOverride = async (valueText: string, comment: string) => {
+    if (!overriding) return
+    setSubmitting(true)
+    setModalError(null)
+    try {
+      const generationId = overriding.section.generation?.generation_id ?? null
+      await appraisalService.overrideField(workspaceId, overriding.field.field_id, generationId, valueText, comment)
+      setOverriding(null)
+      await invalidate()
+      void queryClient.invalidateQueries({ queryKey: ['appraisal-flow', workspaceId] })
+    } catch (error) {
+      setModalError(getErrorMessage(error, 'Không thể lưu đánh giá.'))
+      void invalidate()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const revertOverride = useCallback(
+    async (section: AppraisalSectionView, field: AppraisalFieldView) => {
+      setActionError(null)
+      try {
+        const generationId = section.generation?.generation_id ?? null
+        await appraisalService.overrideField(workspaceId, field.field_id, generationId, null, null)
+        setOverriding(null)
+        await invalidate()
+        void queryClient.invalidateQueries({ queryKey: ['appraisal-flow', workspaceId] })
+      } catch (error) {
+        setActionError(getErrorMessage(error, 'Không thể khôi phục đánh giá AI.'))
+      }
+    },
+    [workspaceId, invalidate, queryClient],
+  )
+
   const refreshPage = async () => {
     if (!activePageId) return
     setActionError(null)
@@ -577,6 +625,11 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
               setDisabling({ section, field })
             },
             onEnableField: (f) => void enableField(f),
+            onOverrideField: (section, field) => {
+              setModalError(null)
+              setOverriding({ section, field })
+            },
+            onRevertOverride: (section, field) => void revertOverride(section, field),
             onSelectCitation: handleSelectCitation,
             onWriteConclusion: handleWriteConclusion,
             onScrollToConclusion: handleScrollToConclusion,
@@ -588,12 +641,31 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
       workspaceId,
       hasConclusion,
       enableField,
+      revertOverride,
       handleSelectCitation,
       handleWriteConclusion,
       handleScrollToConclusion,
       isBusy,
     ],
   )
+
+  // Danh sách section có cảnh báo trên trang hiện tại theo đúng thứ tự hiển thị trong tài liệu
+  const activePageFlaggedSectionIds = useMemo(() => {
+    if (!page.data) return []
+    const sections = page.data.sections
+    const orderedIds: string[] = []
+    for (const node of page.data.doc.content ?? []) {
+      const sid = typeof node.attrs?.sectionId === 'string' ? node.attrs.sectionId : null
+      if (sid && sections[sid] && !orderedIds.includes(sid)) orderedIds.push(sid)
+    }
+    for (const sid of Object.keys(sections)) {
+      if (!orderedIds.includes(sid)) orderedIds.push(sid)
+    }
+    return orderedIds.filter((sid) => {
+      const s = sections[sid]
+      return s && !s.deleted && (s.labels.length > 0 || s.status === 'FAILED')
+    })
+  }, [page.data])
 
   if (pagesQuery.data && pagesQuery.data.length > 0 && !pageId) {
     return <Navigate to={`/workspaces/${encodeURIComponent(workspaceId)}/appraisal/${pagesQuery.data[0].page_id}`} replace />
@@ -642,6 +714,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
             insertRequest={insertRequest}
             onInsertHandled={handleInsertHandled}
             onSaveStateChange={setEditorSaveState}
+            onConclusionChange={handleConclusionChange}
           />
         </div>
       </AppraisalContext.Provider>
@@ -667,7 +740,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   return (
     <>
     <div
-      className={`relative h-full flex overflow-hidden bg-[#F7F8FA] appraisal-print-root print:bg-white ${
+      className={`relative h-full flex overflow-hidden bg-[#F0F4F3] appraisal-print-root print:bg-white ${
         printData ? 'print:hidden' : 'print:block'
       }`}
     >
@@ -676,6 +749,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
           workspaceId={workspaceId}
           stages={stages}
           activeStage={activeStage.stage}
+          brief={effectiveBrief}
           isSidebarOpen={isSidebarOpen}
           onOpenSidebar={() => setSidebarOpen(true)}
           onOpenStage={openStage}
@@ -686,7 +760,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
 
       <div className="flex-1 min-w-0 flex flex-col h-full overflow-hidden appraisal-print-root print:block print:h-auto">
         {/* Header cố định phía trên vùng tài liệu */}
-        <header className="shrink-0 bg-white border-b border-slate-200/90 px-5 sm:px-8 appraisal-noprint">
+        <header className="shrink-0 bg-white border-b border-slate-200/90 px-12 sm:px-14 appraisal-noprint">
           <div className="h-[64px] max-w-5xl mx-auto flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               {(!hasStages || !isSidebarOpen) && (
@@ -795,7 +869,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
               className="max-w-5xl mx-auto flex flex-nowrap gap-1 overflow-x-auto -mb-px"
               aria-label="Các trang của giai đoạn"
             >
-              {stageTabs.map((p) => (
+              {stageTabs.map((p, idx) => (
                 <button
                   key={p.page_id}
                   type="button"
@@ -806,9 +880,15 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
                       : 'border-transparent text-slate-500 hover:text-slate-900'
                   }`}
                 >
+                  {activeStage?.stage === 3 && (
+                    <span className="mr-1.5 text-[11px] font-normal text-slate-400 tabular-nums">{idx + 1}.</span>
+                  )}
                   {p.title}
                   {p.has_labels && (
-                    <span className="ml-1.5 inline-block w-1.5 h-1.5 rounded-full bg-amber-500 align-middle" />
+                    <span
+                      title="Có mục cần lưu ý"
+                      className="ml-1.5 inline-block w-1.5 h-1.5 rounded-full bg-amber-500 align-middle"
+                    />
                   )}
                 </button>
               ))}
@@ -819,7 +899,7 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
         {/* Vùng cuộn chính chứa nội dung tờ trình */}
         <div
           ref={scrollContainerRef}
-          className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-8 py-6 appraisal-print-root"
+          className="flex-1 min-h-0 overflow-y-auto px-12 sm:px-14 py-6 appraisal-print-root"
         >
           <div className="max-w-5xl mx-auto space-y-5">
             {actionError && (
@@ -836,8 +916,12 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
                 key={activeStage.stage}
                 stages={stages}
                 stage={activeStage}
-                brief={brief ? { ...brief, has_conclusion: hasConclusion } : null}
+                stagePages={stageTabs}
+                activePageId={activePageId}
+                activePageFlaggedSectionIds={activePageFlaggedSectionIds}
+                brief={effectiveBrief}
                 readOnly={readOnly}
+                onOpenPage={openPage}
                 onOpenSection={openVerdictSection}
                 onOpenTargetSection={openTargetSection}
                 onOpenStage={openStage}
@@ -910,6 +994,17 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
       )}
       {regen && <RegenerateModal section={regen} submitting={submitting} error={modalError} onSubmit={submitRegenerate} onClose={() => setRegen(null)} />}
       {disabling && <DisableFieldModal field={disabling.field} generated={disabling.section.generation !== null} submitting={submitting} error={modalError} onSubmit={submitDisable} onClose={() => setDisabling(null)} />}
+      {overriding && (
+        <OverrideVerdictModal
+          field={overriding.field}
+          aiValue={overriding.field.cells[0]?.display ?? overriding.field.cells[0]?.value_text ?? null}
+          submitting={submitting}
+          error={modalError}
+          onSubmit={(val, cmt) => void submitOverride(val, cmt)}
+          onRevert={() => void revertOverride(overriding.section, overriding.field)}
+          onClose={() => setOverriding(null)}
+        />
+      )}
       {isSidePanelOpen && (
         <WorkspaceSidePanel workspaceId={workspaceId} target={sidePanelTarget} onClose={() => { setIsSidePanelOpen(false); setSidePanelTarget(null) }} />
       )}

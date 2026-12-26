@@ -44,17 +44,30 @@ export function HistoryPanel({ workspaceId, pageId, onClose }: HistoryPanelProps
       {query.isError && <p className="p-4 text-xs text-red-600">Không tải được lịch sử.</p>}
       {query.data && events.length === 0 && <p className="p-4 text-xs text-slate-400">Chưa có chỉnh sửa nào.</p>}
       <ul className="divide-y divide-slate-100">
-        {events.map((e) => (
-          <li key={e.event_id} className="px-4 py-3 space-y-1 text-xs">
-            <p className="font-medium text-slate-800">
-              {ACTION_TEXT[e.action] ?? e.action}
-              <span className="font-normal text-slate-500"> · {e.actor_type === 'USER' ? (e.user_name ?? 'Chuyên viên') : e.actor_type === 'AI' ? 'AI' : 'Hệ thống'}</span>
-            </p>
-            <p className="text-slate-400 tabular-nums">{formatDateTime(e.created_at)}</p>
-            {e.content && nodeText(e.content) && <p className="text-slate-600 line-clamp-3">{nodeText(e.content)}</p>}
-            {e.comment && <p className="text-slate-600 italic">“{e.comment}”</p>}
-          </li>
-        ))}
+        {events.map((e) => {
+          const isFieldOverride = e.action === 'EDIT' && Boolean(e.field_id)
+          const overrideValue =
+            isFieldOverride && e.content && 'value_text' in e.content
+              ? (e.content as { value_text?: string | null }).value_text
+              : undefined
+          return (
+            <li key={e.event_id} className="px-4 py-3 space-y-1 text-xs">
+              <p className="font-medium text-slate-800">
+                {isFieldOverride
+                  ? overrideValue
+                    ? `Xác nhận đánh giá: ${overrideValue}`
+                    : 'Dùng lại đánh giá AI'
+                  : (ACTION_TEXT[e.action] ?? e.action)}
+                <span className="font-normal text-slate-500"> · {e.actor_type === 'USER' ? (e.user_name ?? 'Chuyên viên') : e.actor_type === 'AI' ? 'AI' : 'Hệ thống'}</span>
+              </p>
+              <p className="text-slate-400 tabular-nums">{formatDateTime(e.created_at)}</p>
+              {!isFieldOverride && e.content && nodeText(e.content) && (
+                <p className="text-slate-600 line-clamp-3">{nodeText(e.content)}</p>
+              )}
+              {e.comment && <p className="text-slate-600 italic">“{e.comment}”</p>}
+            </li>
+          )
+        })}
       </ul>
     </aside>
   )

@@ -3,6 +3,7 @@ import { ReactNodeViewRenderer } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { AnalystConclusionNodeView } from '../AnalystConclusionNodeView'
 import { AppraisalSectionNodeView } from '../AppraisalSectionNodeView'
 
 /** Các loại khối cấp cao nhất mang `blockId`, `hidden` (mục 0.9 của kế hoạch) */
@@ -14,6 +15,7 @@ const BLOCK_TYPES = [
   'blockquote',
   'horizontalRule',
   'appraisalSection',
+  'analystConclusion',
 ]
 
 function newBlockId(): string {
@@ -137,6 +139,39 @@ export const AppraisalSectionNode = Node.create({
   },
 })
 
+/** Khối kết luận có cấu trúc của chuyên viên (lưu trong doc JSON, kéo thả được, không cần bảng DB mới) */
+export const AnalystConclusionNode = Node.create({
+  name: 'analystConclusion',
+  group: 'block',
+  atom: true,
+  draggable: false,
+  selectable: false,
+
+  addAttributes() {
+    return {
+      decision: { default: '' },
+      amount: { default: '' },
+      term: { default: '' },
+      conditions: { default: '' },
+      rationale: { default: '' },
+    }
+  },
+
+  parseHTML() {
+    return [{ tag: 'div[data-analyst-conclusion]' }]
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-analyst-conclusion': '' })]
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(AnalystConclusionNodeView, {
+      stopEvent: ({ event }) => !/^(drag|drop)/.test(event.type),
+    })
+  },
+})
+
 /** Bộ extension khớp với schema backend: chỉ paragraph, heading 2-3, danh sách, trích dẫn, đường kẻ; mark bold/italic/underline/link */
 export function buildAppraisalExtensions() {
   return [
@@ -149,5 +184,6 @@ export function buildAppraisalExtensions() {
     }),
     BlockMeta,
     AppraisalSectionNode,
+    AnalystConclusionNode,
   ]
 }

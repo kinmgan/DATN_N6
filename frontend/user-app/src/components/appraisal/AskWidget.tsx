@@ -247,18 +247,20 @@ export function AskWidget({
         </button>
       </header>
 
-      <div className="border-b border-line bg-surface px-3 py-2 text-xs text-muted">
-        {hasQuote ? (
-          <>
-            {context.source && <p className="font-medium text-heading">Mục: {context.source}</p>}
-            <p className="mt-0.5 line-clamp-3 italic">“{context.text}”</p>
-          </>
-        ) : (
-          <p className="truncate">
-            Ngữ cảnh: <span className="font-medium text-heading">{context.source || 'Trang thẩm định'}</span>
-          </p>
-        )}
-      </div>
+      {!isCreating && turns.length === 0 && !pendingQuery && (
+        <div className="border-b border-line bg-surface px-3 py-2 text-xs text-muted">
+          {hasQuote ? (
+            <>
+              {context.source && <p className="font-medium text-heading">Mục: {context.source}</p>}
+              <p className="mt-0.5 line-clamp-3 italic">“{context.text}”</p>
+            </>
+          ) : (
+            <p className="truncate">
+              Ngữ cảnh: <span className="font-medium text-heading">{context.source || 'Trang thẩm định'}</span>
+            </p>
+          )}
+        </div>
+      )}
 
       {(turns.length > 0 || pendingQuery) && (
         <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2">

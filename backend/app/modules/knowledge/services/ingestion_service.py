@@ -222,17 +222,27 @@ class IngestionService:
         self, content_id: uuid.UUID, page: int, version: int | None = None
     ) -> dict[str, Any] | None:
         """Một trang kết quả OCR kèm khối. None nếu chưa trích xuất hoặc không có trang đó."""
+        _, page_data = await self.load_ocr_manifest_and_page(content_id, page, version)
+        return page_data
+
+    async def load_ocr_manifest_and_page(
+        self, content_id: uuid.UUID, page: int, version: int | None = None
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Đọc mục lục và 1 trang OCR trong 1 lượt duy nhất (tránh đọc trùng manifest/raw JSON)."""
         version = await self._resolve_version(content_id, version)
         if version > 0:
             manifest = await self._read_json(ocr_manifest_key(content_id, version))
             if manifest is not None:
                 if not 1 <= page <= manifest["page_count"]:
-                    return None
-                return await self._read_json(ocr_page_key(content_id, version, page))
+                    return manifest, None
+                page_data = await self._read_json(ocr_page_key(content_id, version, page))
+                return manifest, page_data
         raw_doc = await self._read_single_file(content_id, version)
         if raw_doc is None:
-            return None
-        return next((p for p in raw_doc["pages"] if p["page_number"] == page), None)
+            return None, None
+        manifest = _to_manifest(raw_doc)
+        page_data = next((p for p in raw_doc["pages"] if p["page_number"] == page), None)
+        return manifest, page_data
 
     async def _resolve_version(self, content_id: uuid.UUID, version: int | None) -> int:
         if version is not None:

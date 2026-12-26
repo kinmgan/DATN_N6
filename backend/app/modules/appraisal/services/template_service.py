@@ -29,6 +29,7 @@ from app.modules.appraisal.defaults import (
     DEFAULT_PAGES,
     DEFAULT_TEMPLATE_DESCRIPTION,
     DEFAULT_TEMPLATE_NAME,
+    DETAIL_SUMMARY_SECTION_TITLES,
     LEGACY_RISK_SECTION_TITLE,
     OVERALL_ASSESSMENT_SECTION_TITLE,
     SCREENING_FIELD_CODE,
@@ -747,12 +748,12 @@ class AppraisalTemplateService:
                     await self.add_field(created.section.section_id, self._field_create(f_def))
                 changes.append(f"Tạo section «{clar_def.title}» trong trang «{risk_page_def.title}»")
 
-        # 2. Thêm hoặc cập nhật section "Đánh giá tổng hợp" ở cuối trang
+        # 2. Thêm hoặc cập nhật section "Đánh giá tổng hợp" và đưa lên đầu trang "Điều kiện và rủi ro"
         assess_def = next((s for s in risk_page_def.sections if s.title == OVERALL_ASSESSMENT_SECTION_TITLE), None)
         if assess_def is not None:
             existing_assess = by_title.get(OVERALL_ASSESSMENT_SECTION_TITLE)
             if existing_assess is None:
-                await self.add_section(
+                created_assess = await self.add_section(
                     page_tree.page.page_id,
                     SectionCreate(
                         title=assess_def.title,
@@ -760,13 +761,64 @@ class AppraisalTemplateService:
                         instruction=assess_def.instruction,
                     ),
                 )
-                changes.append(f"Tạo section «{assess_def.title}» ở cuối trang «{risk_page_def.title}»")
-            elif (existing_assess.section.instruction or "").strip() != (assess_def.instruction or "").strip():
-                await self.update_section(
-                    existing_assess.section.section_id,
-                    SectionUpdate(instruction=assess_def.instruction),
+                order = [created_assess.section.section_id, *[st.section.section_id for st in page_tree.sections]]
+                await self.reorder_sections(page_tree.page.page_id, order)
+                changes.append(f"Tạo section «{assess_def.title}» ở đầu trang «{risk_page_def.title}»")
+            else:
+                if (existing_assess.section.instruction or "").strip() != (assess_def.instruction or "").strip():
+                    await self.update_section(
+                        existing_assess.section.section_id,
+                        SectionUpdate(instruction=assess_def.instruction),
+                    )
+                    changes.append(f"Cập nhật chỉ dẫn section «{assess_def.title}»")
+                if page_tree.sections and page_tree.sections[0].section.section_id != existing_assess.section.section_id:
+                    order = [
+                        existing_assess.section.section_id,
+                        *[
+                            st.section.section_id
+                            for st in page_tree.sections
+                            if st.section.section_id != existing_assess.section.section_id
+                        ],
+                    ]
+                    await self.reorder_sections(page_tree.page.page_id, order)
+                    changes.append(f"Đưa section «{assess_def.title}» lên đầu trang «{risk_page_def.title}»")
+
+        # 3. Thêm section "Nhận định ..." vào đầu mỗi trang Giai đoạn 3 (Kinh doanh, Tài chính, Phương án vay, TSBĐ)
+        for page_def in DEFAULT_PAGES:
+            summary_def = next((s for s in page_def.sections if s.title in DETAIL_SUMMARY_SECTION_TITLES), None)
+            if summary_def is None:
+                continue
+            detail_page_tree = next((p for p in tree.pages if p.page.title == page_def.title), None)
+            if detail_page_tree is None:
+                continue
+            detail_by_title = {st.section.title: st for st in detail_page_tree.sections}
+            existing_sum = detail_by_title.get(summary_def.title)
+            if existing_sum is None:
+                created = await self.add_section(
+                    detail_page_tree.page.page_id,
+                    SectionCreate(
+                        title=summary_def.title,
+                        layout=summary_def.layout,
+                        instruction=summary_def.instruction,
+                    ),
                 )
-                changes.append(f"Cập nhật chỉ dẫn section «{assess_def.title}»")
+                for f_def in summary_def.fields:
+                    await self.add_field(created.section.section_id, self._field_create(f_def))
+                order = [created.section.section_id, *[st.section.section_id for st in detail_page_tree.sections]]
+                await self.reorder_sections(detail_page_tree.page.page_id, order)
+                changes.append(f"Tạo section «{summary_def.title}» ở đầu trang «{page_def.title}»")
+            else:
+                if (existing_sum.section.instruction or "").strip() != (summary_def.instruction or "").strip():
+                    await self.update_section(
+                        existing_sum.section.section_id,
+                        SectionUpdate(instruction=summary_def.instruction),
+                    )
+                    changes.append(f"Cập nhật chỉ dẫn section «{summary_def.title}»")
+                live_codes = {f.code for f in existing_sum.fields if f.deleted_at is None}
+                for f_def in summary_def.fields:
+                    if f_def.code not in live_codes:
+                        await self.add_field(existing_sum.section.section_id, self._field_create(f_def))
+                        changes.append(f"Thêm «{f_def.name}» vào «{summary_def.title}»")
 
         return changes
 

@@ -18,7 +18,11 @@ from typing import Any, Literal
 from app.modules.appraisal.enums import AppraisalAction
 
 SECTION_NODE = "appraisalSection"
-USER_BLOCK_TYPES = frozenset({"paragraph", "heading", "bulletList", "orderedList", "blockquote", "horizontalRule"})
+CONCLUSION_NODE = "analystConclusion"
+CONCLUSION_DECISIONS = frozenset({"", "APPROVE", "CONDITIONAL", "REJECT"})
+USER_BLOCK_TYPES = frozenset(
+    {"paragraph", "heading", "bulletList", "orderedList", "blockquote", "horizontalRule", CONCLUSION_NODE}
+)
 INNER_NODE_TYPES = frozenset({"text", "hardBreak", "listItem"}) | USER_BLOCK_TYPES
 ALLOWED_MARKS = frozenset({"bold", "italic", "underline", "link"})
 MAX_DOC_BYTES = 512 * 1024
@@ -77,6 +81,14 @@ def _validate_node(node: Any, *, depth: int = 0) -> None:
         raise DocError("attrs không hợp lệ")
     if node["type"] == "heading" and attrs.get("level") not in (2, 3):
         raise DocError("Tiêu đề chỉ nhận cấp 2 hoặc 3")
+    if node["type"] == CONCLUSION_NODE:
+        decision = attrs.get("decision")
+        if decision is not None and (not isinstance(decision, str) or decision not in CONCLUSION_DECISIONS):
+            raise DocError("Quyết định kết luận không hợp lệ")
+        for key in ("amount", "term", "conditions", "rationale"):
+            val = attrs.get(key)
+            if val is not None and not isinstance(val, str):
+                raise DocError(f"Thuộc tính {key} của khối kết luận không hợp lệ")
     for mark in node.get("marks") or []:
         if not isinstance(mark, dict) or mark.get("type") not in ALLOWED_MARKS:
             raise DocError("Mark không được phép")

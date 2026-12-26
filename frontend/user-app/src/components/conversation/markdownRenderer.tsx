@@ -1,7 +1,7 @@
 import type { EnrichedCitationOut } from '@shared/index'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import {
   formatCitationTooltip,
   type NumberedCitation,
@@ -152,7 +152,8 @@ function normalizeInlineRawCitationIds(text: string, cites?: CitationRenderConte
 
 // `$...$` chỉ là công thức khi dấu `$` bám sát nội dung, tránh bắt nhầm số tiền kiểu "$5 và $10"
 const INLINE_TOKEN_RE =
-  /(`[^`]+`|\$\$[^$]+\$\$|\\\(.+?\\\)|(?<![\\$\w])\$(?![\s$])[^$\n]*?[^\s\\$]\$(?![$\w])|\*\*[^*]+\*\*|\[\d+\])/g
+  /(`[^`]+`|\$\$[^$]+\$\$|\\\(.+?\\\)|(?<![\\$\w])\$(?![\s$])[^$\n]*?[^\s\\$]\$(?![$\w])|\*\*[^*]+\*\*|\[\s*\d+(?:\s*[,;]\s*\d+)*\s*\])/g
+const INLINE_CITE_RE = /^\[\s*(\d+(?:\s*[,;]\s*\d+)*)\s*\]$/
 const INLINE_MATH_RE = /^(?:\$\$([^$]+)\$\$|\\\((.+)\\\)|\$([^$]+)\$)$/
 
 // KaTeX tự escape nội dung và mặc định `trust: false` nên chèn HTML ở đây an toàn XSS
@@ -194,6 +195,25 @@ function readMathBlock(lines: string[], start: number): { tex: string; next: num
   return null
 }
 
+function renderCitationChip(
+  num: number,
+  citation: EnrichedCitationOut,
+  key: string | number,
+  onSelect: (citation: EnrichedCitationOut) => void,
+): ReactNode {
+  return (
+    <button
+      key={key}
+      type="button"
+      onClick={() => onSelect(citation)}
+      title={formatCitationTooltip(citation)}
+      className="mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center align-baseline rounded bg-slate-100 px-1 text-[11px] font-semibold tabular-nums leading-none text-slate-600 ring-1 ring-inset ring-slate-200/80 hover:bg-[#123A4D] hover:text-white hover:ring-[#123A4D] transition-colors cursor-pointer"
+    >
+      {num}
+    </button>
+  )
+}
+
 /**
  * Render inline formatting (**bold**, `code`, công thức LaTeX và chip trích dẫn [1] CIC / [2] Tài liệu · Tr.1) an toàn XSS
  */
@@ -201,22 +221,29 @@ function renderInlineMarkdown(text: string, cites?: CitationRenderContext): Reac
   const preparedText = normalizeInlineRawCitationIds(text, cites)
   const tokens = preparedText.split(INLINE_TOKEN_RE)
   return tokens.map((token, idx) => {
-    const citeMatch = token.match(/^\[(\d+)\]$/)
+    const citeMatch = token.match(INLINE_CITE_RE)
     if (citeMatch && cites) {
-      const num = Number(citeMatch[1])
-      const citation = cites.byNumber.get(num)
-      if (citation) {
-        return (
-          <button
-            key={idx}
-            type="button"
-            onClick={() => cites.onSelect(citation)}
-            title={formatCitationTooltip(citation)}
-            className="mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center align-baseline rounded bg-slate-100 px-1 text-[11px] font-semibold tabular-nums leading-none text-slate-600 ring-1 ring-inset ring-slate-200/80 hover:bg-[#123A4D] hover:text-white hover:ring-[#123A4D] transition-colors cursor-pointer"
-          >
-            {num}
-          </button>
-        )
+      const nums = Array.from(
+        new Set(citeMatch[1].split(/[,;]/).map((part) => Number(part.trim()))),
+      )
+      if (nums.some((n) => cites.byNumber.has(n))) {
+        if (nums.length === 1) {
+          const citation = cites.byNumber.get(nums[0])
+          if (citation) return renderCitationChip(nums[0], citation, idx, cites.onSelect)
+        } else {
+          return (
+            <Fragment key={idx}>
+              {nums.map((num, nIdx) => {
+                const citation = cites.byNumber.get(num)
+                return citation ? (
+                  renderCitationChip(num, citation, nIdx, cites.onSelect)
+                ) : (
+                  <Fragment key={nIdx}>[{num}]</Fragment>
+                )
+              })}
+            </Fragment>
+          )
+        }
       }
     }
     const mathMatch = token.match(INLINE_MATH_RE)

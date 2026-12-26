@@ -1,5 +1,6 @@
 import type {
   AppraisalDocNode,
+  AppraisalFlowBrief,
   AppraisalStage,
   AppraisalStageStatus,
   AppraisalSectionLabel,
@@ -119,15 +120,36 @@ export const STAGE_STYLE: Record<
   },
 }
 
-/** Giai đoạn đầu tiên chưa đạt đứng trước `stage` (lý do khóa) */
+/** Giai đoạn đầu tiên đang chặn đứng trước `stage` (lý do khóa) */
 export function blockingStage(stages: AppraisalStage[], stage: AppraisalStage): AppraisalStage | undefined {
-  return stages.find((s) => s.stage < stage.stage && s.status !== 'PASS')
+  return stages.find((s) => s.stage < stage.stage && (s.stage === 3 ? s.status === 'PENDING' : s.status !== 'PASS'))
 }
 
-export function stageCaption(stages: AppraisalStage[], stage: AppraisalStage): string {
+export function stageStatusLabel(stage: AppraisalStage): string {
+  if (stage.stage === 3 && stage.status === 'NEEDS_SUPPLEMENT') return 'Cần làm rõ'
+  return STAGE_STYLE[stage.status].label
+}
+
+const DECISION_SHORT_LABEL: Record<string, string> = {
+  APPROVE: 'Đề xuất cho vay',
+  CONDITIONAL: 'Cho vay có điều kiện',
+  REJECT: 'Từ chối',
+}
+
+export function conclusionDecisionLabel(decision: string | null | undefined): string | null {
+  if (!decision) return null
+  return DECISION_SHORT_LABEL[decision] ?? null
+}
+
+export function stageCaption(
+  stages: AppraisalStage[],
+  stage: AppraisalStage,
+  brief?: AppraisalFlowBrief | null,
+): string {
   if (stage.locked) {
     const blocker = blockingStage(stages, stage)
-    return blocker ? `Mở khi "${blocker.label}" đạt` : 'Đang khóa'
+    if (!blocker) return 'Đang khóa'
+    return blocker.stage === 3 ? `Mở khi "${blocker.label}" xong` : `Mở khi "${blocker.label}" đạt`
   }
   const progress = `${stage.done}/${stage.total} mục`
   switch (stage.status) {
@@ -137,11 +159,22 @@ export function stageCaption(stages: AppraisalStage[], stage: AppraisalStage): s
       return `Chờ sinh · ${progress}`
     case 'PASS':
       if (stage.total === 0) return 'Không có mục nào'
-      return stage.items.length > 0 ? `Đạt · ${stage.items.length}/${stage.items.length} tiêu chí` : `Xong · ${progress}`
+      if (stage.stage === 4) {
+        if (brief?.has_conclusion) {
+          return conclusionDecisionLabel(brief.conclusion_decision) ?? 'Đã kết luận'
+        }
+        return 'Chờ kết luận'
+      }
+      if (stage.items.length > 0) {
+        const unit = stage.stage === 3 ? 'hạng mục' : 'tiêu chí'
+        return `Đạt · ${stage.items.length}/${stage.items.length} ${unit}`
+      }
+      return `Xong · ${progress}`
     default: {
-      if (stage.items.length === 0) return STAGE_STYLE[stage.status].label
+      const label = stageStatusLabel(stage)
+      if (stage.items.length === 0) return label
       const passed = stage.items.filter((i) => i.overridden || i.result === 'PASS').length
-      return `${STAGE_STYLE[stage.status].label} · ${passed}/${stage.items.length} đạt`
+      return `${label} · ${passed}/${stage.items.length} đạt`
     }
   }
 }

@@ -56,6 +56,7 @@ _INLINE_RAW_CITATION_ID_RE = re.compile(
     rf"[,;]?\s*`?{_ID_KEY_PATTERN}`?\s*[:=]\s*`?({_UUID_PATTERN})`?",
     flags=re.IGNORECASE,
 )
+_GROUPED_NUMERIC_CITATION_RE = re.compile(r"\[\s*(\d+(?:\s*[,;]\s*\d+)+)\s*\]")
 _UUID_EXTRACT_RE = re.compile(_UUID_PATTERN, flags=re.IGNORECASE)
 
 # Lỗi JSON hay gặp: model chép trường của bản ghi CIC/T24 vào `quote_snippet` mà không escape dấu ngoặc kép
@@ -691,11 +692,12 @@ def _normalize_inline_citations(
     final_answer: str,
     evidences: list[ParsedEvidence],
 ) -> str:
-    """Chuyển mọi `(record_id: <uuid>)` / `(chunk_id: <uuid>)` lọt vào `final_answer` sang `[1]`, `[2]`."""
+    """Chuyển mọi `(record_id: <uuid>)` / `(chunk_id: <uuid>)` và trích dẫn gộp `[1, 3]` sang `[1] [3]`."""
     if not final_answer:
         return final_answer
 
     id_to_number = _build_citation_number_map(evidences)
+    valid_numbers = set(id_to_number.values())
 
     def _replace_wrapped(match: re.Match[str]) -> str:
         nums: list[int] = []
@@ -709,8 +711,16 @@ def _normalize_inline_citations(
         num = id_to_number.get(match.group(1).lower())
         return f" [{num}]" if num is not None else ""
 
+    def _replace_grouped(match: re.Match[str]) -> str:
+        nums = [int(part.strip()) for part in re.split(r"[,;]", match.group(1))]
+        if not any(n in valid_numbers for n in nums):
+            return match.group(0)
+        return " ".join(f"[{n}]" for n in dict.fromkeys(nums))
+
     normalized = _WRAPPED_RAW_CITATION_ID_RE.sub(_replace_wrapped, final_answer)
     normalized = _INLINE_RAW_CITATION_ID_RE.sub(_replace_inline, normalized)
+    if valid_numbers:
+        normalized = _GROUPED_NUMERIC_CITATION_RE.sub(_replace_grouped, normalized)
     if normalized == final_answer:
         return final_answer
 

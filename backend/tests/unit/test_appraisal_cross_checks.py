@@ -214,9 +214,9 @@ class TestDefaultsAndPromptInjection:
         assert any(f.code == "vay_dai_han" for f in bs_sec.fields)
 
         risk_page = next(p for p in DEFAULT_PAGES if p.title == "Điều kiện và rủi ro")
-        assert risk_page.sections[0].title == CROSS_CHECK_SECTION_TITLE
-        assert risk_page.sections[0].instruction is None
-        keys = [f.formula_key for f in risk_page.sections[0].fields]
+        cc_sec = next(s for s in risk_page.sections if s.title == CROSS_CHECK_SECTION_TITLE)
+        assert cc_sec.instruction is None
+        keys = [f.formula_key for f in cc_sec.fields]
         assert len(keys) == 5
         assert all(FORMULA_KEYS_BY_KEY[k].is_cross_check for k in keys if k is not None)
 

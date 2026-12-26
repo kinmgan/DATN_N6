@@ -20,10 +20,12 @@ from app.modules.appraisal.dtos.appraisal_page import (
 from app.modules.appraisal.dtos.appraisal_page_write import (
     DisableIn,
     EnableIn,
+    FieldOverrideOut,
     FieldStateOut,
     GenerateIn,
     GenerateOut,
     HistoryEventOut,
+    OverrideFieldIn,
     RefreshOut,
     SavePageIn,
     SavePageOut,
@@ -167,4 +169,22 @@ async def enable_field(
 ) -> FieldStateOut:
     return await AppraisalPageWriteService(session).enable_field(
         workspace.workspace_id, user.user_id, field_id, body.comment if body is not None else None
+    )
+
+
+@router.post("/fields/{field_id}/override", response_model=FieldOverrideOut)
+async def override_field(
+    field_id: uuid.UUID,
+    body: OverrideFieldIn,
+    workspace: Workspace = Depends(require_workspace_access),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> FieldOverrideOut:
+    return await AppraisalPageWriteService(session).override_field(
+        workspace.workspace_id,
+        user.user_id,
+        field_id,
+        generation_id=body.generation_id,
+        value_text=body.value_text,
+        comment=body.comment,
     )

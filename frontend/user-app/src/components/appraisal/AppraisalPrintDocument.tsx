@@ -12,6 +12,7 @@ import {
   renderMarkdownContent,
 } from '@/components/conversation/markdownRenderer'
 import { buildCitationIdMap, buildNumberedCitations } from '@/components/investigation/citationUtils'
+import { CONCLUSION_DECISION_META, type ConclusionDecision } from './AnalystConclusionNodeView'
 import { STAGE_STYLE, formatDateTime, formatPeriod } from './appraisalUtils'
 
 export interface AppraisalPrintGroup {
@@ -158,6 +159,59 @@ function renderRichNode(node: AppraisalDocNode, key: string): ReactNode {
       )
     case 'horizontalRule':
       return <hr key={key} className="my-3 border-slate-200" />
+    case 'analystConclusion': {
+      const attrs = node.attrs ?? {}
+      const dec = attrs.decision
+      const meta =
+        dec === 'APPROVE' || dec === 'CONDITIONAL' || dec === 'REJECT'
+          ? CONCLUSION_DECISION_META[dec as ConclusionDecision]
+          : null
+      const amount = typeof attrs.amount === 'string' ? attrs.amount.trim() : ''
+      const term = typeof attrs.term === 'string' ? attrs.term.trim() : ''
+      const conditions = typeof attrs.conditions === 'string' ? attrs.conditions.trim() : ''
+      const rationale = typeof attrs.rationale === 'string' ? attrs.rationale.trim() : ''
+      return (
+        <div
+          key={key}
+          className="my-3 rounded-lg border border-slate-300 bg-slate-50/50 p-3.5 break-inside-avoid"
+        >
+          <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-200">
+            <h4 className="text-[13.5px] font-semibold text-slate-900">Kết luận của chuyên viên</h4>
+            {meta && (
+              <span className={`text-[11px] font-semibold rounded-full border px-2 py-0.5 ${meta.badge}`}>
+                {meta.label}
+              </span>
+            )}
+          </div>
+          <dl className="space-y-1.5 text-[12.5px] leading-[1.6] text-slate-800">
+            {amount && (
+              <div>
+                <dt className="inline font-semibold text-slate-700">Số tiền đề xuất: </dt>
+                <dd className="inline">{amount}</dd>
+              </div>
+            )}
+            {term && (
+              <div>
+                <dt className="inline font-semibold text-slate-700">Thời hạn vay: </dt>
+                <dd className="inline">{term}</dd>
+              </div>
+            )}
+            {conditions && (
+              <div>
+                <dt className="inline font-semibold text-slate-700">Điều kiện đi kèm: </dt>
+                <dd className="inline whitespace-pre-line">{conditions}</dd>
+              </div>
+            )}
+            {rationale && (
+              <div>
+                <dt className="inline font-semibold text-slate-700">Lý do chính: </dt>
+                <dd className="inline whitespace-pre-line">{rationale}</dd>
+              </div>
+            )}
+          </dl>
+        </div>
+      )
+    }
     default:
       return null
   }

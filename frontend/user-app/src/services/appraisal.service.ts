@@ -1,6 +1,7 @@
 import type {
   AppraisalConflictResolution,
   AppraisalDoc,
+  AppraisalFieldOverrideOut,
   AppraisalFieldState,
   AppraisalFlow,
   AppraisalGeneratePendingOut,
@@ -89,6 +90,21 @@ export const appraisalService = {
     const { data } = await apiClient.post<AppraisalFieldState>(
       `${base(workspaceId)}/fields/${fieldId}/enable`,
       {},
+    )
+    return data
+  },
+
+  /** `valueText`: mức đánh giá mới; `null` để hoàn tác về kết quả AI */
+  async overrideField(
+    workspaceId: string,
+    fieldId: string,
+    generationId: string | null,
+    valueText: string | null,
+    comment?: string | null,
+  ): Promise<AppraisalFieldOverrideOut> {
+    const { data } = await apiClient.post<AppraisalFieldOverrideOut>(
+      `${base(workspaceId)}/fields/${fieldId}/override`,
+      { generation_id: generationId, value_text: valueText, comment: comment ?? null },
     )
     return data
   },

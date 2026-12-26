@@ -11,6 +11,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getErrorMessage } from '@/lib/api-client'
 import { clearAppraisalDraft, readAppraisalDraft, writeAppraisalDraft } from '@/lib/appraisalDraft'
+import type { ConclusionDecision } from './AnalystConclusionNodeView'
 import { ConflictDialog } from './ConflictDialog'
 import { formatDateTime } from './appraisalUtils'
 import { BlockHandle, handleBlockDrop } from './editor/BlockHandle'
@@ -52,6 +53,28 @@ interface AppraisalEditorProps {
   onInsertHandled?: (inserted: boolean) => void
   /** Đồng bộ trạng thái lưu & hàm lưu lên thanh tiêu đề của trang */
   onSaveStateChange?: (state: AppraisalSaveState | null) => void
+  /** Đồng bộ trạng thái khối kết luận (thêm / đổi quyết định / hủy) theo thời gian thực */
+  onConclusionChange?: (state: { hasConclusion: boolean; decision: ConclusionDecision | null }) => void
+}
+
+function readDocConclusion(doc: ProseMirrorNode): {
+  hasConclusion: boolean
+  decision: ConclusionDecision | null
+} {
+  let foundHeading = false
+  let result: { hasConclusion: boolean; decision: ConclusionDecision | null } | null = null
+  doc.forEach((node) => {
+    if (result) return
+    if (node.type.name === 'analystConclusion') {
+      const dec = node.attrs.decision
+      const decision: ConclusionDecision | null =
+        dec === 'APPROVE' || dec === 'CONDITIONAL' || dec === 'REJECT' ? dec : null
+      result = { hasConclusion: true, decision }
+    } else if (node.type.name === 'heading' && node.textContent.trim().toLowerCase().startsWith('kết luận')) {
+      foundHeading = true
+    }
+  })
+  return result ?? { hasConclusion: foundHeading, decision: null }
 }
 
 const DRAFT_DELAY_MS = 500
@@ -76,7 +99,7 @@ function significantContent(doc: ProseMirrorNode) {
  * trong trình duyệt. `baseVersion` luôn là phiên bản của nội dung đang nằm trong editor, chỉ đổi cùng lúc với nội dung:
  * gửi số phiên bản mới kèm nội dung cũ sẽ khiến server hiểu nhầm là người dùng xóa bài của đồng nghiệp.
  */
-export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, userId, onSave, insertRequest, onInsertHandled, onSaveStateChange }: AppraisalEditorProps) {
+export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, userId, onSave, insertRequest, onInsertHandled, onSaveStateChange, onConclusionChange }: AppraisalEditorProps) {
   const extensions = useMemo(() => buildAppraisalExtensions(), [])
   const [draft] = useState(() => (readOnly ? null : readAppraisalDraft(draftKey)))
   const [restoredAt, setRestoredAt] = useState<string | null>(draft?.savedAt ?? null)
@@ -179,7 +202,9 @@ export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, 
 
   useEffect(() => {
     if (!editor) return
+    onConclusionChange?.(readDocConclusion(editor.state.doc))
     const onUpdate = () => {
+      onConclusionChange?.(readDocConclusion(editor.state.doc))
       const saved = savedDocRef.current
       const changed = !saved || !significantContent(saved).eq(significantContent(editor.state.doc))
       markDirty(changed)
@@ -194,7 +219,7 @@ export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, 
       // Rời trang khi chưa lưu: ghi nốt bản nháp
       if (draftTimer.current) flushDraft()
     }
-  }, [editor, draftKey, flushDraft, markDirty])
+  }, [editor, draftKey, flushDraft, markDirty, onConclusionChange])
 
   const showConflicts = useCallback((value: PendingConflicts | null) => {
     pendingRef.current = value
@@ -336,7 +361,7 @@ export function AppraisalEditor({ serverDoc, serverVersion, readOnly, draftKey, 
           onCancel={cancelConflicts}
         />
       )}
-      <div ref={containerRef} className={`relative ${readOnly ? '' : 'pl-11'}`}>
+      <div ref={containerRef} className={`relative ${readOnly ? '' : '-ml-11 pl-11 print:ml-0 print:pl-0'}`}>
         <EditorContent editor={editor} />
         {!readOnly && (
           <>

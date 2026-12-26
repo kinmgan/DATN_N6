@@ -16,6 +16,7 @@ from app.core.exceptions import BadRequestError, ConflictError, NotFoundError, U
 from app.infrastructure.redis import enqueue_job_payload
 from app.modules.appraisal.dtos.appraisal_page_write import (
     ConflictOut,
+    FieldOverrideOut,
     FieldStateOut,
     HistoryEventOut,
     RefreshOut,
@@ -29,7 +30,14 @@ from app.modules.appraisal.models.template import (
     AppraisalSection,
     AppraisalWorkspaceTemplate,
 )
-from app.modules.appraisal.services.flow import build_plan, enqueue_sections, locked_reason, plan_next
+from app.modules.appraisal.services.flow import (
+    build_plan,
+    enqueue_sections,
+    is_verdict_field,
+    locked_reason,
+    plan_next,
+    verdict_kind,
+)
 from app.modules.appraisal.services.generation_service import is_turn_stuck, latest_generation
 from app.modules.appraisal.services.page_bootstrap import ensure_workspace_pages, list_workspace_sections
 from app.modules.appraisal.services.page_merge import (
@@ -375,6 +383,70 @@ class AppraisalPageWriteService:
         )
         await self.session.flush()
         return FieldStateOut(field_id=field_id, disabled=None)
+
+    async def override_field(
+        self,
+        workspace_id: uuid.UUID,
+        user_id: uuid.UUID,
+        field_id: uuid.UUID,
+        *,
+        generation_id: uuid.UUID | None,
+        value_text: str | None,
+        comment: str | None,
+    ) -> FieldOverrideOut:
+        """Ghi đè giá trị ô kết luận dạng CHOICE (Đạt / Cần làm rõ / Không đạt) hoặc hoàn tác về kết quả AI."""
+        field, section, page = await self._locate_field(workspace_id, field_id)
+        if not is_verdict_field(field) or verdict_kind(field) != "CHOICE" or not field.options:
+            raise BadRequestError("Chỉ hỗ trợ đổi đánh giá cho ô kết luận dạng lựa chọn")
+        await self._lock_field(workspace_id, field_id)
+        reader = AppraisalPageReadService(self.session)
+        shown_id, state = await reader.field_override_state(workspace_id, section.section_id, field_id)
+        if generation_id != shown_id:
+            raise ConflictError("Mục vừa có kết quả mới, vui lòng tải lại trang rồi kiểm tra lại")
+
+        cleaned_comment = (comment.strip() or None) if comment else None
+        if value_text is not None:
+            cleaned_value = value_text.strip()
+            if cleaned_value not in field.options:
+                raise BadRequestError("Mức đánh giá không hợp lệ")
+            if not cleaned_comment:
+                raise BadRequestError("Vui lòng nhập lý do khi đổi đánh giá")
+            self.session.add(
+                AppraisalBlockEvent(
+                    workspace_id=workspace_id,
+                    page_id=page.page_id,
+                    block_id=str(section.section_id),
+                    field_id=field_id,
+                    actor_type=AppraisalActorType.USER,
+                    user_id=user_id,
+                    action=AppraisalAction.EDIT,
+                    generation_id=shown_id,
+                    content={"value_text": cleaned_value},
+                    comment=cleaned_comment,
+                )
+            )
+            await self.session.flush()
+            _, state = await reader.field_override_state(workspace_id, section.section_id, field_id)
+            return FieldOverrideOut(field_id=field_id, override=state.current)
+
+        if state.current is None:
+            raise ConflictError("Ô đánh giá chưa được chuyên viên chỉnh sửa")
+        self.session.add(
+            AppraisalBlockEvent(
+                workspace_id=workspace_id,
+                page_id=page.page_id,
+                block_id=str(section.section_id),
+                field_id=field_id,
+                actor_type=AppraisalActorType.USER,
+                user_id=user_id,
+                action=AppraisalAction.EDIT,
+                generation_id=state.scope,
+                content={"value_text": None},
+                comment=cleaned_comment,
+            )
+        )
+        await self.session.flush()
+        return FieldOverrideOut(field_id=field_id, override=None)
 
     # ── Lịch sử ──────────────────────────────────────────────────────────────
 

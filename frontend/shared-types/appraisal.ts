@@ -22,6 +22,14 @@ export interface AppraisalDisabledInfo {
   comment: string | null
 }
 
+export interface AppraisalFieldOverrideInfo {
+  value_text: string
+  by: string
+  by_name: string | null
+  at: string
+  comment: string | null
+}
+
 export interface AppraisalSystemSource {
   source_key: string
   group: string
@@ -53,10 +61,13 @@ export interface AppraisalFieldView {
   name: string
   source_type: 'SYSTEM' | 'EXTRACT' | 'FORMULA' | 'COMMENTARY'
   data_type: string
+  options?: string[] | null
   deleted: boolean
   disabled: AppraisalDisabledInfo | null
   /** Đang hiệu lực nhưng từng bị vô hiệu hóa ở một lần sinh trước */
   previously_disabled: AppraisalDisabledInfo | null
+  override?: AppraisalFieldOverrideInfo | null
+  previously_overridden?: AppraisalFieldOverrideInfo | null
   cells: AppraisalCell[]
 }
 
@@ -162,6 +173,11 @@ export interface AppraisalFieldState {
   disabled: AppraisalDisabledInfo | null
 }
 
+export interface AppraisalFieldOverrideOut {
+  field_id: string
+  override: AppraisalFieldOverrideInfo | null
+}
+
 export interface AppraisalHistoryEvent {
   event_id: string
   page_id: string
@@ -223,6 +239,7 @@ export interface AppraisalFlowBrief {
   assessment_section_id: string | null
   assessment_page_id: string | null
   has_conclusion: boolean
+  conclusion_decision?: 'APPROVE' | 'CONDITIONAL' | 'REJECT' | null
 }
 
 export interface AppraisalFlow {

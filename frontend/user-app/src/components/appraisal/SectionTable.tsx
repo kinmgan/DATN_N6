@@ -1,8 +1,122 @@
 import type { AppraisalCell, AppraisalDisabledInfo, AppraisalFieldView, AppraisalSectionView, EnrichedCitationOut } from '@shared/index'
-import { Ban, RotateCcw, Trash2 } from 'lucide-react'
+import { Ban, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { CellValue } from './CellValue'
 import { formatDateTime, formatPeriod } from './appraisalUtils'
 import { useAppraisalContext } from './appraisalContext'
+
+const VERDICT_CHOICE_CODES = new Set(['danh_gia_tru_cot', 'ket_luan_sang_loc'])
+
+function isOverridableVerdict(field: AppraisalFieldView): boolean {
+  return VERDICT_CHOICE_CODES.has(field.code) && (field.options?.length ?? 0) > 0
+}
+
+function verdictPillStyle(value: string | null): { pill: string; dot: string; label: string } {
+  const norm = (value ?? '').trim().toLowerCase()
+  if (norm === 'đạt') {
+    return {
+      pill: 'bg-emerald-50/90 text-emerald-800 border-emerald-200/80',
+      dot: 'bg-emerald-500',
+      label: value ?? 'Đạt',
+    }
+  }
+  if (norm === 'không đạt') {
+    return {
+      pill: 'bg-rose-50/90 text-rose-800 border-rose-200/80',
+      dot: 'bg-rose-500',
+      label: value ?? 'Không đạt',
+    }
+  }
+  if (norm === 'cần làm rõ' || norm === 'cần bổ sung') {
+    return {
+      pill: 'bg-amber-50/90 text-amber-800 border-amber-200/80',
+      dot: 'bg-amber-500',
+      label: value ?? 'Cần làm rõ',
+    }
+  }
+  return {
+    pill: 'bg-slate-100/80 text-slate-500 border-slate-200/80',
+    dot: 'bg-slate-400',
+    label: value || 'Chưa có đánh giá AI',
+  }
+}
+
+function VerdictCell({
+  section,
+  field,
+  cell,
+}: {
+  section: AppraisalSectionView
+  field: AppraisalFieldView
+  cell: AppraisalCell | undefined
+}) {
+  const ctx = useAppraisalContext()
+  const aiValue = cell?.display ?? cell?.value_text ?? null
+  const ov = field.override ?? null
+  const effectiveValue = ov ? ov.value_text : aiValue
+  const style = verdictPillStyle(effectiveValue)
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${style.pill}`}
+        >
+          <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`} />
+          {style.label}
+        </span>
+
+        {ov && (
+          <span className="text-[11px] font-medium text-[#123A4D]/75">
+            Chuyên viên xác nhận
+          </span>
+        )}
+
+        {!ctx.readOnly && (
+          <span className="ml-auto inline-flex items-center gap-2 appraisal-noprint">
+            <button
+              type="button"
+              onClick={() => ctx.onOverrideField(section, field)}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-[#123A4D] transition-colors cursor-pointer"
+            >
+              <Pencil className="w-3 h-3" />
+              {ov ? 'Sửa' : 'Đổi đánh giá'}
+            </button>
+            {ov && (
+              <button
+                type="button"
+                title="Khôi phục đánh giá gốc của AI"
+                onClick={() => ctx.onRevertOverride(section, field)}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Dùng lại AI
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+
+      {ov && (
+        <p className="text-xs text-slate-500 leading-relaxed">
+          {ov.comment && <span className="text-slate-600">“{ov.comment}”</span>}
+          {ov.comment && ' · '}
+          <span>{ov.by_name ?? 'Chuyên viên'}</span>
+          <span className="text-slate-400"> · {formatDateTime(ov.at)}</span>
+          {aiValue && <span className="text-slate-400"> · AI gốc: {aiValue}</span>}
+        </p>
+      )}
+
+      {!ov && field.previously_overridden && (
+        <p
+          title={`${field.previously_overridden.by_name ?? 'Chuyên viên'} đã xác nhận “${field.previously_overridden.value_text}” lúc ${formatDateTime(field.previously_overridden.at)}`}
+          className="text-[11px] text-amber-700/90 appraisal-noprint"
+        >
+          Lần sinh trước chuyên viên đã xác nhận: <span className="font-medium">{field.previously_overridden.value_text}</span>
+        </p>
+      )}
+    </div>
+  )
+}
 
 const REASON_TEXT: Record<string, string> = {
   WRONG_CITATION: 'Trích dẫn sai',
@@ -119,13 +233,17 @@ export function DisabledNotice({ field, colSpan }: { field: AppraisalFieldView; 
 interface SectionTableProps {
   section: AppraisalSectionView
   onSelectCitation: (citation: EnrichedCitationOut) => void
+  excludeFieldIds?: string[]
 }
 
 const TH = 'px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-50/60 border-b border-slate-200/80'
 const TD = 'px-4 py-3 align-top text-[13.5px] leading-relaxed text-slate-700 break-words'
 
-export function SectionTable({ section, onSelectCitation }: SectionTableProps) {
-  const fields = section.fields.filter((f) => f.source_type !== 'COMMENTARY')
+export function SectionTable({ section, onSelectCitation, excludeFieldIds }: SectionTableProps) {
+  const excluded = excludeFieldIds ? new Set(excludeFieldIds) : null
+  const fields = section.fields.filter(
+    (f) => f.source_type !== 'COMMENTARY' && (!excluded || !excluded.has(f.field_id)),
+  )
   if (fields.length === 0) return null
 
   if (section.layout === 'LIST') {
@@ -202,7 +320,15 @@ export function SectionTable({ section, onSelectCitation }: SectionTableProps) {
                     key={p ?? 'single'}
                     className={`${TD} ${isPeriod ? 'text-right tabular-nums' : 'w-[56%] [overflow-wrap:anywhere] text-left'}`}
                   >
-                    <CellValue cell={cellAt(f, p, null)} onSelectCitation={onSelectCitation} />
+                    {!isPeriod && isOverridableVerdict(f) ? (
+                      <VerdictCell
+                        section={section}
+                        field={f}
+                        cell={cellAt(f, p, null)}
+                      />
+                    ) : (
+                      <CellValue cell={cellAt(f, p, null)} onSelectCitation={onSelectCitation} />
+                    )}
                   </td>
                 ))}
               </tr>

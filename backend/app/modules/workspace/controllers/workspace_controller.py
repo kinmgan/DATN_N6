@@ -98,15 +98,18 @@ async def render_workspace_document_page(
     content_id: uuid.UUID,
     page_number: int = Path(..., ge=1),
     dpi: int = Query(default=150, ge=72, le=240),
+    fmt: Literal["png", "jpeg"] = Query(default="png"),
     ws: Workspace = Depends(require_workspace_access),
     session: AsyncSession = Depends(get_session),
 ):
-    png_bytes, page_w, page_h, total_pages = await WorkspaceService(
+    img_bytes, page_w, page_h, total_pages = await WorkspaceService(
         session
-    ).render_workspace_document_page_png(ws, content_id, page_number=page_number, dpi=dpi)
+    ).render_workspace_document_page_png(
+        ws, content_id, page_number=page_number, dpi=dpi, fmt=fmt
+    )
     return Response(
-        content=png_bytes,
-        media_type="image/png",
+        content=img_bytes,
+        media_type="image/jpeg" if fmt == "jpeg" else "image/png",
         headers={
             "X-Page-Width": str(round(page_w, 2)),
             "X-Page-Height": str(round(page_h, 2)),

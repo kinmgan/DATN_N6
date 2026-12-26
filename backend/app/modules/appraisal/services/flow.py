@@ -25,7 +25,10 @@ from typing import Literal
 from app.infrastructure.database import session_scope
 from app.infrastructure.redis import enqueue_job_payload
 from app.modules.appraisal.defaults import (
+    DETAIL_SUMMARY_SECTION_TITLES,
     OVERALL_ASSESSMENT_SECTION_TITLE,
+    PILLAR_VERDICT_CLARIFY,
+    PILLAR_VERDICT_FIELD_CODE,
     SCREENING_FAIL,
     SCREENING_FIELD_CODE,
     SCREENING_NEEDS_SUPPLEMENT,
@@ -77,6 +80,8 @@ class SectionInfo:
     has_verdict: bool = False
     # Giá trị lần sinh đang hiển thị của các ô kết luận CÒN hiệu lực (None = ô trống)
     verdict_values: list[tuple[VerdictKind, str | None]] = field(default_factory=list)
+    # Chuyên viên đã ghi đè ít nhất một ô kết luận của section
+    has_override: bool = False
 
 
 @dataclass(slots=True)
@@ -122,13 +127,13 @@ class FlowPlan:
 
 
 def is_verdict_field(f: object) -> bool:
-    if f.code == SCREENING_FIELD_CODE:  # type: ignore[attr-defined]
+    if f.code in (SCREENING_FIELD_CODE, PILLAR_VERDICT_FIELD_CODE):  # type: ignore[attr-defined]
         return True
     return f.source_type == AppraisalSourceType.SYSTEM and f.source_key == CIC_RISK_GROUP_KEY  # type: ignore[attr-defined]
 
 
 def verdict_kind(f: object) -> VerdictKind:
-    return "CHOICE" if f.code == SCREENING_FIELD_CODE else "CIC"  # type: ignore[attr-defined]
+    return "CHOICE" if f.code in (SCREENING_FIELD_CODE, PILLAR_VERDICT_FIELD_CODE) else "CIC"  # type: ignore[attr-defined]
 
 
 def verdict_from_choice(value: str | None) -> Verdict:
@@ -138,7 +143,7 @@ def verdict_from_choice(value: str | None) -> Verdict:
         return "PASS"
     if norm == SCREENING_FAIL.casefold():
         return "FAIL"
-    if norm == SCREENING_NEEDS_SUPPLEMENT.casefold():
+    if norm in (SCREENING_NEEDS_SUPPLEMENT.casefold(), PILLAR_VERDICT_CLARIFY.casefold()):
         return "NEEDS_SUPPLEMENT"
     return "NEEDS_SUPPLEMENT"
 
@@ -204,21 +209,24 @@ def build_plan(pages: Sequence[PageInfo], sections: Sequence[SectionInfo]) -> Fl
                         title=s.title,
                         status=s.status,
                         result=section_verdict(s),
-                        overridden=not s.verdict_values,
+                        overridden=(not s.verdict_values) or s.has_override,
                     )
                     for s in items
                     if s.has_verdict
                 ],
             )
         )
-        unlocked = unlocked and status == "PASS"
+        # Giai đoạn 3 (Thẩm định chi tiết) không khóa Giai đoạn 4 khi có trụ cột Không đạt / Cần làm rõ;
+        # chỉ cần sinh xong toàn bộ các mục của Giai đoạn 3 là mở Giai đoạn 4 để chuyên viên tổng hợp & kết luận.
+        unlocked = unlocked and (status != "PENDING" if stage == STAGE_DETAIL else status == "PASS")
     return FlowPlan(stages=stages, stage_of_section=stage_of_section)
 
 
 def plan_next(plan: FlowPlan, sections: Sequence[SectionInfo]) -> list[uuid.UUID]:
     """Section chưa sinh lần nào thuộc các giai đoạn đã mở. Gọi lại nhiều lần an toàn (job id cố định chống trùng).
 
-    Trong Giai đoạn 4, mục «Đánh giá tổng hợp» chỉ được xếp hàng khi mọi mục khác của GĐ 4 đã sinh xong (`DONE`).
+    - Trong Giai đoạn 3, mục «Nhận định ...» đầu mỗi trang chỉ xếp hàng khi mọi mục khác của trang đó đã `DONE`.
+    - Trong Giai đoạn 4, mục «Đánh giá tổng hợp» chỉ được xếp hàng khi mọi mục khác của GĐ 4 đã sinh xong (`DONE`).
     """
     summary_others_done = all(
         s.status == "DONE"
@@ -226,12 +234,22 @@ def plan_next(plan: FlowPlan, sections: Sequence[SectionInfo]) -> list[uuid.UUID
         if plan.stage_of_section[s.section_id] == STAGE_SUMMARY
         and s.title.strip() != OVERALL_ASSESSMENT_SECTION_TITLE
     )
+    detail_page_others_done: dict[uuid.UUID, bool] = {}
+    for s in sections:
+        if plan.stage_of_section[s.section_id] == STAGE_DETAIL and s.title.strip() not in DETAIL_SUMMARY_SECTION_TITLES:
+            detail_page_others_done[s.page_id] = detail_page_others_done.get(s.page_id, True) and s.status == "DONE"
     out: list[uuid.UUID] = []
     for s in sections:
         if s.status != "NOT_GENERATED":
             continue
         stage = plan.stage_of_section[s.section_id]
         if not plan.unlocked(stage):
+            continue
+        if (
+            stage == STAGE_DETAIL
+            and s.title.strip() in DETAIL_SUMMARY_SECTION_TITLES
+            and not detail_page_others_done.get(s.page_id, True)
+        ):
             continue
         if stage == STAGE_SUMMARY and s.title.strip() == OVERALL_ASSESSMENT_SECTION_TITLE and not summary_others_done:
             continue
@@ -243,7 +261,13 @@ def locked_reason(plan: FlowPlan, section_id: uuid.UUID) -> str | None:
     stage = plan.stage_of_section.get(section_id)
     if stage is None or plan.unlocked(stage):
         return None
-    blocker = next(v for v in plan.stages if v.status != "PASS")
+    blocker = next(
+        v
+        for v in plan.stages
+        if (v.status == "PENDING" if v.stage == STAGE_DETAIL else v.status != "PASS")
+    )
+    if blocker.stage == STAGE_DETAIL:
+        return f'Giai đoạn "{STAGE_LABELS[stage]}" chỉ mở khi giai đoạn "{blocker.label}" hoàn thành'
     return f'Giai đoạn "{STAGE_LABELS[stage]}" chỉ mở khi giai đoạn "{blocker.label}" đạt'
 
 

@@ -140,7 +140,7 @@ export function WorkspaceSidePanel({
 
       {inViewer && viewerTarget?.kind === 'DOCUMENT_CHUNK' && (
         <PhysicalDocumentViewer
-          key={`${viewerTarget.contentId}-${viewerTarget.pageNumber}-${viewerTarget.chunkId ?? ''}`}
+          key={viewerTarget.contentId}
           workspaceId={workspaceId}
           contentId={viewerTarget.contentId}
           docTitle={viewerTarget.docTitle}

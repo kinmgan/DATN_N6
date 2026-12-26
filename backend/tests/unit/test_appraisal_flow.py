@@ -46,6 +46,10 @@ def test_default_template_verdict_sections_are_in_screening_stage():
         ("Pháp lý", "Đăng ký doanh nghiệp", STAGE_SCREENING),
         ("Pháp lý", "Ngành nghề và chính sách", STAGE_SCREENING),
         ("Quan hệ tín dụng", "Tổng hợp CIC", STAGE_SCREENING),
+        ("Kinh doanh", "Nhận định kinh doanh", STAGE_DETAIL),
+        ("Tài chính", "Nhận định tài chính", STAGE_DETAIL),
+        ("Phương án vay", "Nhận định phương án vay", STAGE_DETAIL),
+        ("Tài sản bảo đảm", "Nhận định tài sản bảo đảm", STAGE_DETAIL),
     ]
 
 
@@ -233,3 +237,74 @@ def test_template_without_intake_page_starts_with_screening():
     plan = case.plan()
     assert (plan.stages[0].status, plan.stages[0].total) == ("PASS", 0)
     assert case.next() == [case.gate.section_id, case.related.section_id]
+
+
+def test_detail_stage_verdict_does_not_lock_summary_stage():
+    case = _Case()
+    case.checklist.status = "DONE"
+    case.set_gate("Đạt")
+    case.related.status = "DONE"
+    case.balance.status = "DONE"
+    case.balance.has_verdict = True
+    case.balance.verdict_values = [("CHOICE", "Không đạt")]
+
+    plan = case.plan()
+    assert plan.stages[STAGE_DETAIL - 1].status == "FAIL"
+    assert not plan.stages[STAGE_SUMMARY - 1].locked
+
+
+def test_human_override_value_updates_verdict_and_flag():
+    case = _Case()
+    case.checklist.status = case.related.status = "DONE"
+    case.set_gate("Đạt")
+    case.balance.status = "DONE"
+    case.balance.has_verdict = True
+    case.balance.has_override = True
+    case.balance.verdict_values = [("CHOICE", "Đạt")]
+
+    plan = case.plan()
+    detail = plan.stages[STAGE_DETAIL - 1]
+    assert detail.status == "PASS"
+    assert detail.items[0].result == "PASS"
+    assert detail.items[0].overridden is True
+
+
+def test_resolve_override_lifecycle():
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from app.modules.appraisal.enums import AppraisalAction
+    from app.modules.appraisal.services.page_read_service import resolve_override
+
+    t0 = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)
+    uid = uuid.uuid4()
+    gen1 = SimpleNamespace(generation_id=uuid.uuid4(), created_at=t0)
+    gen2 = SimpleNamespace(generation_id=uuid.uuid4(), created_at=t0 + timedelta(minutes=5))
+
+    ev_set = SimpleNamespace(
+        action=AppraisalAction.EDIT,
+        user_id=uid,
+        generation_id=gen1.generation_id,
+        content={"value_text": "Đạt"},
+        comment="Đã xác minh thực tế",
+        created_at=t0 + timedelta(minutes=1),
+    )
+    ev_revert = SimpleNamespace(
+        action=AppraisalAction.EDIT,
+        user_id=uid,
+        generation_id=gen1.generation_id,
+        content={"value_text": None},
+        comment=None,
+        created_at=t0 + timedelta(minutes=2),
+    )
+
+    state = resolve_override([(ev_set, "ngan")], gen1)
+    assert state.current is not None and state.current.value_text == "Đạt"
+    assert state.current.comment == "Đã xác minh thực tế"
+
+    reverted = resolve_override([(ev_revert, "ngan"), (ev_set, "ngan")], gen1)
+    assert reverted.current is None
+
+    after_regen = resolve_override([(ev_set, "ngan")], gen2)
+    assert after_regen.current is None
+    assert after_regen.previous is not None and after_regen.previous.value_text == "Đạt"

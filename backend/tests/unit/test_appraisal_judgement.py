@@ -45,10 +45,10 @@ def test_default_template_has_clarification_two_columns_and_overall_assessment()
     risk_page = next(p for p in DEFAULT_PAGES if p.title == "Điều kiện và rủi ro")
     titles = [s.title for s in risk_page.sections]
     assert titles == [
-        CROSS_CHECK_SECTION_TITLE,
-        "Điều kiện cấp tín dụng",
-        CLARIFICATION_SECTION_TITLE,
         OVERALL_ASSESSMENT_SECTION_TITLE,
+        CLARIFICATION_SECTION_TITLE,
+        "Điều kiện cấp tín dụng",
+        CROSS_CHECK_SECTION_TITLE,
     ]
 
     clar = next(s for s in risk_page.sections if s.title == CLARIFICATION_SECTION_TITLE)

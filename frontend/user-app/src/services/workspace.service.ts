@@ -126,12 +126,13 @@ export const workspaceService = {
     return data
   },
 
-  /** Lấy ảnh PNG của 1 trang PDF gốc (kèm JWT). Caller chịu trách nhiệm URL.revokeObjectURL. */
+  /** Lấy ảnh trang của 1 trang PDF gốc (kèm JWT). Caller chịu trách nhiệm URL.revokeObjectURL. */
   async fetchRenderedPageBlob(
     workspaceId: string,
     contentId: string,
     pageNumber: number,
     dpi?: number,
+    fmt: 'jpeg' | 'png' = 'jpeg',
   ): Promise<{
     objectUrl: string
     pageWidth: number
@@ -140,7 +141,7 @@ export const workspaceService = {
   }> {
     const response = await apiClient.get<Blob>(
       `/workspaces/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(contentId)}/pages/${pageNumber}/render`,
-      { params: dpi ? { dpi } : undefined, responseType: 'blob' },
+      { params: { ...(dpi ? { dpi } : {}), fmt }, responseType: 'blob' },
     )
     const num = (name: string) => {
       const value = Number(response.headers[name])

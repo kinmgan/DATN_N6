@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import asyncio
 import html
 import inspect
 import io
 import logging
 import re
+import threading
 import uuid
+from collections import OrderedDict
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -377,6 +380,85 @@ def _synthesize_pdf_from_chunks(
     finally:
         pdf_doc.close()
 
+
+
+_RAW_FILE_CACHE_MAX_ITEMS = 16
+_RAW_FILE_CACHE_MAX_BYTES = 25 * 1024 * 1024
+_RENDERED_PAGE_CACHE_MAX_ITEMS = 64
+_CACHE_LOCK = threading.Lock()
+_RAW_FILE_CACHE: OrderedDict[tuple[str, str], tuple[bytes, str]] = OrderedDict()
+_RENDERED_PAGE_CACHE: OrderedDict[
+    tuple[uuid.UUID, str, int, int, int, str], tuple[bytes, float, float, int]
+] = OrderedDict()
+
+
+def _lru_get(cache: OrderedDict[Any, Any], key: Any) -> Any | None:
+    with _CACHE_LOCK:
+        val = cache.get(key)
+        if val is not None:
+            cache.move_to_end(key)
+        return val
+
+
+def _lru_set(cache: OrderedDict[Any, Any], key: Any, value: Any, max_items: int) -> None:
+    with _CACHE_LOCK:
+        cache[key] = value
+        cache.move_to_end(key)
+        while len(cache) > max_items:
+            cache.popitem(last=False)
+
+
+def _render_page_bytes_sync(
+    *,
+    raw_bytes: bytes,
+    resolved_mime: str,
+    doc_title: str,
+    page_number: int,
+    clamped_dpi: int,
+    fmt: Literal["png", "jpeg"],
+    fallback_pdf_bytes: bytes | None = None,
+) -> tuple[bytes, float, float, int]:
+    """Render 1 trang PDF/Ảnh bằng PyMuPDF (chạy trong thread pool để không chặn event loop)."""
+    import pymupdf as fitz
+
+    filetype = "pdf"
+    if resolved_mime.startswith("image/"):
+        subtype = resolved_mime.split("/", 1)[1].lower()
+        filetype = "jpeg" if subtype == "jpg" else subtype
+
+    doc: Any = None
+    try:
+        if resolved_mime.startswith("text/"):
+            decoded_text = raw_bytes.decode("utf-8", errors="replace").strip() if raw_bytes else ""
+            if decoded_text:
+                synth_pdf = _synthesize_pdf_from_text(doc_title=doc_title, text=decoded_text)
+                doc = fitz.open(stream=synth_pdf, filetype="pdf")
+            elif fallback_pdf_bytes is not None:
+                doc = fitz.open(stream=fallback_pdf_bytes, filetype="pdf")
+            else:
+                raise ValueError("empty_text_document")
+        else:
+            try:
+                doc = fitz.open(stream=raw_bytes, filetype=filetype)
+            except Exception:
+                if fallback_pdf_bytes is None:
+                    raise
+                doc = fitz.open(stream=fallback_pdf_bytes, filetype="pdf")
+
+        total_pages = max(1, len(doc))
+        page_idx = max(0, min(int(page_number) - 1, total_pages - 1))
+        page = doc[page_idx]
+        page_w = float(page.rect.width)
+        page_h = float(page.rect.height)
+        pix = page.get_pixmap(dpi=clamped_dpi, alpha=False)
+        if fmt == "jpeg":
+            img_bytes = pix.tobytes("jpeg", jpg_quality=85)
+        else:
+            img_bytes = pix.tobytes("png")
+        return img_bytes, page_w, page_h, total_pages
+    finally:
+        if doc is not None:
+            doc.close()
 
 
 class WorkspaceService:
@@ -1117,12 +1199,11 @@ class WorkspaceService:
 
         ingestion = IngestionService(self.session, storage=self._get_storage())
         version = doc_content.processing_version
-        manifest = await ingestion.load_ocr_manifest(content_id, version)
+        manifest, page_data = await ingestion.load_ocr_manifest_and_page(content_id, page, version)
         if manifest is None:
             return response
         if page > manifest["page_count"]:
             raise NotFoundError(f"Tài liệu không có trang {page}.")
-        page_data = await ingestion.load_ocr_page(content_id, page, version)
         if page_data is None:
             return response
 
@@ -1144,10 +1225,18 @@ class WorkspaceService:
         mime_type = (doc_content.mime_type or "application/pdf").split(";", 1)[0].strip().lower()
 
         if raw_uri and not raw_uri.startswith("s3://seed/"):
+            cache_key = (raw_uri, doc_content.content_hash or str(doc_content.content_id))
+            if self._storage is None:
+                cached = _lru_get(_RAW_FILE_CACHE, cache_key)
+                if cached is not None:
+                    return cached
             try:
                 raw_bytes = await self._get_storage().get_object(raw_uri)
                 if raw_bytes:
-                    return raw_bytes, mime_type or "application/pdf"
+                    resolved = (raw_bytes, mime_type or "application/pdf")
+                    if self._storage is None and len(raw_bytes) <= _RAW_FILE_CACHE_MAX_BYTES:
+                        _lru_set(_RAW_FILE_CACHE, cache_key, resolved, _RAW_FILE_CACHE_MAX_ITEMS)
+                    return resolved
             except Exception as exc:
                 logger.info(
                     "workspace_doc_raw_storage_fallback_to_synthesized_pdf",
@@ -1187,62 +1276,60 @@ class WorkspaceService:
         *,
         page_number: int = 1,
         dpi: int = 150,
+        fmt: Literal["png", "jpeg"] = "png",
     ) -> tuple[bytes, float, float, int]:
-        """Render trang `page_number` của tệp PDF/Ảnh vật lý gốc ra ảnh PNG chất lượng cao bằng PyMuPDF (`fitz`).
-        Trả về `(png_bytes, page_width_pt, page_height_pt, total_pages)` để Frontend phủ lớp Highlight `bounding_boxes`.
+        """Render trang `page_number` của tệp PDF/Ảnh vật lý gốc ra ảnh PNG/JPEG chất lượng cao bằng PyMuPDF.
+        Trả về `(img_bytes, page_width_pt, page_height_pt, total_pages)` để Frontend phủ lớp Highlight `bounding_boxes`.
         """
-        import pymupdf as fitz
-
         doc_content, meta = await self.verify_accessible_document(workspace.workspace_id, content_id)
+        clamped_dpi = max(72, min(int(dpi), 240))
+        render_cache_key = (
+            content_id,
+            doc_content.content_hash or "",
+            int(doc_content.processing_version or 0),
+            int(page_number),
+            clamped_dpi,
+            fmt,
+        )
+        if self._storage is None:
+            cached = _lru_get(_RENDERED_PAGE_CACHE, render_cache_key)
+            if cached is not None:
+                return cached
+
         raw_bytes, resolved_mime = await self._load_or_synthesize_raw_file_bytes(
             doc_content,
             meta.doc_title,
         )
 
-        clamped_dpi = max(72, min(int(dpi), 240))
-        filetype = "pdf"
-        if resolved_mime.startswith("image/"):
-            subtype = resolved_mime.split("/", 1)[1].lower()
-            filetype = "jpeg" if subtype == "jpg" else subtype
-
-        doc: Any = None
         try:
-            if resolved_mime.startswith("text/"):
-                decoded_text = raw_bytes.decode("utf-8", errors="replace").strip() if raw_bytes else ""
-                if decoded_text:
-                    synth_pdf = _synthesize_pdf_from_text(
-                        doc_title=meta.doc_title,
-                        text=decoded_text,
-                    )
-                else:
-                    chunks = await self._list_chunks_for_content(content_id)
-                    synth_pdf = _synthesize_pdf_from_chunks(
-                        doc_title=meta.doc_title,
-                        chunks=chunks,
-                        declared_page_count=doc_content.page_count,
-                    )
-                doc = fitz.open(stream=synth_pdf, filetype="pdf")
-            else:
-                try:
-                    doc = fitz.open(stream=raw_bytes, filetype=filetype)
-                except Exception:
-                    chunks = await self._list_chunks_for_content(content_id)
-                    synth_pdf = _synthesize_pdf_from_chunks(
-                        doc_title=meta.doc_title,
-                        chunks=chunks,
-                        declared_page_count=doc_content.page_count,
-                    )
-                    doc = fitz.open(stream=synth_pdf, filetype="pdf")
+            result = await asyncio.to_thread(
+                _render_page_bytes_sync,
+                raw_bytes=raw_bytes,
+                resolved_mime=resolved_mime,
+                doc_title=meta.doc_title,
+                page_number=page_number,
+                clamped_dpi=clamped_dpi,
+                fmt=fmt,
+            )
+        except Exception:
+            chunks = await self._list_chunks_for_content(content_id)
+            synth_pdf = _synthesize_pdf_from_chunks(
+                doc_title=meta.doc_title,
+                chunks=chunks,
+                declared_page_count=doc_content.page_count,
+            )
+            result = await asyncio.to_thread(
+                _render_page_bytes_sync,
+                raw_bytes=raw_bytes,
+                resolved_mime=resolved_mime,
+                doc_title=meta.doc_title,
+                page_number=page_number,
+                clamped_dpi=clamped_dpi,
+                fmt=fmt,
+                fallback_pdf_bytes=synth_pdf,
+            )
 
-            total_pages = max(1, len(doc))
-            page_idx = max(0, min(int(page_number) - 1, total_pages - 1))
-            page = doc[page_idx]
-            page_w = float(page.rect.width)
-            page_h = float(page.rect.height)
-            pix = page.get_pixmap(dpi=clamped_dpi, alpha=False)
-            png_bytes = pix.tobytes("png")
-            return png_bytes, page_w, page_h, total_pages
-        finally:
-            if doc is not None:
-                doc.close()
+        if self._storage is None:
+            _lru_set(_RENDERED_PAGE_CACHE, render_cache_key, result, _RENDERED_PAGE_CACHE_MAX_ITEMS)
+        return result
 

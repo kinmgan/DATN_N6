@@ -16,12 +16,8 @@ export default function WorkspacesIndexPage() {
         <div className="inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 rounded-xl border border-line/80 bg-surface/60 px-4 py-2.5 text-xs text-muted">
           <span className="inline-flex items-center gap-1.5 font-medium text-heading">
             <ArrowLeft className="w-3.5 h-3.5 text-brand" />
-            1. Chọn hồ sơ bên trái
+            1. Chọn hồ sơ bên trái để làm việc
           </span>
-          <span className="text-line">→</span>
-          <span>2. Kiểm tra sàng lọc &amp; điểm cần làm rõ</span>
-          <span className="text-line">→</span>
-          <span>3. Tự viết kết luận thẩm định</span>
         </div>
       </div>
     </div>

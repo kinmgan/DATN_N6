@@ -1,5 +1,6 @@
 import type { EnrichedCitationOut, AppraisalFieldView, AppraisalSectionView } from '@shared/index'
 import { createContext, useContext } from 'react'
+import type { ConclusionDecision } from './AnalystConclusionNodeView'
 
 export interface AppraisalContextValue {
   workspaceId: string
@@ -10,8 +11,10 @@ export interface AppraisalContextValue {
   onRegenerate: (section: AppraisalSectionView) => void
   onDisableField: (section: AppraisalSectionView, field: AppraisalFieldView) => void
   onEnableField: (field: AppraisalFieldView) => void
+  onOverrideField: (section: AppraisalSectionView, field: AppraisalFieldView) => void
+  onRevertOverride: (section: AppraisalSectionView, field: AppraisalFieldView) => void
   onSelectCitation: (citation: EnrichedCitationOut) => void
-  onWriteConclusion: (sectionId: string) => void
+  onWriteConclusion: (sectionId: string, decision?: ConclusionDecision) => void
   onScrollToConclusion: () => void
 }
 

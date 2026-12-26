@@ -33,6 +33,14 @@ class DisabledInfo(BaseModel):
     comment: str | None = None
 
 
+class FieldOverrideInfo(BaseModel):
+    value_text: str
+    by: uuid.UUID
+    by_name: str | None = None
+    at: datetime
+    comment: str | None = None
+
+
 class SystemSourceInfo(BaseModel):
     source_key: str
     group: str  # LOS | CIC | T24
@@ -64,10 +72,13 @@ class FieldView(BaseModel):
     name: str
     source_type: str
     data_type: str
+    options: list[str] | None = None
     deleted: bool = False
     disabled: DisabledInfo | None = None
     # Đang hiệu lực nhưng từng bị vô hiệu hóa ở một lần sinh trước: nhắc chuyên viên kiểm tra lại
     previously_disabled: DisabledInfo | None = None
+    override: FieldOverrideInfo | None = None
+    previously_overridden: FieldOverrideInfo | None = None
     cells: list[CellView] = Field(default_factory=list)
 
 
@@ -163,6 +174,7 @@ class FlowBriefOut(BaseModel):
     assessment_section_id: uuid.UUID | None = None
     assessment_page_id: uuid.UUID | None = None
     has_conclusion: bool = False
+    conclusion_decision: str | None = None
 
 
 class FlowOut(BaseModel):

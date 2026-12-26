@@ -22,6 +22,7 @@ from app.modules.appraisal.catalog import FORMULA_KEYS_BY_KEY
 from app.modules.appraisal.defaults import (
     CLARIFICATION_SECTION_TITLE,
     CROSS_CHECK_SECTION_TITLE,
+    DETAIL_SUMMARY_SECTION_TITLES,
     LEGACY_RISK_SECTION_TITLE,
     OVERALL_ASSESSMENT_SECTION_TITLE,
 )
@@ -29,6 +30,7 @@ from app.modules.appraisal.dtos.appraisal_page import (
     CellView,
     CommentaryView,
     DisabledInfo,
+    FieldOverrideInfo,
     FieldView,
     FlowBriefOut,
     FlowOut,
@@ -79,6 +81,7 @@ from app.modules.appraisal.services.page_bootstrap import (
     initial_page_doc,
     list_workspace_sections,
 )
+from app.modules.appraisal.services.value_normalizer import FLAG_CITATION_DROPPED, NUMERIC_TYPES
 from app.modules.conversation.models import InteractionTurn
 from app.modules.identity.models import User
 from app.modules.investigation.dtos.investigation import EnrichedEvidenceOut
@@ -104,6 +107,13 @@ def _extract_node_text(node: dict[str, Any]) -> str:
     return joiner.join(p for p in parts if p)
 
 
+_DECISION_LABELS: dict[str, str] = {
+    "APPROVE": "Đề xuất cho vay",
+    "CONDITIONAL": "Cho vay có điều kiện",
+    "REJECT": "Từ chối",
+}
+
+
 def _extract_analyst_notes(doc: dict[str, Any] | None) -> list[str]:
     if not doc:
         return []
@@ -111,22 +121,50 @@ def _extract_analyst_notes(doc: dict[str, Any] | None) -> list[str]:
     for node in doc.get("content") or []:
         if not isinstance(node, dict) or node.get("type") == "appraisalSection":
             continue
+        if node.get("type") == "analystConclusion":
+            attrs = node.get("attrs") or {}
+            parts = []
+            dec = _DECISION_LABELS.get(str(attrs.get("decision") or ""))
+            if dec:
+                parts.append(f"Đề xuất: {dec}")
+            if attrs.get("amount"):
+                parts.append(f"Số tiền: {attrs['amount']}")
+            if attrs.get("term"):
+                parts.append(f"Thời hạn: {attrs['term']}")
+            if attrs.get("conditions"):
+                parts.append(f"Điều kiện: {attrs['conditions']}")
+            if attrs.get("rationale"):
+                parts.append(f"Lý do: {attrs['rationale']}")
+            if parts:
+                notes.append("Kết luận của chuyên viên — " + "; ".join(parts))
+            continue
         text = _extract_node_text(node).strip()
         if text:
             notes.append(text)
     return notes
 
 
-def _doc_has_conclusion(doc: dict[str, Any] | None) -> bool:
+def _extract_doc_conclusion(doc: dict[str, Any] | None) -> tuple[bool, str | None]:
     if not doc:
-        return False
+        return False, None
+    for node in doc.get("content") or []:
+        if not isinstance(node, dict):
+            continue
+        if node.get("type") == "analystConclusion":
+            attrs = node.get("attrs") or {}
+            dec = attrs.get("decision")
+            return True, dec if isinstance(dec, str) and dec in _DECISION_LABELS else None
     for node in doc.get("content") or []:
         if not isinstance(node, dict) or node.get("type") != "heading":
             continue
         text = _extract_node_text(node).strip().casefold()
         if text.startswith("kết luận"):
-            return True
-    return False
+            return True, None
+    return False, None
+
+
+def _doc_has_conclusion(doc: dict[str, Any] | None) -> bool:
+    return _extract_doc_conclusion(doc)[0]
 
 
 def _format_cell_for_digest(cell: CellView) -> str | None:
@@ -164,6 +202,10 @@ def _render_section_digest(view: SectionView, *, include_commentary: bool) -> li
                 lines.append(f"- {f.name}: " + " | ".join(period_parts))
     else:
         for f in data_fields:
+            if f.override is not None:
+                note = f" — {f.override.comment}" if f.override.comment else ""
+                lines.append(f"- {f.name}: {f.override.value_text} (Chuyên viên xác nhận{note})")
+                continue
             for cell in f.cells:
                 val = _format_cell_for_digest(cell)
                 if val:
@@ -191,6 +233,57 @@ class DisabledState:
     current: DisabledInfo | None = None
     previous: DisabledInfo | None = None
     scope: uuid.UUID | None = None  # generation_id của sự kiện đang có hiệu lực
+
+
+@dataclass(slots=True)
+class OverrideState:
+    """Trạng thái ghi đè đánh giá của chuyên viên trên một field ứng với lần sinh đang hiển thị."""
+
+    current: FieldOverrideInfo | None = None
+    previous: FieldOverrideInfo | None = None
+    scope: uuid.UUID | None = None
+
+
+def _override_info(event: AppraisalBlockEvent, username: str | None) -> FieldOverrideInfo | None:
+    if event.action != AppraisalAction.EDIT or event.user_id is None:
+        return None
+    val = (event.content or {}).get("value_text") if isinstance(event.content, dict) else None
+    if not isinstance(val, str) or not val.strip():
+        return None
+    return FieldOverrideInfo(
+        value_text=val.strip(),
+        by=event.user_id,
+        by_name=username,
+        at=event.created_at,
+        comment=event.comment,
+    )
+
+
+def resolve_override(
+    events: Sequence[tuple[AppraisalBlockEvent, str | None]], shown: AppraisalGeneration | None
+) -> OverrideState:
+    """`events`: EDIT của một field, mới nhất trước.
+
+    - Có `generation_id`: ghi đè cho lần sinh đó, sinh lại thì hết hiệu lực (chuyển thành `previous` để nhắc).
+    - `content = {"value_text": null}`: hoàn tác về đánh giá AI.
+    """
+    shown_id = shown.generation_id if shown is not None else None
+    applied = next((e for e in events if e[0].generation_id is None or e[0].generation_id == shown_id), None)
+    if applied is not None and (info := _override_info(*applied)) is not None:
+        return OverrideState(current=info, scope=applied[0].generation_id)
+    if shown is None:
+        return OverrideState()
+    earlier = next(
+        (
+            e
+            for e in events
+            if e[0].generation_id not in (None, shown_id) and e[0].created_at < shown.created_at
+        ),
+        None,
+    )
+    if earlier is None or (applied is not None and applied[0].created_at > earlier[0].created_at):
+        return OverrideState()
+    return OverrideState(previous=_override_info(*earlier))
 
 
 def _disabled_info(event: AppraisalBlockEvent, username: str | None) -> DisabledInfo | None:
@@ -243,6 +336,7 @@ class _Ctx:
     disabled: dict[uuid.UUID, DisabledState]  # theo field_id, ứng với lần sinh đang hiển thị
     values: dict[uuid.UUID, list[AppraisalFieldValue]]  # theo generation đang hiển thị
     fingerprint: str
+    overrides: dict[uuid.UUID, OverrideState] = field(default_factory=dict)  # theo field_id, ứng với lần sinh đang hiển thị
     enriched: dict[uuid.UUID, list[EnrichedEvidenceOut]] = field(default_factory=dict)  # theo run_id
     lookup: dict[tuple[str, str | None], SourceCell] = field(default_factory=dict)
     text_lookup: dict[str, str] = field(default_factory=dict)
@@ -385,6 +479,11 @@ class AppraisalPageReadService:
             ).all():
                 values[v.generation_id].append(v)
 
+        shown_by_field = {
+            f.field_id: picks[sid].shown[0] if picks[sid].shown is not None else None  # type: ignore[index]
+            for sid in ids
+            for f in fields[sid]
+        }
         ctx = _Ctx(
             workspace_id=workspace_id,
             active=active,
@@ -392,14 +491,8 @@ class AppraisalPageReadService:
             fields=fields,
             picks=picks,
             runs=runs,
-            disabled=await self._load_disabled(
-                workspace_id,
-                {
-                    f.field_id: picks[sid].shown[0] if picks[sid].shown is not None else None  # type: ignore[index]
-                    for sid in ids
-                    for f in fields[sid]
-                },
-            ),
+            disabled=await self._load_disabled(workspace_id, shown_by_field),
+            overrides=await self._load_overrides(workspace_id, shown_by_field),
             values=values,
             fingerprint=await compute_workspace_fingerprint(s, workspace_id),
         )
@@ -454,6 +547,46 @@ class AppraisalPageReadService:
         pick = _pick_section([(gen, turn) for gen, turn in history], failed, datetime.now(UTC))
         shown = pick.shown[0] if pick.shown is not None else None
         state = (await self._load_disabled(workspace_id, {field_id: shown}))[field_id]
+        return (shown.generation_id if shown is not None else None), state
+
+    async def _load_overrides(
+        self, workspace_id: uuid.UUID, shown_by_field: dict[uuid.UUID, AppraisalGeneration | None]
+    ) -> dict[uuid.UUID, OverrideState]:
+        if not shown_by_field:
+            return {}
+        rows = (
+            await self.session.execute(
+                select(AppraisalBlockEvent, User.username)
+                .outerjoin(User, User.user_id == AppraisalBlockEvent.user_id)
+                .where(
+                    AppraisalBlockEvent.workspace_id == workspace_id,
+                    AppraisalBlockEvent.action == AppraisalAction.EDIT,
+                    AppraisalBlockEvent.field_id.in_(shown_by_field),
+                )
+                .order_by(AppraisalBlockEvent.created_at.desc(), AppraisalBlockEvent.event_id)
+            )
+        ).all()
+        events: dict[uuid.UUID, list[tuple[AppraisalBlockEvent, str | None]]] = defaultdict(list)
+        for event, username in rows:
+            events[event.field_id].append((event, username))
+        return {fid: resolve_override(events[fid], shown) for fid, shown in shown_by_field.items()}
+
+    async def field_override_state(
+        self, workspace_id: uuid.UUID, section_id: uuid.UUID, field_id: uuid.UUID
+    ) -> tuple[uuid.UUID | None, OverrideState]:
+        """(lần sinh đang hiển thị của section, trạng thái ghi đè đánh giá của field ứng với lần sinh đó)."""
+        history = (
+            await self.session.execute(
+                select(AppraisalGeneration, InteractionTurn)
+                .outerjoin(InteractionTurn, InteractionTurn.turn_id == AppraisalGeneration.turn_id)
+                .where(AppraisalGeneration.workspace_id == workspace_id, AppraisalGeneration.section_id == section_id)
+                .order_by(AppraisalGeneration.created_at.desc())
+            )
+        ).all()
+        failed = await self._load_failed_comments(workspace_id)
+        pick = _pick_section([(gen, turn) for gen, turn in history], failed, datetime.now(UTC))
+        shown = pick.shown[0] if pick.shown is not None else None
+        state = (await self._load_overrides(workspace_id, {field_id: shown}))[field_id]
         return (shown.generation_id if shown is not None else None), state
 
     async def _load_failed_comments(self, workspace_id: uuid.UUID) -> dict[uuid.UUID, str | None]:
@@ -528,9 +661,12 @@ class AppraisalPageReadService:
                 name=f.name,
                 source_type=f.source_type,
                 data_type=f.data_type,
+                options=list(f.options) if f.options else None,
                 deleted=f.deleted_at is not None,
                 disabled=ctx.disabled[f.field_id].current,
                 previously_disabled=ctx.disabled[f.field_id].previous,
+                override=ctx.overrides.get(f.field_id, OverrideState()).current,
+                previously_overridden=ctx.overrides.get(f.field_id, OverrideState()).previous,
             )
             if f.source_type == AppraisalSourceType.COMMENTARY:
                 commentary_field = f
@@ -541,13 +677,16 @@ class AppraisalPageReadService:
                 field_views.append(view)
                 continue
             for v in values_by_field.get(f.field_id, []):
+                raw_flags = list(v.flags or [])
+                if f.data_type not in NUMERIC_TYPES:
+                    raw_flags = [fl for fl in raw_flags if fl != FLAG_CITATION_DROPPED]
                 cell = CellView(
                     period=v.period if layout == AppraisalLayout.PERIOD else None,
                     row_index=v.row_index,
                     display=format_display(f.data_type, v.value_text, v.value_number),
                     value_text=v.value_text,
                     value_number=v.value_number,
-                    flags=list(v.flags or []),
+                    flags=raw_flags,
                     evidence=evidence_by_id.get(v.evidence_id) if v.evidence_id is not None else None,
                 )
                 if f.source_type == AppraisalSourceType.SYSTEM and f.source_key:
@@ -686,10 +825,11 @@ class AppraisalPageReadService:
         workspace_id: uuid.UUID,
         *,
         include_stage4: bool = False,
+        only_page_id: uuid.UUID | None = None,
         exclude_section_id: uuid.UUID | None = None,
         max_chars: int = DEFAULT_DIGEST_MAX_CHARS,
     ) -> str:
-        """Tóm tắt số liệu, nhận xét AI và ý kiến chuyên viên của các giai đoạn trước (bơm vào GĐ 4).
+        """Tóm tắt số liệu, nhận xét AI và ý kiến chuyên viên của các giai đoạn trước (bơm vào GĐ 4 hoặc nhận định trang).
 
         Khi vượt trần `max_chars`, cắt nhận xét AI trước và giữ nguyên số liệu + ý kiến chuyên viên.
         """
@@ -697,9 +837,13 @@ class AppraisalPageReadService:
         by_page: dict[uuid.UUID, list[AppraisalSection]] = defaultdict(list)
         pages: dict[uuid.UUID, AppraisalPage] = {}
         for page, section in ctx.active:
-            stage = STAGE_BY_PAGE_TITLE.get(page.title.strip(), STAGE_DETAIL)
-            if stage > STAGE_SUMMARY or (stage == STAGE_SUMMARY and not include_stage4):
-                continue
+            if only_page_id is not None:
+                if page.page_id != only_page_id:
+                    continue
+            else:
+                stage = STAGE_BY_PAGE_TITLE.get(page.title.strip(), STAGE_DETAIL)
+                if stage > STAGE_SUMMARY or (stage == STAGE_SUMMARY and not include_stage4):
+                    continue
             pages[page.page_id] = page
             by_page[page.page_id].append(section)
 
@@ -776,7 +920,15 @@ class AppraisalPageReadService:
                 assessment_page_id = page.page_id
 
         summary_docs = await self._latest_page_docs(workspace_id, summary_page_ids)
-        has_conclusion = any(_doc_has_conclusion(doc) for doc in summary_docs.values())
+        has_conclusion = False
+        conclusion_decision: str | None = None
+        for doc in summary_docs.values():
+            found, decision = _extract_doc_conclusion(doc)
+            if found:
+                has_conclusion = True
+                if decision:
+                    conclusion_decision = decision
+                    break
 
         return FlowBriefOut(
             company_name=company_name,
@@ -789,6 +941,7 @@ class AppraisalPageReadService:
             assessment_section_id=assessment_section_id,
             assessment_page_id=assessment_page_id,
             has_conclusion=has_conclusion,
+            conclusion_decision=conclusion_decision,
         )
 
     async def cross_check_alerts(self, workspace_id: uuid.UUID) -> list[str]:
@@ -874,10 +1027,16 @@ class AppraisalPageReadService:
             for node in doc["content"]
             if node.get("type") == "appraisalSection" and (node.get("attrs") or {}).get("sectionId")
         }
-        # Section mới của template chưa có trong tài liệu: hiện ở cuối trang (lưu lần sau mới ghi vào CSDL)
+        # Section mới của template chưa có trong tài liệu: mục nhận định/đánh giá tổng hợp chèn lên đầu, còn lại ở cuối
+        inserted_head = 0
         for sec in page_sections:
             if str(sec.section_id) not in in_doc:
-                doc["content"].append(initial_page_doc([sec])["content"][0])
+                node = initial_page_doc([sec])["content"][0]
+                if sec.title.strip() in DETAIL_SUMMARY_SECTION_TITLES or sec.title.strip() == OVERALL_ASSESSMENT_SECTION_TITLE:
+                    doc["content"].insert(inserted_head, node)
+                    inserted_head += 1
+                else:
+                    doc["content"].append(node)
                 in_doc.add(str(sec.section_id))
         doc_ids = {uuid.UUID(x) for x in in_doc}
 
@@ -916,6 +1075,11 @@ class AppraisalPageReadService:
             for f in verdict_fields:
                 if ctx.disabled[f.field_id].current is not None:
                     continue  # chuyên viên đã vô hiệu hóa ô này: không tính vào kết luận
+                ov = ctx.overrides.get(f.field_id, OverrideState()).current
+                if ov is not None:
+                    info.has_override = True
+                    info.verdict_values.append((verdict_kind(f), ov.value_text))
+                    continue
                 value = next((v.value_text for v in shown if v.field_id == f.field_id), None)
                 info.verdict_values.append((verdict_kind(f), value))
             sections.append(info)
