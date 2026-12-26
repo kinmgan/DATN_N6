@@ -475,13 +475,8 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
         window.print()
       })
     })
-    const loanBriefParts: string[] = []
-  if (brief?.requested_amount) loanBriefParts.push(`Đề nghị vay ${brief.requested_amount}`)
-  if (brief?.loan_term_months) loanBriefParts.push(brief.loan_term_months)
-  if (brief?.loan_purpose) loanBriefParts.push(brief.loan_purpose)
-  const loanBriefLine = loanBriefParts.length > 0 ? loanBriefParts.join(' · ') : null
 
-  return () => {
+    return () => {
       window.removeEventListener('afterprint', handleAfterPrint)
       window.cancelAnimationFrame(raf1)
       window.cancelAnimationFrame(raf2)
@@ -663,12 +658,6 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
   const anyBusy = page.data ? Object.keys(page.data.sections).some((id) => isBusy(id)) : false
   const hasStages = Boolean(stages && stages.length > 0 && activeStage)
 
-  const loanBriefParts: string[] = []
-  if (brief?.requested_amount) loanBriefParts.push(`Đề nghị vay ${brief.requested_amount}`)
-  if (brief?.loan_term_months) loanBriefParts.push(brief.loan_term_months)
-  if (brief?.loan_purpose) loanBriefParts.push(brief.loan_purpose)
-  const loanBriefLine = loanBriefParts.length > 0 ? loanBriefParts.join(' · ') : null
-
   return (
     <>
     <div
@@ -731,11 +720,6 @@ function AppraisalContent({ workspaceId, pageId }: { workspaceId: string; pageId
                     </span>
                   )}
                 </div>
-                {loanBriefLine && (
-                  <p className="text-xs text-slate-500 truncate mt-0.5" title={loanBriefLine}>
-                    {loanBriefLine}
-                  </p>
-                )}
               </div>
             </div>
 

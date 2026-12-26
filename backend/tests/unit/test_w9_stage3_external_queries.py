@@ -431,3 +431,51 @@ async def test_get_external_query_record_detail_uc07_and_idor_protection():
             ws=ws,
             session=session,
         )
+
+
+def test_cic_identity_check_normalizes_company_name():
+    from app.modules.external_query.dtos.external_query import WorkspaceExternalContextOut
+
+    ctx = WorkspaceExternalContextOut(
+        workspace_id=uuid.uuid4(),
+        application_id=uuid.uuid4(),
+        company_id=uuid.uuid4(),
+        company_name="Công ty Cổ phần Đông Hải Bến Tre (Dohaco)",
+        tax_code="1300358260",
+    )
+
+    # Khớp MST, chỉ khác phần tên viết tắt trong ngoặc -> không cảnh báo
+    mismatch, msg = ExternalQueryService._cic_identity_check(
+        "1300358260",
+        ctx,
+        {"tax_code": "1300358260", "company_name": "Công ty Cổ phần Đông Hải Bến Tre"},
+    )
+    assert mismatch is False
+    assert msg is None
+
+    # Khớp MST, viết tắt CTCP -> không cảnh báo
+    mismatch, msg = ExternalQueryService._cic_identity_check(
+        "1300358260",
+        ctx,
+        {"tax_code": "1300358260", "company_name": "CTCP Đông Hải Bến Tre"},
+    )
+    assert mismatch is False
+    assert msg is None
+
+    # Khớp MST nhưng khác hẳn tên doanh nghiệp -> vẫn cảnh báo
+    mismatch, msg = ExternalQueryService._cic_identity_check(
+        "1300358260",
+        ctx,
+        {"tax_code": "1300358260", "company_name": "Công ty TNHH Thực phẩm Sao Mai"},
+    )
+    assert mismatch is True
+    assert msg is not None and "Tên doanh nghiệp" in msg
+
+    # Lệch MST -> vẫn cảnh báo
+    mismatch, msg = ExternalQueryService._cic_identity_check(
+        "0309876543",
+        ctx,
+        {"tax_code": "0309876543", "company_name": "Công ty Cổ phần Đông Hải Bến Tre"},
+    )
+    assert mismatch is True
+    assert msg is not None and "Mã số thuế" in msg

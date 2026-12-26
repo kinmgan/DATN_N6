@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import re
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
@@ -38,6 +40,26 @@ from app.modules.workspace.models import Workspace
 
 if TYPE_CHECKING:
     from app.modules.audit.dtos.audit import AuditLogFilter
+
+
+_PAREN_SEGMENT_RE = re.compile(r"\([^)]*\)")
+_NON_ALNUM_RE = re.compile(r"[^\w\s]", re.UNICODE)
+_WHITESPACE_RE = re.compile(r"\s+")
+_COMPANY_TYPE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(?:ctcp|cty\s+cp|công\s+ty\s+cp)\b"), "công ty cổ phần"),
+    (re.compile(r"\b(?:cty\s+tnhh|ct\s+tnhh|công\s+ty\s+trách\s+nhiệm\s+hữu\s+hạn)\b"), "công ty tnhh"),
+)
+
+
+def _normalize_company_name(name: str) -> str:
+    """Chuẩn hóa tên DN để đối chiếu CIC vs LOS (bỏ tên viết tắt trong ngoặc, chuẩn hóa CTCP/TNHH)."""
+    text = unicodedata.normalize("NFC", name).casefold()
+    text = _PAREN_SEGMENT_RE.sub(" ", text)
+    text = _NON_ALNUM_RE.sub(" ", text)
+    text = _WHITESPACE_RE.sub(" ", text).strip()
+    for pattern, replacement in _COMPANY_TYPE_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return _WHITESPACE_RE.sub(" ", text).strip()
 
 
 def _to_decimal(val: Any) -> Decimal:
@@ -265,7 +287,7 @@ class ExternalQueryService:
         if (
             report_company_name
             and ctx.company_name
-            and report_company_name.casefold() != ctx.company_name.strip().casefold()
+            and _normalize_company_name(report_company_name) != _normalize_company_name(ctx.company_name)
         ):
             return True, (
                 f"Cảnh báo chưa xác minh định danh: Tên doanh nghiệp trên báo cáo CIC ({report_company_name}) "

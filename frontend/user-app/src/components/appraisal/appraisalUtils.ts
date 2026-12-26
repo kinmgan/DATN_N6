@@ -17,8 +17,8 @@ export const SECTION_LABEL_META: Record<
     className: 'bg-amber-50 text-amber-800 border-amber-200',
   },
   CIC_ID_MISMATCH: {
-    text: 'Định danh CIC không khớp MST',
-    hint: 'Báo cáo CIC trả về định danh khác với mã số thuế của hồ sơ.',
+    text: 'Định danh CIC không khớp',
+    hint: 'Mã số thuế hoặc tên doanh nghiệp trên báo cáo CIC không khớp với thông tin hồ sơ.',
     className: 'bg-red-50 text-red-700 border-red-200',
   },
   EXTERNAL_UNAVAILABLE: {
