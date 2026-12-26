@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="8" markerHeight="8" orient="auto"><path d="M1,1 L11,6 L1,11" fill="none" stroke="#1f2937" stroke-width="1.8"/></marker>
+    <style>
+      .s{fill:#fff;stroke:#2563eb;stroke-width:2.5}
+      .n{font-size:24px;font-weight:700;fill:#1e3a8a;text-anchor:middle}
+      .e{fill:none;stroke:#1f2937;stroke-width:2.5;marker-end:url(#ar)}
+      .l{font-size:20px;fill:#334155}
+      .m{text-anchor:middle}
+    </style>
+  </defs>
+  <rect width="1920" height="1080" fill="#fff"/>
+
+  <!-- Trạng thái ghép -->
+  <rect x="445" y="130" width="1030" height="710" rx="18" fill="#e0f2fe" stroke="#0284c7" stroke-width="2.5"/>
+  <text x="470" y="172" font-size="26" font-weight="700" fill="#075985">Đang điều tra</text>
+
+  <!-- Chuyển tiếp -->
+  <path class="e" d="M52,430 H163"/>
+  <text class="l m" x="106" y="415">Kích hoạt</text>
+  <path class="e" d="M305,430 H483"/>
+  <text class="l m" x="375" y="391">Ngữ cảnh</text><text class="l m" x="375" y="416">sẵn sàng</text>
+  <path class="e" d="M665,430 H703"/>
+  <path class="e" d="M767,430 H923"/>
+  <text class="l m" x="845" y="415">[tín hiệu dừng]</text>
+  <path class="e" d="M735,398 V240 H923"/>
+  <text class="l" x="748" y="315">[đạt giới hạn bước]</text>
+  <path class="e" d="M735,462 V618"/>
+  <text class="l" x="748" y="550">[gọi công cụ &amp; còn bước]</text>
+  <path class="e" d="M660,665 H595 V482"/>
+  <text class="l" x="607" y="555">Công cụ</text><text class="l" x="607" y="580">chạy xong</text>
+  <path class="e" d="M1080,430 H1283"/>
+  <text class="l m" x="1178" y="415">Tổng hợp xong /</text><text class="l m" x="1178" y="457">chạy quy trình</text><text class="l m" x="1178" y="482">kiểm chứng</text>
+  <path class="e" d="M1325,480 V780 H520 V482"/>
+  <text class="l m" x="920" y="767">[còn lượt thử]</text>
+  <path class="e" d="M1440,430 H1688"/>
+  <text class="l m" x="1580" y="415">Kiểm chứng đạt</text>
+  <path class="e" d="M1400,480 V632 H1688"/>
+  <text class="l m" x="1580" y="619">[hết lượt thử]</text>
+  <path class="e" d="M1475,690 H1688"/>
+  <text class="l m" x="1580" y="677">Tạm dừng</text>
+  <path class="e" d="M1765,715 V880"/>
+  <path class="e" d="M1125,240 H1880 V900 H1787"/>
+
+  <!-- Trạng thái -->
+  <circle cx="38" cy="430" r="15" fill="#111827"/>
+  <rect class="s" x="165" y="385" width="140" height="90" rx="16"/><text class="n" x="235" y="438">Khởi tạo</text>
+  <rect class="s" x="485" y="380" width="180" height="100" rx="16"/><text class="n" x="575" y="438">Lập kế hoạch</text>
+  <polygon points="705,430 735,400 765,430 735,460" fill="#fff" stroke="#2563eb" stroke-width="2.5"/>
+  <rect class="s" x="925" y="195" width="200" height="90" rx="16"/><text class="n" x="1025" y="232">Vượt số bước</text><text class="n" x="1025" y="263">tối đa</text>
+  <rect class="s" x="660" y="620" width="230" height="90" rx="16"/><text class="n" x="775" y="673">Thực thi công cụ</text>
+  <rect class="s" x="925" y="380" width="155" height="100" rx="16"/><text class="n" x="1002" y="438">Tổng hợp</text>
+  <rect class="s" x="1285" y="380" width="155" height="100" rx="16"/><text class="n" x="1362" y="438">Kiểm chứng</text>
+  <rect class="s" x="1690" y="385" width="150" height="90" rx="16" style="fill:#dcfce7;stroke:#16a34a"/><text class="n" x="1765" y="438" style="fill:#14532d">Hoàn thành</text>
+  <rect class="s" x="1690" y="605" width="150" height="110" rx="16" style="fill:#fee2e2;stroke:#dc2626"/><text class="n" x="1765" y="668" style="fill:#7f1d1d">Thất bại</text>
+  <circle cx="1765" cy="900" r="19" fill="#fff" stroke="#111827" stroke-width="2.5"/><circle cx="1765" cy="900" r="11" fill="#111827"/>
+</svg>

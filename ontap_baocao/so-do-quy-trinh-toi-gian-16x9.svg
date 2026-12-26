@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Arial, Helvetica, sans-serif"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2b2b2b"/></marker></defs><rect width="1920" height="1080" fill="#fff"/><path d="M1705.0,196 V120 H215.0 V190" fill="none" stroke="#2b2b2b" stroke-width="2" stroke-dasharray="7 7" marker-end="url(#a)"/>
+<rect x="800" y="100" width="320" height="40" fill="#fff"/>
+<text x="960" y="128" font-size="24" font-weight="400" fill="#2b2b2b" text-anchor="middle">Bổ sung, làm rõ</text>
+<path d="M253.0,230 H473.0" stroke="#2b2b2b" stroke-width="2" marker-end="url(#a)"/>
+<path d="M551.0,230 H771.0" stroke="#2b2b2b" stroke-width="2" marker-end="url(#a)"/>
+<path d="M849.0,230 H1069.0" stroke="#2b2b2b" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1147.0,230 H1367.0" stroke="#2b2b2b" stroke-width="2" marker-end="url(#a)"/>
+<path d="M1445.0,230 H1665.0" stroke="#2b2b2b" stroke-width="2" marker-end="url(#a)"/>
+<text x="80" y="460" font-size="24" font-weight="700" fill="#2b2b2b" text-anchor="start">Thao tác</text>
+<text x="80" y="730" font-size="24" font-weight="700" fill="#2b2b2b" text-anchor="start">Khó khăn</text>
+<circle cx="215.0" cy="230" r="32" fill="#fff" stroke="#2b2b2b" stroke-width="2.5"/>
+<text x="215.0" y="240" font-size="29" font-weight="700" fill="#2b2b2b" text-anchor="middle">1</text>
+<text x="215.0" y="325.90000000000003" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">Tiếp nhận</text>
+<text x="215.0" y="363.70000000000005" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">hồ sơ</text>
+<rect x="80" y="485" width="270" height="160" rx="14" fill="#fff" stroke="#2b2b2b" stroke-width="2"/>
+<text x="215.0" y="556.225" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">Mở từng file</text>
+<text x="215.0" y="592.6750000000001" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">tìm thông tin</text>
+<rect x="80" y="755" width="270" height="180" rx="14" fill="#fbdcd3"/>
+<text x="215.0" y="833.9499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">Tốn</text>
+<text x="215.0" y="879.8499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">thời gian</text>
+<circle cx="513.0" cy="230" r="32" fill="#fff" stroke="#2b2b2b" stroke-width="2.5"/>
+<text x="513.0" y="240" font-size="29" font-weight="700" fill="#2b2b2b" text-anchor="middle">2</text>
+<text x="513.0" y="325.90000000000003" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">Pháp lý,</text>
+<text x="513.0" y="363.70000000000005" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">quan hệ tín dụng</text>
+<rect x="378" y="485" width="270" height="160" rx="14" fill="#fff" stroke="#2b2b2b" stroke-width="2"/>
+<text x="513.0" y="556.225" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">Đối chiếu</text>
+<text x="513.0" y="592.6750000000001" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">dư nợ, pháp nhân</text>
+<rect x="378" y="755" width="270" height="180" rx="14" fill="#fbdcd3"/>
+<text x="513.0" y="833.9499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">Dữ liệu</text>
+<text x="513.0" y="879.8499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">phân tán</text>
+<circle cx="811.0" cy="230" r="32" fill="#fff" stroke="#2b2b2b" stroke-width="2.5"/>
+<text x="811.0" y="240" font-size="29" font-weight="700" fill="#2b2b2b" text-anchor="middle">3</text>
+<text x="811.0" y="325.90000000000003" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">Hoạt động,</text>
+<text x="811.0" y="363.70000000000005" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">tài chính</text>
+<rect x="676" y="485" width="270" height="160" rx="14" fill="#fff" stroke="#2b2b2b" stroke-width="2"/>
+<text x="811.0" y="556.225" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">So số liệu</text>
+<text x="811.0" y="592.6750000000001" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">với chứng từ</text>
+<rect x="676" y="755" width="270" height="180" rx="14" fill="#fbdcd3"/>
+<text x="811.0" y="833.9499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">Số lệch,</text>
+<text x="811.0" y="879.8499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">dễ bỏ sót</text>
+<circle cx="1109.0" cy="230" r="32" fill="#fff" stroke="#2b2b2b" stroke-width="2.5"/>
+<text x="1109.0" y="240" font-size="29" font-weight="700" fill="#2b2b2b" text-anchor="middle">4</text>
+<text x="1109.0" y="325.90000000000003" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">Phương án vay,</text>
+<text x="1109.0" y="363.70000000000005" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">nguồn trả nợ</text>
+<rect x="974" y="485" width="270" height="160" rx="14" fill="#fff" stroke="#2b2b2b" stroke-width="2"/>
+<text x="1109.0" y="556.225" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">Kiểm tra nhu cầu,</text>
+<text x="1109.0" y="592.6750000000001" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">dựng dòng tiền</text>
+<rect x="974" y="755" width="270" height="180" rx="14" fill="#fbdcd3"/>
+<text x="1109.0" y="833.9499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">Khó</text>
+<text x="1109.0" y="879.8499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">kiểm chứng</text>
+<circle cx="1407.0" cy="230" r="32" fill="#fff" stroke="#2b2b2b" stroke-width="2.5"/>
+<text x="1407.0" y="240" font-size="29" font-weight="700" fill="#2b2b2b" text-anchor="middle">5</text>
+<text x="1407.0" y="325.90000000000003" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">Tài sản,</text>
+<text x="1407.0" y="363.70000000000005" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">rủi ro</text>
+<rect x="1272" y="485" width="270" height="160" rx="14" fill="#fff" stroke="#2b2b2b" stroke-width="2"/>
+<text x="1407.0" y="556.225" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">Tổng hợp</text>
+<text x="1407.0" y="592.6750000000001" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">rủi ro</text>
+<rect x="1272" y="755" width="270" height="180" rx="14" fill="#fbdcd3"/>
+<text x="1407.0" y="833.9499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">Nhận định</text>
+<text x="1407.0" y="879.8499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">mâu thuẫn</text>
+<circle cx="1705.0" cy="230" r="32" fill="#fff" stroke="#2b2b2b" stroke-width="2.5"/>
+<text x="1705.0" y="240" font-size="29" font-weight="700" fill="#2b2b2b" text-anchor="middle">6</text>
+<text x="1705.0" y="325.90000000000003" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">Tờ trình,</text>
+<text x="1705.0" y="363.70000000000005" font-size="28" font-weight="700" fill="#2b2b2b" text-anchor="middle">phản biện</text>
+<rect x="1570" y="485" width="270" height="160" rx="14" fill="#fff" stroke="#2b2b2b" stroke-width="2"/>
+<text x="1705.0" y="556.225" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">Viết và</text>
+<text x="1705.0" y="592.6750000000001" font-size="27" font-weight="400" fill="#2b2b2b" text-anchor="middle">dẫn nguồn</text>
+<rect x="1570" y="755" width="270" height="180" rx="14" fill="#fbdcd3"/>
+<text x="1705.0" y="833.9499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">Khó</text>
+<text x="1705.0" y="879.8499999999999" font-size="34" font-weight="700" fill="#2b2b2b" text-anchor="middle">truy vết</text></svg>

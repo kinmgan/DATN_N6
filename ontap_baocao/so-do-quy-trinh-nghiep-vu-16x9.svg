@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Arial, Helvetica, sans-serif"><defs><marker id="r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c62828"/></marker><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3.5" markerHeight="3.5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1557b0"/></marker></defs><rect width="1920" height="1080" fill="#fff"/><text x="960" y="40" font-size="27" font-weight="700" fill="#111" text-anchor="middle">QUY TRÌNH THẨM ĐỊNH TÍN DỤNG THỰC TẾ: TỪ KHÓ KHĂN ĐẾN USE CASE</text>
+<path d="M1755.0,112 V76 H315.0" fill="none" stroke="#c62828" stroke-width="2.5" stroke-dasharray="8 5"/>
+<path d="M315.0,76 V108" fill="none" stroke="#c62828" stroke-width="2.5" marker-end="url(#r)" stroke-dasharray="8 5"/>
+<path d="M603.0,76 V108" fill="none" stroke="#c62828" stroke-width="2.5" marker-end="url(#r)" stroke-dasharray="8 5"/>
+<path d="M891.0,76 V108" fill="none" stroke="#c62828" stroke-width="2.5" marker-end="url(#r)" stroke-dasharray="8 5"/>
+<path d="M1179.0,76 V108" fill="none" stroke="#c62828" stroke-width="2.5" marker-end="url(#r)" stroke-dasharray="8 5"/>
+<path d="M1467.0,76 V108" fill="none" stroke="#c62828" stroke-width="2.5" marker-end="url(#r)" stroke-dasharray="8 5"/>
+<rect x="778.5" y="62" width="513.0" height="28" fill="#fff"/>
+<text x="1035" y="82" font-size="18" font-weight="700" fill="#c62828" text-anchor="middle">Cần làm rõ hoặc hồ sơ bị mở lại: quay về bước liên quan</text>
+<rect x="20" y="112" width="142" height="80" rx="10" fill="#37474f" stroke="#37474f" stroke-width="2" />
+<text x="91" y="159.0" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">Các bước</text>
+<rect x="20" y="250" width="142" height="220" rx="10" fill="#607d8b" stroke="#607d8b" stroke-width="2" />
+<text x="91" y="354.0" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">Thao tác</text>
+<text x="91" y="380.0" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">thủ công</text>
+<rect x="20" y="500" width="142" height="215" rx="10" fill="#c62828" stroke="#c62828" stroke-width="2" />
+<text x="91" y="614.5" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">Khó khăn</text>
+<rect x="20" y="765" width="142" height="222" rx="10" fill="#1557b0" stroke="#1557b0" stroke-width="2" />
+<text x="91" y="870.0" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">Use case</text>
+<text x="91" y="896.0" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">giải quyết</text>
+<rect x="20" y="202" width="1875" height="36" rx="8" fill="#fff3e0" stroke="#ef6c00" stroke-width="2" />
+<text x="957.5" y="227" font-size="19" font-weight="700" fill="#a84300" text-anchor="middle">Ở mọi bước: tài liệu thiếu hoặc mâu thuẫn → chuyên viên liên hệ RM để bổ sung → kiểm tra lại</text>
+<path d="M175,112 H441 L459,152 L441,192 H175 L175,152 Z" fill="#cfd8dc" stroke="#37474f" stroke-width="2"/>
+<text x="213" y="161" font-size="32" font-weight="700" fill="#37474f" text-anchor="middle">1</text>
+<text x="235" y="147" font-size="19" font-weight="700" fill="#111" text-anchor="start">Tiếp nhận và</text>
+<text x="235" y="172" font-size="19" font-weight="700" fill="#111" text-anchor="start">kiểm tra hồ sơ</text>
+<rect x="175" y="250" width="280" height="220" rx="10" fill="#f5f7f8" stroke="#90a4ae" stroke-width="2" />
+<circle cx="193" cy="278" r="4" fill="#607d8b"/>
+<text x="207" y="284" font-size="19" font-weight="400" fill="#111" text-anchor="start">Kiểm tra danh sách tài liệu</text>
+<circle cx="193" cy="316" r="4" fill="#607d8b"/>
+<text x="207" y="322" font-size="19" font-weight="400" fill="#111" text-anchor="start">Mở từng file để</text>
+<text x="207" y="347" font-size="19" font-weight="400" fill="#111" text-anchor="start">tìm thông tin</text>
+<circle cx="193" cy="379" r="4" fill="#607d8b"/>
+<text x="207" y="385" font-size="19" font-weight="400" fill="#111" text-anchor="start">So khớp pháp</text>
+<text x="207" y="410" font-size="19" font-weight="400" fill="#111" text-anchor="start">nhân, kỳ báo cáo</text>
+<path d="M315.0,471 V496" fill="none" stroke="#c62828" stroke-width="3" marker-end="url(#r)" />
+<rect x="175" y="500" width="280" height="215" rx="10" fill="#ffebee" stroke="#c62828" stroke-width="3.5" />
+<text x="315.0" y="542" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">Tìm thủ công</text>
+<text x="315.0" y="572" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">từng file</text>
+<text x="315.0" y="614" font-size="19" font-weight="400" fill="#111" text-anchor="middle">Nhiều tài liệu, phải</text>
+<text x="315.0" y="640" font-size="19" font-weight="400" fill="#111" text-anchor="middle">chuyển màn hình</text>
+<text x="315.0" y="666" font-size="19" font-weight="400" fill="#111" text-anchor="middle">liên tục, tốn thời gian</text>
+<path d="M315.0,717 V759" fill="none" stroke="#1557b0" stroke-width="5" marker-end="url(#b)" />
+<path d="M463,112 H729 L747,152 L729,192 H463 L479,152 Z" fill="#cfd8dc" stroke="#37474f" stroke-width="2"/>
+<text x="501" y="161" font-size="32" font-weight="700" fill="#37474f" text-anchor="middle">2</text>
+<text x="523" y="147" font-size="19" font-weight="700" fill="#111" text-anchor="start">Pháp lý và quan</text>
+<text x="523" y="172" font-size="19" font-weight="700" fill="#111" text-anchor="start">hệ tín dụng</text>
+<rect x="463" y="250" width="280" height="220" rx="10" fill="#f5f7f8" stroke="#90a4ae" stroke-width="2" />
+<circle cx="481" cy="278" r="4" fill="#607d8b"/>
+<text x="495" y="284" font-size="19" font-weight="400" fill="#111" text-anchor="start">Đối chiếu tên, MST,</text>
+<text x="495" y="309" font-size="19" font-weight="400" fill="#111" text-anchor="start">người đại diện</text>
+<circle cx="481" cy="341" r="4" fill="#607d8b"/>
+<text x="495" y="347" font-size="19" font-weight="400" fill="#111" text-anchor="start">Xác định các bên liên quan</text>
+<circle cx="481" cy="379" r="4" fill="#607d8b"/>
+<text x="495" y="385" font-size="19" font-weight="400" fill="#111" text-anchor="start">So dư nợ giữa</text>
+<text x="495" y="410" font-size="19" font-weight="400" fill="#111" text-anchor="start">CIC, T24 và BCTC</text>
+<path d="M603.0,471 V496" fill="none" stroke="#c62828" stroke-width="3" marker-end="url(#r)" />
+<rect x="463" y="500" width="280" height="215" rx="10" fill="#ffebee" stroke="#c62828" stroke-width="3.5" />
+<text x="603.0" y="542" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">Dữ liệu nằm rải ở</text>
+<text x="603.0" y="572" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">nhiều hệ thống</text>
+<text x="603.0" y="614" font-size="19" font-weight="400" fill="#111" text-anchor="middle">DMS, LOS, CIC, T24: tự tổng</text>
+<text x="603.0" y="640" font-size="19" font-weight="400" fill="#111" text-anchor="middle">hợp, lệch số thì phải dò lại</text>
+<path d="M603.0,717 V759" fill="none" stroke="#1557b0" stroke-width="5" marker-end="url(#b)" />
+<path d="M751,112 H1017 L1035,152 L1017,192 H751 L767,152 Z" fill="#cfd8dc" stroke="#37474f" stroke-width="2"/>
+<text x="789" y="161" font-size="32" font-weight="700" fill="#37474f" text-anchor="middle">3</text>
+<text x="811" y="147" font-size="19" font-weight="700" fill="#111" text-anchor="start">Hoạt động</text>
+<text x="811" y="172" font-size="19" font-weight="700" fill="#111" text-anchor="start">và tài chính</text>
+<rect x="751" y="250" width="280" height="220" rx="10" fill="#f5f7f8" stroke="#90a4ae" stroke-width="2" />
+<circle cx="769" cy="278" r="4" fill="#607d8b"/>
+<text x="783" y="284" font-size="19" font-weight="400" fill="#111" text-anchor="start">Phân tích chỉ</text>
+<text x="783" y="309" font-size="19" font-weight="400" fill="#111" text-anchor="start">tiêu qua các kỳ</text>
+<circle cx="769" cy="341" r="4" fill="#607d8b"/>
+<text x="783" y="347" font-size="19" font-weight="400" fill="#111" text-anchor="start">Đối chiếu BCTC với hóa</text>
+<text x="783" y="372" font-size="19" font-weight="400" fill="#111" text-anchor="start">đơn, tờ khai thuế, sao kê</text>
+<circle cx="769" cy="404" r="4" fill="#607d8b"/>
+<text x="783" y="410" font-size="19" font-weight="400" fill="#111" text-anchor="start">Khảo sát thực tế khi cần</text>
+<path d="M891.0,471 V496" fill="none" stroke="#c62828" stroke-width="3" marker-end="url(#r)" />
+<rect x="751" y="500" width="280" height="215" rx="10" fill="#ffebee" stroke="#c62828" stroke-width="3.5" />
+<text x="891.0" y="542" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">Số liệu lệch,</text>
+<text x="891.0" y="572" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">dễ bỏ sót</text>
+<text x="891.0" y="614" font-size="19" font-weight="400" fill="#111" text-anchor="middle">Dễ nhầm kỳ, đơn vị, số</text>
+<text x="891.0" y="640" font-size="19" font-weight="400" fill="#111" text-anchor="middle">hợp nhất với số riêng lẻ</text>
+<path d="M891.0,717 V759" fill="none" stroke="#1557b0" stroke-width="5" marker-end="url(#b)" />
+<path d="M1039,112 H1305 L1323,152 L1305,192 H1039 L1055,152 Z" fill="#cfd8dc" stroke="#37474f" stroke-width="2"/>
+<text x="1077" y="161" font-size="32" font-weight="700" fill="#37474f" text-anchor="middle">4</text>
+<text x="1099" y="147" font-size="19" font-weight="700" fill="#111" text-anchor="start">Phương án vay</text>
+<text x="1099" y="172" font-size="19" font-weight="700" fill="#111" text-anchor="start">và nguồn trả nợ</text>
+<rect x="1039" y="250" width="280" height="220" rx="10" fill="#f5f7f8" stroke="#90a4ae" stroke-width="2" />
+<circle cx="1057" cy="278" r="4" fill="#607d8b"/>
+<text x="1071" y="284" font-size="19" font-weight="400" fill="#111" text-anchor="start">Kiểm tra mục đích</text>
+<text x="1071" y="309" font-size="19" font-weight="400" fill="#111" text-anchor="start">vay, nhu cầu vốn</text>
+<circle cx="1057" cy="341" r="4" fill="#607d8b"/>
+<text x="1071" y="347" font-size="19" font-weight="400" fill="#111" text-anchor="start">Đối chiếu chứng</text>
+<text x="1071" y="372" font-size="19" font-weight="400" fill="#111" text-anchor="start">từ chứng minh</text>
+<circle cx="1057" cy="404" r="4" fill="#607d8b"/>
+<text x="1071" y="410" font-size="19" font-weight="400" fill="#111" text-anchor="start">Dựng dòng tiền</text>
+<text x="1071" y="435" font-size="19" font-weight="400" fill="#111" text-anchor="start">trả nợ theo kỳ</text>
+<path d="M1179.0,471 V496" fill="none" stroke="#c62828" stroke-width="3" marker-end="url(#r)" />
+<rect x="1039" y="500" width="280" height="215" rx="10" fill="#ffebee" stroke="#c62828" stroke-width="3.5" />
+<text x="1179.0" y="542" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">Khó kiểm chứng</text>
+<text x="1179.0" y="572" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">thông tin</text>
+<text x="1179.0" y="614" font-size="19" font-weight="400" fill="#111" text-anchor="middle">Phương án dựa trên</text>
+<text x="1179.0" y="640" font-size="19" font-weight="400" fill="#111" text-anchor="middle">giả định tương lai, phụ</text>
+<text x="1179.0" y="666" font-size="19" font-weight="400" fill="#111" text-anchor="middle">thuộc kinh nghiệm</text>
+<path d="M1179.0,717 V759" fill="none" stroke="#1557b0" stroke-width="5" marker-end="url(#b)" />
+<path d="M1327,112 H1593 L1611,152 L1593,192 H1327 L1343,152 Z" fill="#cfd8dc" stroke="#37474f" stroke-width="2"/>
+<text x="1365" y="161" font-size="32" font-weight="700" fill="#37474f" text-anchor="middle">5</text>
+<text x="1387" y="147" font-size="19" font-weight="700" fill="#111" text-anchor="start">Tài sản bảo đảm</text>
+<text x="1387" y="172" font-size="19" font-weight="700" fill="#111" text-anchor="start">và tổng hợp rủi ro</text>
+<rect x="1327" y="250" width="280" height="220" rx="10" fill="#f5f7f8" stroke="#90a4ae" stroke-width="2" />
+<circle cx="1345" cy="278" r="4" fill="#607d8b"/>
+<text x="1359" y="284" font-size="19" font-weight="400" fill="#111" text-anchor="start">So giá khách đưa</text>
+<text x="1359" y="309" font-size="19" font-weight="400" fill="#111" text-anchor="start">với giá thẩm định</text>
+<circle cx="1345" cy="341" r="4" fill="#607d8b"/>
+<text x="1359" y="347" font-size="19" font-weight="400" fill="#111" text-anchor="start">Kiểm tra giới hạn</text>
+<text x="1359" y="372" font-size="19" font-weight="400" fill="#111" text-anchor="start">cấp tín dụng</text>
+<circle cx="1345" cy="404" r="4" fill="#607d8b"/>
+<text x="1359" y="410" font-size="19" font-weight="400" fill="#111" text-anchor="start">Đưa rủi ro về cùng</text>
+<text x="1359" y="435" font-size="19" font-weight="400" fill="#111" text-anchor="start">mốc thời gian</text>
+<path d="M1467.0,471 V496" fill="none" stroke="#c62828" stroke-width="3" marker-end="url(#r)" />
+<rect x="1327" y="500" width="280" height="215" rx="10" fill="#ffebee" stroke="#c62828" stroke-width="3.5" />
+<text x="1467.0" y="542" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">Nhận định mâu</text>
+<text x="1467.0" y="572" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">thuẫn giữa các bước</text>
+<text x="1467.0" y="614" font-size="19" font-weight="400" fill="#111" text-anchor="middle">Đối chiếu nhiều</text>
+<text x="1467.0" y="640" font-size="19" font-weight="400" fill="#111" text-anchor="middle">nguồn, chính sách</text>
+<text x="1467.0" y="666" font-size="19" font-weight="400" fill="#111" text-anchor="middle">thay đổi theo thời kỳ</text>
+<path d="M1467.0,717 V759" fill="none" stroke="#1557b0" stroke-width="5" marker-end="url(#b)" />
+<path d="M1615,112 H1881 L1899,152 L1881,192 H1615 L1631,152 Z" fill="#cfd8dc" stroke="#37474f" stroke-width="2"/>
+<text x="1653" y="161" font-size="32" font-weight="700" fill="#37474f" text-anchor="middle">6</text>
+<text x="1675" y="147" font-size="19" font-weight="700" fill="#111" text-anchor="start">Lập tờ trình</text>
+<text x="1675" y="172" font-size="19" font-weight="700" fill="#111" text-anchor="start">và phản biện</text>
+<rect x="1615" y="250" width="280" height="220" rx="10" fill="#f5f7f8" stroke="#90a4ae" stroke-width="2" />
+<circle cx="1633" cy="278" r="4" fill="#607d8b"/>
+<text x="1647" y="284" font-size="19" font-weight="400" fill="#111" text-anchor="start">Viết tờ trình, gắn</text>
+<text x="1647" y="309" font-size="19" font-weight="400" fill="#111" text-anchor="start">nguồn cho từng con số</text>
+<circle cx="1633" cy="341" r="4" fill="#607d8b"/>
+<text x="1647" y="347" font-size="19" font-weight="400" fill="#111" text-anchor="start">Giải trình khi bị chất vấn</text>
+<circle cx="1633" cy="379" r="4" fill="#607d8b"/>
+<text x="1647" y="385" font-size="19" font-weight="400" fill="#111" text-anchor="start">Lưu chứng cứ,</text>
+<text x="1647" y="410" font-size="19" font-weight="400" fill="#111" text-anchor="start">giấy làm việc</text>
+<path d="M1755.0,471 V496" fill="none" stroke="#c62828" stroke-width="3" marker-end="url(#r)" />
+<rect x="1615" y="500" width="280" height="215" rx="10" fill="#ffebee" stroke="#c62828" stroke-width="3.5" />
+<text x="1755.0" y="542" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">Khó truy vết</text>
+<text x="1755.0" y="572" font-size="24" font-weight="700" fill="#c62828" text-anchor="middle">ngược về nguồn</text>
+<text x="1755.0" y="614" font-size="19" font-weight="400" fill="#111" text-anchor="middle">Giấy làm việc rải rác ở Excel,</text>
+<text x="1755.0" y="640" font-size="19" font-weight="400" fill="#111" text-anchor="middle">Word, khó chuyển giao</text>
+<path d="M1755.0,717 V759" fill="none" stroke="#1557b0" stroke-width="5" marker-end="url(#b)" />
+<rect x="175" y="765" width="280" height="70" rx="35" fill="#e3f2fd" stroke="#1557b0" stroke-width="2.5"/>
+<text x="315.0" y="794" font-size="17" font-weight="700" fill="#1557b0" text-anchor="middle">UC-05b</text>
+<text x="315.0" y="817" font-size="17" font-weight="400" fill="#111" text-anchor="middle">Tìm kiếm tài liệu trong DMS</text>
+<rect x="463" y="765" width="1144" height="70" rx="35" fill="#1557b0" stroke="#1557b0" stroke-width="2.5"/>
+<text x="1035.0" y="808" font-size="22" font-weight="700" fill="#fff" text-anchor="middle">UC-06: Yêu cầu xác minh vấn đề (AI Agent tra cứu và đối chiếu nhiều nguồn)</text>
+<rect x="1615" y="765" width="280" height="70" rx="35" fill="#e3f2fd" stroke="#1557b0" stroke-width="2.5"/>
+<text x="1755.0" y="794" font-size="17" font-weight="700" fill="#1557b0" text-anchor="middle">UC-11</text>
+<text x="1755.0" y="817" font-size="17" font-weight="400" fill="#111" text-anchor="middle">Hiệu chỉnh trang thẩm định</text>
+<rect x="175" y="841" width="280" height="70" rx="35" fill="#e3f2fd" stroke="#1557b0" stroke-width="2.5"/>
+<text x="315.0" y="870" font-size="17" font-weight="700" fill="#1557b0" text-anchor="middle">UC-10</text>
+<text x="315.0" y="893" font-size="17" font-weight="400" fill="#111" text-anchor="middle">Quản lý workspace và hội thoại</text>
+<rect x="463" y="841" width="280" height="70" rx="35" fill="#e3f2fd" stroke="#1557b0" stroke-width="2.5"/>
+<text x="603.0" y="862" font-size="17" font-weight="700" fill="#1557b0" text-anchor="middle">UC-05a</text>
+<text x="603.0" y="881" font-size="17" font-weight="400" fill="#111" text-anchor="middle">Tra cứu thông tin tín</text>
+<text x="603.0" y="900" font-size="17" font-weight="400" fill="#111" text-anchor="middle">dụng trực tiếp (CIC/T24)</text>
+<rect x="751" y="841" width="568" height="70" rx="35" fill="#e3f2fd" stroke="#1557b0" stroke-width="2.5"/>
+<text x="1035.0" y="884" font-size="20" font-weight="700" fill="#111" text-anchor="middle">UC-05b: Tìm kiếm tài liệu trong DMS</text>
+<rect x="1327" y="841" width="280" height="70" rx="35" fill="#e3f2fd" stroke="#1557b0" stroke-width="2.5"/>
+<text x="1467.0" y="862" font-size="17" font-weight="700" fill="#1557b0" text-anchor="middle">UC-03</text>
+<text x="1467.0" y="881" font-size="17" font-weight="400" fill="#111" text-anchor="middle">Quản lý cơ sở tri</text>
+<text x="1467.0" y="900" font-size="17" font-weight="400" fill="#111" text-anchor="middle">thức (Quản trị viên)</text>
+<rect x="1615" y="841" width="280" height="70" rx="35" fill="#e3f2fd" stroke="#1557b0" stroke-width="2.5"/>
+<text x="1755.0" y="862" font-size="17" font-weight="700" fill="#1557b0" text-anchor="middle">UC-08</text>
+<text x="1755.0" y="881" font-size="17" font-weight="400" fill="#111" text-anchor="middle">Quản lý câu hỏi và</text>
+<text x="1755.0" y="900" font-size="17" font-weight="400" fill="#111" text-anchor="middle">câu trả lời đã lưu</text>
+<rect x="463" y="917" width="1432" height="70" rx="35" fill="#e3f2fd" stroke="#1557b0" stroke-width="2.5"/>
+<text x="1179.0" y="960" font-size="20" font-weight="700" fill="#111" text-anchor="middle">UC-07: Xem trích dẫn bằng chứng (mở đúng trang tài liệu gốc hoặc bản ghi CIC/T24)</text>
+<text x="20" y="1040" font-size="19" font-weight="400" fill="#444" text-anchor="start">Hệ thống hỗ trợ tra cứu, đối chiếu và dẫn nguồn. Khảo sát thực địa, định giá tài sản và quyết định tín dụng vẫn do con người thực hiện.</text></svg>

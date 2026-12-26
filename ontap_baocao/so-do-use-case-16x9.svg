@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Arial, Helvetica, sans-serif"><rect width="1920" height="1080" fill="#fff"/><rect x="310" y="35" width="1300" height="1010" fill="#7bcff5" stroke="#222" stroke-width="2"/>
+<circle cx="130" cy="478" r="19" fill="#7bcff5" stroke="#222" stroke-width="2.5"/>
+<line x1="130" y1="497" x2="130" y2="560" stroke="#222" stroke-width="2"/>
+<line x1="94" y1="520" x2="166" y2="520" stroke="#222" stroke-width="2"/>
+<line x1="130" y1="560" x2="100" y2="606" stroke="#222" stroke-width="2"/>
+<line x1="130" y1="560" x2="160" y2="606" stroke="#222" stroke-width="2"/>
+<text x="130" y="640" font-size="22" font-weight="700" fill="#111" text-anchor="middle">Quản trị viên</text>
+<circle cx="1790" cy="478" r="19" fill="#7bcff5" stroke="#222" stroke-width="2.5"/>
+<line x1="1790" y1="497" x2="1790" y2="560" stroke="#222" stroke-width="2"/>
+<line x1="1754" y1="520" x2="1826" y2="520" stroke="#222" stroke-width="2"/>
+<line x1="1790" y1="560" x2="1760" y2="606" stroke="#222" stroke-width="2"/>
+<line x1="1790" y1="560" x2="1820" y2="606" stroke="#222" stroke-width="2"/>
+<text x="1790" y="640" font-size="22" font-weight="700" fill="#111" text-anchor="middle">Chuyên viên</text>
+<text x="1790" y="667" font-size="22" font-weight="700" fill="#111" text-anchor="middle">thẩm định</text>
+<line x1="180" y1="540" x2="360" y2="180" stroke="#222" stroke-width="2"/>
+<ellipse cx="555" cy="180" rx="195" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="555" y="170.5" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-01</text>
+<text x="555" y="193.5" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Quản lý hồ sơ vay</text>
+<line x1="180" y1="540" x2="360" y2="360" stroke="#222" stroke-width="2"/>
+<ellipse cx="555" cy="360" rx="195" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="555" y="339.0" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-02</text>
+<text x="555" y="362.0" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Phân công chuyên viên</text>
+<text x="555" y="385.0" font-size="20" font-weight="400" fill="#111" text-anchor="middle">vào workspace</text>
+<line x1="180" y1="540" x2="360" y2="680" stroke="#222" stroke-width="2"/>
+<ellipse cx="555" cy="680" rx="195" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="555" y="670.5" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-03</text>
+<text x="555" y="693.5" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Quản lý cơ sở tri thức</text>
+<line x1="180" y1="540" x2="360" y2="825" stroke="#222" stroke-width="2"/>
+<ellipse cx="555" cy="825" rx="195" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="555" y="804.0" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-04</text>
+<text x="555" y="827.0" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Xem nhật ký kiểm toán</text>
+<text x="555" y="850.0" font-size="20" font-weight="400" fill="#111" text-anchor="middle">hệ thống</text>
+<line x1="180" y1="540" x2="360" y2="970" stroke="#222" stroke-width="2"/>
+<ellipse cx="555" cy="970" rx="195" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="555" y="960.5" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-12</text>
+<text x="555" y="983.5" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Quản lý mẫu thẩm định</text>
+<line x1="1740" y1="540" x2="1555" y2="108" stroke="#222" stroke-width="2"/>
+<ellipse cx="1350" cy="108" rx="205" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1350" y="98.5" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-06</text>
+<text x="1350" y="121.5" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Yêu cầu xác minh vấn đề</text>
+<line x1="1740" y1="540" x2="1555" y2="218" stroke="#222" stroke-width="2"/>
+<ellipse cx="1350" cy="218" rx="205" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1350" y="208.5" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-07</text>
+<text x="1350" y="231.5" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Xem trích dẫn bằng chứng</text>
+<line x1="1740" y1="540" x2="1555" y2="328" stroke="#222" stroke-width="2"/>
+<ellipse cx="1350" cy="328" rx="205" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1350" y="307.0" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-08</text>
+<text x="1350" y="330.0" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Quản lý câu hỏi và</text>
+<text x="1350" y="353.0" font-size="20" font-weight="400" fill="#111" text-anchor="middle">câu trả lời đã lưu</text>
+<line x1="1740" y1="540" x2="1555" y2="438" stroke="#222" stroke-width="2"/>
+<ellipse cx="1350" cy="438" rx="205" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1350" y="428.5" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-09</text>
+<text x="1350" y="451.5" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Gửi đánh giá về câu trả lời</text>
+<line x1="1740" y1="540" x2="1555" y2="642" stroke="#222" stroke-width="2"/>
+<ellipse cx="1350" cy="642" rx="205" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1350" y="621.0" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-05a</text>
+<text x="1350" y="644.0" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Tra cứu thông tin tín dụng</text>
+<text x="1350" y="667.0" font-size="20" font-weight="400" fill="#111" text-anchor="middle">trực tiếp (CIC/T24)</text>
+<line x1="1740" y1="540" x2="1555" y2="752" stroke="#222" stroke-width="2"/>
+<ellipse cx="1350" cy="752" rx="205" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1350" y="742.5" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-05b</text>
+<text x="1350" y="765.5" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Tìm kiếm tài liệu trong DMS</text>
+<line x1="1740" y1="540" x2="1555" y2="862" stroke="#222" stroke-width="2"/>
+<ellipse cx="1350" cy="862" rx="205" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1350" y="841.0" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-10</text>
+<text x="1350" y="864.0" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Quản lý workspace</text>
+<text x="1350" y="887.0" font-size="20" font-weight="400" fill="#111" text-anchor="middle">và hội thoại</text>
+<line x1="1740" y1="540" x2="1555" y2="972" stroke="#222" stroke-width="2"/>
+<ellipse cx="1350" cy="972" rx="205" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1350" y="962.5" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-11</text>
+<text x="1350" y="985.5" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Hiệu chỉnh trang thẩm định</text>
+<line x1="180" y1="540" x2="830" y2="540" stroke="#222" stroke-width="2"/>
+<line x1="1740" y1="540" x2="1090" y2="540" stroke="#222" stroke-width="2"/>
+<ellipse cx="960" cy="540" rx="130" ry="49" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="960" y="530.5" font-size="15" font-weight="700" fill="#1557b0" text-anchor="middle">UC-00</text>
+<text x="960" y="553.5" font-size="20" font-weight="400" fill="#111" text-anchor="middle">Đăng nhập</text></svg>

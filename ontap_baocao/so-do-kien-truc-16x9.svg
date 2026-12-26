@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Arial, Helvetica, sans-serif"><defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1557b0"/></marker></defs><rect width="1920" height="1080" fill="#fff"/><rect x="40" y="140" width="200" height="110" rx="14" fill="#99ccff" stroke="#222" stroke-width="2"/>
+<text x="140" y="188" font-size="21" font-weight="700" fill="#111" text-anchor="middle">Web Client</text>
+<text x="140" y="217" font-size="18" font-weight="400" fill="#111" text-anchor="middle">[React / TypeScript]</text>
+<rect x="430" y="140" width="180" height="110" rx="14" fill="#e1d5e7" stroke="#222" stroke-width="2"/>
+<text x="520" y="188" font-size="21" font-weight="700" fill="#111" text-anchor="middle">Gateway</text>
+<text x="520" y="217" font-size="18" font-weight="400" fill="#111" text-anchor="middle">[Nginx]</text>
+<rect x="40" y="440" width="570" height="330" rx="0" fill="#ccffcc" stroke="#222" stroke-width="2"/>
+<text x="325" y="482" font-size="21" font-weight="700" fill="#111" text-anchor="middle">EXTERNAL SYSTEMS</text>
+<text x="325" y="510" font-size="18" font-weight="400" fill="#111" text-anchor="middle">(SIMULATED DATA)</text>
+<rect x="80" y="540" width="230" height="80" rx="0" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="195" y="587" font-size="20" font-weight="400" fill="#111" text-anchor="middle">DMS</text>
+<rect x="340" y="540" width="230" height="80" rx="0" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="455" y="587" font-size="20" font-weight="400" fill="#111" text-anchor="middle">T24</text>
+<rect x="80" y="645" width="230" height="80" rx="0" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="195" y="692" font-size="20" font-weight="400" fill="#111" text-anchor="middle">CIC</text>
+<rect x="340" y="645" width="230" height="80" rx="0" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="455" y="692" font-size="20" font-weight="400" fill="#111" text-anchor="middle">LOS</text>
+<rect x="810" y="60" width="320" height="960" rx="0" fill="#ffffcc" stroke="#222" stroke-width="2"/>
+<text x="970" y="94" font-size="20" font-weight="700" fill="#111" text-anchor="middle">APPLICATION &amp;</text>
+<text x="970" y="119" font-size="20" font-weight="700" fill="#111" text-anchor="middle">PROCESSING LAYER</text>
+<rect x="835" y="140" width="270" height="665" rx="16" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="970" y="440" font-size="22" font-weight="700" fill="#111" text-anchor="middle">FastAPI Service</text>
+<text x="970" y="480" font-size="19" font-weight="400" fill="#111" text-anchor="middle">appraisal_workspace,</text>
+<text x="970" y="506" font-size="19" font-weight="400" fill="#111" text-anchor="middle">investigation</text>
+<rect x="835" y="850" width="270" height="140" rx="16" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="970" y="892" font-size="20" font-weight="700" fill="#111" text-anchor="middle">Document Processing</text>
+<text x="970" y="917" font-size="20" font-weight="700" fill="#111" text-anchor="middle">Worker [ARQ]</text>
+<text x="970" y="958" font-size="19" font-weight="400" fill="#111" text-anchor="middle">OCR, chunking, embedding</text>
+<rect x="1370" y="60" width="520" height="960" rx="0" fill="#ffcce6" stroke="#222" stroke-width="2"/>
+<text x="1630" y="100" font-size="21" font-weight="700" fill="#111" text-anchor="middle">INFRASTRUCTURE</text>
+<rect x="1395" y="143.0" width="205" height="94" rx="0" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1497.5" y="184" font-size="18" font-weight="700" fill="#111" text-anchor="middle">LLM Inference</text>
+<text x="1497.5" y="208" font-size="18" font-weight="700" fill="#111" text-anchor="middle">Engine (vLLM)</text>
+<rect x="1395" y="278.0" width="205" height="94" rx="0" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1497.5" y="319" font-size="18" font-weight="700" fill="#111" text-anchor="middle">Langfuse Server</text>
+<text x="1497.5" y="343" font-size="16" font-weight="400" fill="#111" text-anchor="middle">(Observability Engine)</text>
+<rect x="1700" y="267.0" width="175" height="116" rx="0" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1787.5" y="295" font-size="18" font-weight="700" fill="#111" text-anchor="middle">PostgreSQL</text>
+<text x="1787.5" y="319" font-size="18" font-weight="700" fill="#111" text-anchor="middle">(Langfuse)</text>
+<text x="1787.5" y="343" font-size="16" font-weight="400" fill="#111" text-anchor="middle">Traces &amp; Generations</text>
+<text x="1787.5" y="367" font-size="16" font-weight="400" fill="#111" text-anchor="middle">Spans &amp; Latency Logs</text>
+<rect x="1395" y="423.0" width="205" height="94" rx="0" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1497.5" y="452" font-size="18" font-weight="700" fill="#111" text-anchor="middle">PostgreSQL</text>
+<text x="1497.5" y="476" font-size="16" font-weight="400" fill="#111" text-anchor="middle">Relational Data</text>
+<text x="1497.5" y="500" font-size="16" font-weight="400" fill="#111" text-anchor="middle">Vector Store (pgvector)</text>
+<rect x="1395" y="563.0" width="205" height="94" rx="0" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1497.5" y="616" font-size="18" font-weight="700" fill="#111" text-anchor="middle">MinIO</text>
+<rect x="1395" y="698.0" width="205" height="94" rx="0" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1497.5" y="751" font-size="18" font-weight="700" fill="#111" text-anchor="middle">Redis</text>
+<polyline points="240,195 428,195" fill="none" stroke="#111" stroke-width="2.2" marker-end="url(#k)"/>
+<text x="335" y="183" font-size="16" font-weight="400" fill="#111" text-anchor="middle">HTTPS</text>
+<text x="335" y="217" font-size="16" font-weight="400" fill="#111" text-anchor="middle">REST API, SSE</text>
+<polyline points="610,195 833,195" fill="none" stroke="#111" stroke-width="2.2" marker-end="url(#k)"/>
+<text x="710" y="160" font-size="16" font-weight="400" fill="#111" text-anchor="middle">Forward HTTP API</text>
+<text x="710" y="181" font-size="16" font-weight="400" fill="#111" text-anchor="middle">&amp; SSE Requests</text>
+<text x="710" y="217" font-size="16" font-weight="400" fill="#111" text-anchor="middle">[port 8000]</text>
+<polyline points="835,605 612,605" fill="none" stroke="#111" stroke-width="2.2" marker-end="url(#k)"/>
+<text x="711" y="593" font-size="16" font-weight="400" fill="#111" text-anchor="middle">HTTP / JSON</text>
+<polyline points="1105,190 1393,190" fill="none" stroke="#111" stroke-width="2.2" marker-end="url(#k)"/>
+<text x="1250" y="179" font-size="16" font-weight="400" fill="#111" text-anchor="middle">HTTP REST / SSE</text>
+<text x="1250" y="212" font-size="16" font-weight="400" fill="#111" text-anchor="middle">(OpenAI Spec)</text>
+<polyline points="1105,325 1393,325" fill="none" stroke="#111" stroke-width="2.2" marker-end="url(#k)"/>
+<text x="1250" y="314" font-size="16" font-weight="400" fill="#111" text-anchor="middle">HTTP / Async Telemetry</text>
+<text x="1250" y="347" font-size="16" font-weight="400" fill="#111" text-anchor="middle">(Langfuse SDK)</text>
+<polyline points="1105,470 1393,470" fill="none" stroke="#111" stroke-width="2.2" marker-end="url(#k)"/>
+<text x="1250" y="459" font-size="16" font-weight="400" fill="#111" text-anchor="middle">SQL / TCP</text>
+<text x="1250" y="492" font-size="16" font-weight="400" fill="#111" text-anchor="middle">(asyncpg, port 5432)</text>
+<polyline points="1105,610 1393,610" fill="none" stroke="#111" stroke-width="2.2" marker-end="url(#k)"/>
+<text x="1250" y="599" font-size="16" font-weight="400" fill="#111" text-anchor="middle">S3 API</text>
+<text x="1250" y="632" font-size="16" font-weight="400" fill="#111" text-anchor="middle">Presigned URLs / Metadata</text>
+<polyline points="1105,745 1393,745" fill="none" stroke="#111" stroke-width="2.2" marker-end="url(#k)"/>
+<text x="1250" y="734" font-size="16" font-weight="400" fill="#111" text-anchor="middle">Enqueue Task</text>
+<text x="1250" y="767" font-size="16" font-weight="400" fill="#111" text-anchor="middle">(ARQ / Redis TCP, port 6379)</text>
+<polyline points="1600,325 1698,325" fill="none" stroke="#111" stroke-width="2.2" marker-end="url(#k)"/>
+<text x="1646" y="314" font-size="15" font-weight="400" fill="#111" text-anchor="middle">SQL / TCP</text>
+<text x="1646" y="347" font-size="15" font-weight="400" fill="#111" text-anchor="middle">port 5433</text>
+<polyline points="1105,920 1862,920 1862,470 1602,470" fill="none" stroke="#1557b0" stroke-width="2.2" marker-end="url(#b)"/>
+<polyline points="1862,610 1602,610" fill="none" stroke="#1557b0" stroke-width="2.2" marker-end="url(#b)"/>
+<circle cx="1862" cy="610" r="4.5" fill="#1557b0"/>
+<polyline points="1862,745 1602,745" fill="none" stroke="#1557b0" stroke-width="2.2" marker-end="url(#b)"/>
+<circle cx="1862" cy="745" r="4.5" fill="#1557b0"/>
+<text x="1735" y="459" font-size="16" font-weight="400" fill="#1557b0" text-anchor="middle">SQL / TCP: Bulk Insert</text>
+<text x="1735" y="492" font-size="16" font-weight="400" fill="#1557b0" text-anchor="middle">Chunks &amp; Vectors</text>
+<text x="1735" y="599" font-size="16" font-weight="400" fill="#1557b0" text-anchor="middle">S3 API</text>
+<text x="1735" y="632" font-size="16" font-weight="400" fill="#1557b0" text-anchor="middle">Fetch Raw Docs</text>
+<text x="1735" y="734" font-size="16" font-weight="400" fill="#1557b0" text-anchor="middle">Poll / Consume Task</text>
+<text x="1735" y="767" font-size="16" font-weight="400" fill="#1557b0" text-anchor="middle">(ARQ)</text>
+<polyline points="60,900 120,900" fill="none" stroke="#111" stroke-width="2.2" marker-end="url(#k)"/>
+<text x="135" y="906" font-size="17" font-weight="400" fill="#111" text-anchor="start">Luồng từ FastAPI / request</text>
+<polyline points="60,940 120,940" fill="none" stroke="#1557b0" stroke-width="2.2" marker-end="url(#b)"/>
+<text x="135" y="946" font-size="17" font-weight="400" fill="#111" text-anchor="start">Luồng từ Document Processing Worker</text></svg>

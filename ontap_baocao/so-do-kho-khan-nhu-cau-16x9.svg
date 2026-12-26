@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Arial, Helvetica, sans-serif"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="18" markerHeight="18" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2b2b2b"/></marker></defs><rect width="1920" height="1080" fill="#fff"/><text x="320" y="110" font-size="30" font-weight="700" fill="#2b2b2b" text-anchor="start">Khó khăn hiện tại</text>
+<text x="1455" y="110" font-size="30" font-weight="700" fill="#2b2b2b" text-anchor="middle">Chuyên viên cần</text>
+<text x="100" y="240" font-size="28" font-weight="400" fill="#2b2b2b" text-anchor="start">Bước 1</text>
+<text x="320" y="243" font-size="36" font-weight="400" fill="#2b2b2b" text-anchor="start">Mở từng file, tốn thời gian</text>
+<path d="M930,230 H1055" stroke="#2b2b2b" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="1080" y="160" width="750" height="140" rx="18" fill="#fbdcd3"/>
+<text x="1455" y="243" font-size="36" font-weight="400" fill="#2b2b2b" text-anchor="middle">Tìm nhanh trong kho tài liệu</text>
+<text x="100" y="412" font-size="28" font-weight="400" fill="#2b2b2b" text-anchor="start">Bước 2</text>
+<text x="320" y="415" font-size="36" font-weight="400" fill="#2b2b2b" text-anchor="start">Dữ liệu nằm ở nhiều hệ thống</text>
+<path d="M930,402 H1055" stroke="#2b2b2b" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="1080" y="332" width="750" height="140" rx="18" fill="#fbdcd3"/>
+<text x="1455" y="415" font-size="36" font-weight="400" fill="#2b2b2b" text-anchor="middle">Tra cứu tín dụng tại một nơi</text>
+<text x="100" y="584" font-size="28" font-weight="400" fill="#2b2b2b" text-anchor="start">Bước 3, 4</text>
+<text x="320" y="587" font-size="36" font-weight="400" fill="#2b2b2b" text-anchor="start">Số liệu lệch, dễ bỏ sót</text>
+<path d="M930,574 H1055" stroke="#2b2b2b" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="1080" y="504" width="750" height="140" rx="18" fill="#fbdcd3"/>
+<text x="1455" y="587" font-size="36" font-weight="400" fill="#2b2b2b" text-anchor="middle">Có trợ lý cùng xác minh</text>
+<text x="100" y="756" font-size="28" font-weight="400" fill="#2b2b2b" text-anchor="start">Bước 5</text>
+<text x="320" y="759" font-size="36" font-weight="400" fill="#2b2b2b" text-anchor="start">Chính sách thay đổi theo thời kỳ</text>
+<path d="M930,746 H1055" stroke="#2b2b2b" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="1080" y="676" width="750" height="140" rx="18" fill="#fbdcd3"/>
+<text x="1455" y="759" font-size="36" font-weight="400" fill="#2b2b2b" text-anchor="middle">Quy định luôn chuẩn, còn hiệu lực</text>
+<text x="100" y="928" font-size="28" font-weight="400" fill="#2b2b2b" text-anchor="start">Bước 6</text>
+<text x="320" y="931" font-size="36" font-weight="400" fill="#2b2b2b" text-anchor="start">Khó truy vết nguồn</text>
+<path d="M930,918 H1055" stroke="#2b2b2b" stroke-width="2.5" marker-end="url(#a)"/>
+<rect x="1080" y="848" width="750" height="140" rx="18" fill="#fbdcd3"/>
+<text x="1455" y="931" font-size="36" font-weight="400" fill="#2b2b2b" text-anchor="middle">Mỗi con số đều có nguồn</text></svg>

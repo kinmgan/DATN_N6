@@ -1,0 +1,133 @@
+{
+  "id": "A01",
+  "group": "A",
+  "question": "Năm 2025 DHC kinh doanh thế nào so với 2024?",
+  "difficulty": "easy",
+  "expected_intent": "INVESTIGATE",
+  "expected_tools": [
+    "search_documents"
+  ],
+  "optional_tools": [
+    "list_documents"
+  ],
+  "forbidden_tools": [],
+  "gold_answer": "Năm 2025 doanh thu thuần đạt 3.631.039.418.696 đồng (3.631,04 tỷ), tăng 0,96% so với 3.596.507.144.729 đồng năm 2024; lợi nhuận sau thuế đạt 393.088.335.567 đồng (393,09 tỷ), tăng 62,30% so với 242.196.652.212 đồng năm 2024.",
+  "gold_facts": [
+    {
+      "id": "f1",
+      "text": "Doanh thu thuần năm 2025 là 3.631.039.418.696 đồng",
+      "numeric": {
+        "value": 3631039418696,
+        "unit": "VND",
+        "tolerance": 0.005,
+        "anchors": [
+          "doanh thu thuần",
+          "2025"
+        ]
+      },
+      "required": true
+    },
+    {
+      "id": "f2",
+      "text": "Lợi nhuận sau thuế năm 2025 là 393.088.335.567 đồng",
+      "numeric": {
+        "value": 393088335567,
+        "unit": "VND",
+        "tolerance": 0.005,
+        "anchors": [
+          "lợi nhuận sau thuế",
+          "2025"
+        ]
+      },
+      "required": true
+    },
+    {
+      "id": "f3",
+      "text": "Doanh thu thuần tăng 0,96% so với 2024",
+      "numeric": {
+        "value": 0.96,
+        "unit": "%",
+        "tolerance": 0.02,
+        "anchors": [
+          "doanh thu thuần",
+          "so với 2024"
+        ]
+      },
+      "keywords_any": [
+        "0,96%",
+        "0.96%"
+      ],
+      "required": false
+    },
+    {
+      "id": "f4",
+      "text": "Lợi nhuận sau thuế tăng 62,30% so với 2024",
+      "numeric": {
+        "value": 62.3,
+        "unit": "%",
+        "tolerance": 0.005,
+        "anchors": [
+          "lợi nhuận sau thuế",
+          "so với 2024"
+        ]
+      },
+      "keywords_any": [
+        "62,30%",
+        "62,3%",
+        "62.3%"
+      ],
+      "required": true
+    }
+  ],
+  "gold_evidence": [
+    {
+      "id": "e1",
+      "source": "workspace",
+      "must_contain_all": [
+        "3.631.039.418.696",
+        "393.088.335.567"
+      ],
+      "must_contain_any": [
+        "Doanh thu thuần",
+        "Lợi nhuận sau thuế"
+      ],
+      "page": 20,
+      "doc_ref": "bctn_2025",
+      "content_hint": "DHC_annual_report_2025_company_final",
+      "locations": [
+        {
+          "doc_ref": "bctn_2025",
+          "page": 20
+        },
+        {
+          "doc_ref": "bctn_2025",
+          "page": 32
+        },
+        {
+          "doc_ref": "bctn_2025",
+          "page": 76
+        },
+        {
+          "doc_ref": "bctc_hn_2025",
+          "page": 10
+        },
+        {
+          "doc_ref": "bctc_hn_2025",
+          "page": 41
+        }
+      ]
+    }
+  ],
+  "calc": [],
+  "should_refuse": false,
+  "refusal_type": null,
+  "forbidden": [],
+  "max_steps_hint": 3,
+  "fact_refs": [
+    "net_revenue_2025",
+    "net_revenue_2024",
+    "np_after_tax_2025",
+    "np_after_tax_2024"
+  ],
+  "notes": "Bảng KQKD trang 20 ghi cột '%Thay đổi' dạng tỷ số (100,96%, 162,30%) — agent phải diễn giải đúng là tăng 0,96% và 62,30%."
+}
